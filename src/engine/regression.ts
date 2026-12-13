@@ -1,0 +1,102 @@
+import {
+  TestResultSchema,
+  type Attribution,
+  type Outcome,
+  type TestResult,
+  type Transition,
+} from '../domain/schemas';
+import type { TestEvaluation } from './evaluate';
+
+// Version-aware comparison with the previous run (ARCHITECTURE §6.5) and attribution (D-018).
+
+export type PreviousResult = Pick<TestResult, 'testId' | 'revision' | 'outcome' | 'lastPassingVersion'>;
+
+export interface Classification {
+  readonly transition: Transition;
+  readonly lastPassingVersion?: number;
+}
+
+const TRANSITIONS: Readonly<Record<Outcome, Readonly<Record<Outcome, Transition>>>> = {
+  PASS: { PASS: 'STILL_PASSING', FAIL: 'REGRESSED', REVIEW_REQUIRED: 'REGRESSED' },
+  FAIL: { PASS: 'FIXED', FAIL: 'STILL_FAILING', REVIEW_REQUIRED: 'NEEDS_REVIEW' },
+  REVIEW_REQUIRED: { PASS: 'FIXED', FAIL: 'STILL_FAILING', REVIEW_REQUIRED: 'NEEDS_REVIEW' },
+};
+
+/**
+ * Transition from the same test's result in the latest earlier run. A new test revision is NEW
+ * but keeps `lastPassingVersion`, so editing a failing test does not start a new regression episode.
+ */
+export function classify(
+  current: Pick<TestResult, 'testId' | 'revision' | 'outcome'>,
+  previous: PreviousResult | undefined,
+  pageVersion: number,
+): Classification {
+  const prior = previous?.testId === current.testId ? previous : undefined;
+  const lastPassingVersion = current.outcome === 'PASS' ? pageVersion : prior?.lastPassingVersion;
+  const transition =
+    !prior || prior.revision !== current.revision ? 'NEW' : TRANSITIONS[prior.outcome][current.outcome];
+  return { transition, ...(lastPassingVersion === undefined ? {} : { lastPassingVersion }) };
+}
+
+/** Page versions to evaluate when attributing a regression: after the last pass, up to the current one. */
+export function attributionRange(lastPassingVersion: number, currentVersion: number): number[] {
+  const versions: number[] = [];
+  for (let v = lastPassingVersion + 1; v <= currentVersion; v += 1) versions.push(v);
+  return versions;
+}
+
+/** Result of evaluating one page version; `outcome: null` means the version could not be read. */
+export interface VersionProbe {
+  readonly version: number;
+  readonly authorId?: string;
+  readonly outcome: Outcome | null;
+}
+
+/**
+ * Names a version and editor only when every version in the range was evaluated (VERIFIED).
+ * Otherwise returns the range only, so no editor is blamed on incomplete evidence.
+ */
+export function attribute(
+  lastPassingVersion: number,
+  currentVersion: number,
+  probes: readonly VersionProbe[],
+): Attribution {
+  const unverified: Attribution = {
+    status: 'UNVERIFIED',
+    afterVersion: lastPassingVersion,
+    byVersion: currentVersion,
+  };
+  const byVersion = new Map(probes.map((p) => [p.version, p]));
+  const ordered = attributionRange(lastPassingVersion, currentVersion).map((v) => byVersion.get(v));
+  if (ordered.some((p) => p?.outcome == null)) return unverified;
+  let culprit: VersionProbe | undefined;
+  for (const probe of ordered) {
+    if (probe?.outcome === 'PASS') culprit = undefined;
+    else culprit ??= probe;
+  }
+  if (!culprit?.authorId) return unverified;
+  return { status: 'VERIFIED', version: culprit.version, authorId: culprit.authorId };
+}
+
+const ATTRIBUTED: ReadonlySet<Transition> = new Set(['REGRESSED', 'STILL_FAILING']);
+
+/** Builds the stored result; attribution is kept only for REGRESSED and STILL_FAILING. */
+export function toTestResult(
+  evaluation: TestEvaluation,
+  previous: PreviousResult | undefined,
+  pageVersion: number,
+  attribution?: Attribution,
+): TestResult {
+  const { transition, lastPassingVersion } = classify(evaluation, previous, pageVersion);
+  return TestResultSchema.parse({
+    testId: evaluation.testId,
+    revision: evaluation.revision,
+    outcome: evaluation.outcome,
+    transition,
+    method: evaluation.method,
+    assertions: evaluation.assertions,
+    explanation: evaluation.explanation,
+    ...(lastPassingVersion === undefined ? {} : { lastPassingVersion }),
+    ...(attribution && ATTRIBUTED.has(transition) ? { attribution } : {}),
+  });
+}
