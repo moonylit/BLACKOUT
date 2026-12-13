@@ -103,6 +103,15 @@ Commands are added with the scaffold (S1). Planned: `npm test`, `npm run typeche
 64. Demo setup warns on a non-empty project or space and never edits existing content.
 65. Rovo unavailable → manual creation still works end to end.
 
+**Added with the architecture review**
+66. Approving a test reruns the current page version and updates health.
+67. Edits v5, v6, v7 evaluated only at v7 → regression attributed to the true first failing version; if any version is unreadable, a range with no editor.
+68. Approval without the publication confirmation is rejected; the test stays restricted.
+69. Global page and Rovo omit runbooks the user cannot view.
+70. REVIEW REQUIRED never creates a remediation ticket.
+71. Editing a failing test's revision does not create a second ticket.
+72. A run with a phrase matching 50 blocks stays under the object size limit.
+
 ## Results log
 Record each milestone's real results here: date, command, passed / failed / skipped, coverage.
 
