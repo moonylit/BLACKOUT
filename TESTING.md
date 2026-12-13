@@ -117,4 +117,4 @@ Record each milestone's real results here: date, command, passed / failed / skip
 
 | Date | Milestone | Result |
 | --- | --- | --- |
-| — | — | No product tests yet |
+| 2026-12-14 | Engine core (E1–E6) | `npm run check`: lint, format and typecheck clean; Vitest 164 passed, 0 failed, 0 skipped; usage-tool tests 12 passed. Engine coverage (v8, `src/engine`): 95.8 % statements, 86.6 % branches, 97.6 % lines |

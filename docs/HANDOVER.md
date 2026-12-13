@@ -1,17 +1,21 @@
 # Handover
 
-Last updated: 2026-12-13
+Last updated: 2026-12-14
 
 ## Progress
 - Local tools, dev site, repository, Forge AI toolkit and usage monitoring are set up.
 - 2026-12-13: specification, architecture, decisions, backlog, test plan and compliance checklist written and approved. All decisions accepted; official rules verified; billing confirmed free within thresholds. Merged in PR #1; approved decisions in PR #2.
 - 2026-12-13, branch `feat/forge-foundation`: review decisions recorded (D-017–D-024); feasibility app deployed and run (F1 storage, F2 events, F4 as app, F5 pass; results in `spikes/feasibility/README.md`); BLACKOUT registered, deployed to development and installed on Confluence + Jira; page edit → trigger → queue → consumer verified; `npm run check` green.
+- 2026-12-14, branch `feat/regression-engine` (based on `feat/forge-foundation`): engine core E1–E6 (schemas, ADF normaliser, polarity, matchers, evaluator, regression classifier and attribution); `EVALUATOR_VERSION` 1.0.0. Results in TESTING.md. Not yet wired into the run handlers or deployed, so the dev site still shows "Evaluator 0.1.0".
 
 ## Next step
-Owner checks in the browser: open the BLACKOUT byline on a BLKOPS page, the global page and the BLK-1 issue panel (each should show its title and "Evaluator 0.1.0"), and the feasibility app's byline and issue panel (F1 as user). Then M1 engine core and F3 (Atlaskit UI).
+E7 golden fixtures, then M2 ingestion and the run service that fetches page versions and calls the engine.
+Still unverified in the browser (owner): feasibility byline and issue panel (F1 as user), BLACKOUT byline and global page, editor-created live docs and `snapshotted` events, restricted-page reads, F3, F6, F7.
+
+## Known issues
+- Vitest 5.1.2 on Windows sometimes fails every file at collection with "Cannot read properties of undefined (reading 'config')" at the first `describe`. Not reproducible on demand; a rerun passes. The persistent module cache is disabled in `vitest.config.ts` because a stale entry once reproduced it consistently.
 
 ## Waiting on the owner
-- A dedicated Jira project and Confluence space for demo data (needed by F1/F2 and the demo).
 - Optional: organiser clarification on AI coding-assistant use.
 
 ## Environment

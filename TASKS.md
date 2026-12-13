@@ -28,12 +28,12 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 
 | ID | Task | Acceptance |
 | --- | --- | --- |
-| ☐ E1 | Zod schemas for assertions, tests, runs | Round-trip and rejection tests for every type |
-| ☐ E2 | ADF normaliser | Fixtures for headings, nested lists, panels, code, tables, expand, status macros; stable `blockId` across versions; repeated identical blocks get distinct IDs; include macros produce `UNEVALUATED_INCLUDED_CONTENT` |
-| ☐ E3 | Matchers: command, action + aliases, configKey, threshold, order, absent, scope | Unit tests per matcher incl. case-sensitive commands, currency parsing, ordering, comparator mismatch → REVIEW, hedged `absent` → REVIEW |
-| ☐ E4 | Polarity: prohibition, hedging, non-instructional context, warning panels | "Never drain the payment queue" fails a drain test; command in a warning does not pass |
-| ☐ E5 | Evaluator + outcome aggregation + reason codes + explanations | Same input → byte-identical output (hash) over 100 runs |
-| ☐ E6 | Regression classifier and attribution | Every cell of the transition table tested; `lastPassingVersion` survives revision edits and REVIEW; skipped versions are evaluated; attribution is VERIFIED only when all were read, otherwise a range with no editor |
+| ☑ E1 | Zod schemas for assertions, tests, runs | Round-trip and rejection tests for every type |
+| ☑ E2 | ADF normaliser | Fixtures for headings, nested lists, panels, code, tables, expand, status macros; stable `blockId` across versions; repeated identical blocks get distinct IDs; include macros produce `UNEVALUATED_INCLUDED_CONTENT` |
+| ☑ E3 | Matchers: command, action + aliases, configKey, threshold, order, absent, scope | Unit tests per matcher incl. case-sensitive commands, currency parsing, ordering, comparator mismatch → REVIEW, hedged `absent` → REVIEW |
+| ☑ E4 | Polarity: prohibition, hedging, non-instructional context, warning panels | "Never drain the payment queue" fails a drain test; command in a warning does not pass |
+| ☑ E5 | Evaluator + outcome aggregation + reason codes + explanations | Same input → byte-identical output (hash) over 100 runs |
+| ☑ E6 | Regression classifier and attribution | Every cell of the transition table tested; `lastPassingVersion` survives revision edits and REVIEW; skipped versions are evaluated; attribution is VERIFIED only when all were read, otherwise a range with no editor. Engine side done 2026-12-14 (`attributionRange`, `attribute`); fetching each version is part of the run service |
 | ☐ E7 | Golden fixture suite | Payments runbook v1–v4 fixtures with expected results; `EVALUATOR_VERSION` bump required when goldens change |
 
 ## M2 — Ingestion and authoring (Dec 14–15) · P0
