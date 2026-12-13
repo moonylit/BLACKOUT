@@ -4,7 +4,7 @@ Last updated: 2026-12-13
 
 ## Progress
 - Phase 1 (local tools) and Phase 2 (site, repository, AI toolkit, usage monitoring) are done.
-- No product code yet.
+- No product code yet. Next: Phase 3 (master specification, architecture, implementation plan).
 
 ## Environment
 - Windows 11, VS Code. Node.js 24.24.0, npm 11.21.3, Git 2.51.0, Python 3.13.7.
@@ -14,6 +14,12 @@ Last updated: 2026-12-13
 ## Services
 - Demo site: https://one-atlas-euwq.atlassian.net (expires 2027-03-13).
 - Repository: https://github.com/moonylit/BLACKOUT (private, default branch `main`).
+
+## Verification
+Checked manually by the owner on 2026-12-13, on the demo site:
+- Jira works.
+- Confluence is accessible.
+- Rovo Chat retrieved and summarized real Jira workspace data.
 
 ## Forge AI toolkit
 - MCP servers `forge` and `ads-mcp`: `.mcp.json` (Claude Code), `.codex/config.toml` (Codex). Claude Code asks for approval on first use.
@@ -26,7 +32,9 @@ Last updated: 2026-12-13
 - Tests: `node --test --experimental-test-coverage tools/usage/lib.test.mjs`
 
 ## Open items
-- Confirm Confluence and Rovo open in the browser on the demo site.
-- Approve the two MCP servers on first launch in this folder.
+- Claude Code: MCP servers `forge` and `ads-mcp` await the owner's approval (run `claude` in this folder).
+- Codex (desktop app, CLI 0.167.0-alpha.4.1, not on PATH): `codex mcp list` does not show the project servers. Trust this folder in Codex, then recheck.
+- GitHub: `gh` authenticates only through a `GH_TOKEN` user environment variable. Owner to switch to `gh auth login --web`. `git push` works without the variable.
+- Status line rendering is unconfirmed.
 - Finalize project instructions, architecture and requirements before features.
 - No linter or type checker yet; choose them with the app scaffold.
