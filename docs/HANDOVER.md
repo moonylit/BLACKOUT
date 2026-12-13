@@ -4,7 +4,7 @@ Last updated: 2026-12-13
 
 ## Progress
 - Local tools, dev site, repository, Forge AI toolkit and usage monitoring are set up.
-- 2026-12-13: specification, architecture, decisions, backlog, test plan and compliance checklist written. Open PR #1, branch `docs/architecture`.
+- 2026-12-13: specification, architecture, decisions, backlog, test plan and compliance checklist written. Open in PR #1.
 - No product code yet.
 
 ## Next step
