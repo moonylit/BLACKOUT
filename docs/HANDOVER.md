@@ -4,7 +4,7 @@ Last updated: 2026-12-13
 
 ## Progress
 - Local tools, dev site, repository, Forge AI toolkit and usage monitoring are set up.
-- 2026-12-13: specification, architecture, decisions, backlog, test plan and compliance checklist written and approved. All decisions accepted; official rules verified; billing confirmed free within thresholds. Open in PR #1.
+- 2026-12-13: specification, architecture, decisions, backlog, test plan and compliance checklist written and approved. All decisions accepted; official rules verified; billing confirmed free within thresholds. Merged in PR #1; approved decisions in PR #2.
 - No product code yet.
 
 ## Next step
