@@ -1,7 +1,7 @@
 // F1 from UI resolvers: each product writes a marker, reads the other's, and calls the
 // other product as the current user. Returns status codes and booleans only.
 import api, { route } from '@forge/api';
-import kvs from '@forge/kvs';
+import { kvs } from '@forge/kvs';
 import Resolver from '@forge/resolver';
 
 const resolver = new Resolver();

@@ -14,7 +14,7 @@ Goal: prove every platform assumption the design depends on before core work. A 
 | ☐ F2 | Page-update events | 10 edits of a normal page each deliver `avi:confluence:updated:page` with `content.version.number`; record p50 and max latency. Check whether new pages are live docs (then `snapshotted`/`published` events apply) and whether live docs have usable version numbers. Check `selfGenerated` for app-made edits. |
 | ☐ F3 | Custom UI in byline + issue panel | Atlaskit `Lozenge` and `DynamicTable` render with tokens in light and dark theme; no CSP errors; byline dynamic title updates after a run; bundle size recorded. |
 | ☐ F4 | Read page versions | `GET /wiki/api/v2/pages/{id}?version=N&body-format=atlas_doc_format` returns ADF for current and older versions, as app and as user. Restricted page behaviour (app vs user) recorded. |
-| ☐ F5 | Storage and queue semantics | Custom entity with indexes deploys; conditional transaction rejects a stale `runOrder`; create-if-absent works for a claim; queue concurrency key serialises jobs for one page; duplicate push is harmless. |
+| ☑ F5 | Storage and queue semantics | Custom entity with indexes deploys; conditional transaction rejects a stale `runOrder`; create-if-absent works for a claim; queue concurrency key serialises jobs for one page; duplicate push is harmless. |
 | ☐ F6 | Rovo agent | Agent with one GET and one CREATE action deploys, appears in Rovo Chat, receives `contentId` in context from a Confluence page, and can call `asUser()`. |
 | ☐ F7 | Jira remediation | Create a task as the user from a Confluence resolver; add a remote link to the page version. |
 | ☐ F8 | Runs on Atlassian | `forge eligibility` reports eligible. |

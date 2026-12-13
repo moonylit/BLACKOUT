@@ -1,7 +1,7 @@
 // Feasibility checks F1, F2, F4 and F5. Records metadata only: never page or issue text.
 import api, { route } from '@forge/api';
 import { Queue } from '@forge/events';
-import kvs, { Filter, FilterConditions, WhereConditions } from '@forge/kvs';
+import { kvs, Filter, FilterConditions, WhereConditions } from '@forge/kvs';
 import { timingSafeEqual } from 'node:crypto';
 
 const queue = new Queue({ key: 'spike-queue' });
@@ -263,6 +263,33 @@ async function crossProductRead(request) {
   return json(200, out);
 }
 
+async function spaceId(request) {
+  const key = param(request, 'key');
+  if (!/^[A-Z0-9]+$/.test(key ?? '')) return json(400, { error: 'key required' });
+  const res = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?keys=${key}`);
+  const data = res.ok ? await res.json() : null;
+  return json(200, { status: res.status, spaceId: data?.results?.[0]?.id ?? null });
+}
+
+async function createIssue(request) {
+  const project = param(request, 'project');
+  if (!/^[A-Z][A-Z0-9]+$/.test(project ?? '')) return json(400, { error: 'project required' });
+  const meta = await api.asApp().requestJira(route`/rest/api/3/issue/createmeta/${project}/issuetypes`);
+  if (!meta.ok) return json(200, { metaStatus: meta.status });
+  const types = ((await meta.json()).issueTypes ?? []).filter((t) => !t.subtask);
+  const type = types.find((t) => t.name === 'Task') ?? types[0];
+  if (!type) return json(200, { error: 'no issue type' });
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      fields: { project: { key: project }, issuetype: { id: type.id }, summary: 'BLACKOUT feasibility check' },
+    }),
+  });
+  const data = res.ok ? await res.json() : null;
+  return json(200, { status: res.status, issueKey: data?.key ?? null });
+}
+
 async function results() {
   const f1 = { confluence: await kvs.get('f1:confluence'), jira: await kvs.get('f1:jira') };
   const f2 = (await listPrefix('f2:')).map((r) => r.value);
@@ -278,6 +305,8 @@ const OPS = {
   'f5-entity': entityChecks,
   'f5-queue': queueCheck,
   'f5-queue-results': queueResults,
+  space: spaceId,
+  'f1-create-issue': createIssue,
   results,
 };
 

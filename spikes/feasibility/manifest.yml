@@ -26,6 +26,7 @@ app:
         attributes:
           owner:
             type: string
+  id: ari:cloud:ecosystem::app/a7928a9e-b067-4205-b8f9-b97cb7839d7c
 
 modules:
   confluence:contentBylineItem:
@@ -91,3 +92,5 @@ permissions:
     - write:page:confluence
     - read:confluence-content.summary
     - read:jira-work
+    - write:jira-work
+    - read:space:confluence

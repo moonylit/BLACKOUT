@@ -24,11 +24,18 @@ Disposable Forge app that proves the platform assumptions behind F1, F2, F4 and 
 
 ## Results
 
-Not run yet: the Forge CLI is not logged in (2026-12-13).
+Run 2026-12-13 on one-atlas-euwq (development, app version 3.1, one installation `ad3dc42c…` connected to Confluence and Jira). Test data: BLK-1, page 3866633 in BLKOPS.
 
-| Check | Date | Result | Notes |
-| --- | --- | --- | --- |
-| F1 | | | |
-| F2 | | | |
-| F4 | | | |
-| F5 | | | |
+| Check | Result | Evidence |
+| --- | --- | --- |
+| F1 storage | Pass | A marker written by the Jira trigger (`ari:cloud:jira::site/…`) was read by the Confluence trigger (`ari:cloud:confluence::site/…`) on the same installation: KVS is shared across products. |
+| F1 cross-product as app | Pass | Confluence trigger → `GET /rest/api/3/issue` 200; web trigger → Jira 200 and Confluence 200. |
+| F1 UI as user | Not run | Needs a person to open the issue panel and the byline. |
+| F2 events | Pass | 1 `created` + 10 `updated` events, versions 1–11 with none missing; latency p50 1.7 s, max 5.2 s, min 0.6 s; `updateTrigger: edit_page`. |
+| F2 live docs | Partly | Pages created through the v2 API are classic pages (no `subType`). Whether pages created in the editor are live docs is not yet checked. |
+| F2 selfGenerated | Finding | App-made edits (`asApp` PUT) arrived with `selfGenerated: false`. It cannot be used to filter the app's own Confluence edits. |
+| F4 | Pass (app) | ADF returned for version 11 and version 1 (`returnedVersion` matched). As-user and restricted-page reads not yet checked. |
+| F5 entity | Pass | Indexes ACTIVE after deploy; stale `runOrder` rejected (`CONDITIONAL_CHECK_FAILED`), newer accepted, final order 7; second `FAIL_IF_EXISTS` claim rejected (`KEY_CONFLICT`), first owner kept. A conditional write to an absent key is also rejected, so a record must exist before its first conditional update. |
+| F5 queue | Pass | 6 events with concurrency key limit 1: 0 overlaps; processed out of push order (4,2,0,3,0,1); the duplicate was processed again. The key serialises but does not order, so the `runOrder` guard and run-key idempotency are required. |
+
+Fix during the run: the bundled default import of `@forge/kvs` was undefined; use the named `kvs` export.
