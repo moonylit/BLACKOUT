@@ -4,7 +4,16 @@ Last updated: 2026-12-13
 
 ## Progress
 - Phase 1 (local tools) and Phase 2 (site, repository, AI toolkit, usage monitoring) are done.
-- No product code yet. Next: Phase 3 (master specification, architecture, implementation plan).
+- Phase 3 (2026-12-13): specification, architecture, decisions, backlog, test plan and compliance checklist written. Branch `docs/phase-3-architecture`.
+- No product code yet.
+
+## Next step
+M0 in [TASKS.md](../TASKS.md): register the app with `forge create`, then run spikes F1–F8 on the dev site. F1 (shared storage across Jira and Confluence) and F2 (page-update events) gate everything else.
+
+## Waiting on the owner
+- Official Devpost rules: automated fetch returns 403. Paste the rules text or confirm the rows in [COMPLIANCE.md](COMPLIANCE.md).
+- Decisions D-006, D-009, D-010, D-011 (Proposed) in [DECISIONS.md](../DECISIONS.md).
+- F9: whether the Developer Console requires a payment method for free-tier Forge usage.
 
 ## Environment
 - Windows 11, VS Code. Node.js 24.24.0, npm 11.21.3, Git 2.51.0, Python 3.13.7.
@@ -36,5 +45,4 @@ Checked manually by the owner on 2026-12-13, on the demo site:
 - Codex (desktop app, CLI 0.167.0-alpha.4.1, not on PATH): `codex mcp list` does not show the project servers. Trust this folder in Codex, then recheck.
 - GitHub: `gh` authenticates only through a `GH_TOKEN` user environment variable. Owner to switch to `gh auth login --web`. `git push` works without the variable.
 - Status line rendering is unconfirmed.
-- Finalize project instructions, architecture and requirements before features.
-- No linter or type checker yet; choose them with the app scaffold.
+- Toolchain is chosen (TypeScript 6.0.x, ESLint, Prettier, Vitest); installed with the scaffold (S1).
