@@ -1,0 +1,6 @@
+node_modules/
+spikes/
+coverage/
+dist/
+package-lock.json
+*.md
