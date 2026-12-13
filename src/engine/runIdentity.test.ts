@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { runKey, runOrder } from './runIdentity.js';
+import { runKey, runOrder } from './runIdentity';
 
 describe('runKey', () => {
   test('joins page, version, suite revision and evaluator version', () => {
