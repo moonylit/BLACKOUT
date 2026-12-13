@@ -308,8 +308,12 @@ describe('scope', () => {
 });
 
 describe('page-level conditions', () => {
-  test('an empty page needs review', () => {
-    expect(outcome([], drain)).toEqual(['REVIEW_REQUIRED', 'NO_CONTENT']);
+  test('an empty page fails every assertion, absent ones included', () => {
+    const evaluation = run([], drain, noPrimary);
+    expect(evaluation.assertions.map((a) => [a.outcome, a.reason])).toEqual([
+      ['FAIL', 'NO_CONTENT'],
+      ['FAIL', 'NO_CONTENT'],
+    ]);
   });
 
   test('included content makes a missing step a review, not a failure', () => {

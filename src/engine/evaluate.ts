@@ -270,8 +270,8 @@ function toEvidence(id: string, verdict: Verdict): Evidence {
 }
 
 function evaluateAssertion(assertion: Exclude<Assertion, OrderAssertion>, doc: NormalisedDoc): Evidence {
-  if (doc.blocks.length === 0)
-    return toEvidence(assertion.id, { outcome: 'REVIEW_REQUIRED', reason: 'NO_CONTENT' });
+  // An emptied runbook has lost every step; unreadable ADF is rejected before evaluation.
+  if (doc.blocks.length === 0) return toEvidence(assertion.id, { outcome: 'FAIL', reason: 'NO_CONTENT' });
   const blocks = inScope(doc.blocks, assertion.scope);
   if (!blocks) return toEvidence(assertion.id, { outcome: 'REVIEW_REQUIRED', reason: 'SCOPE_NOT_FOUND' });
   const verdict = verdictFor(assertion, blocks);
