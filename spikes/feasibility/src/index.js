@@ -129,6 +129,7 @@ async function createPage(request) {
     body: JSON.stringify({
       spaceId,
       status: 'current',
+      ...(param(request, 'live') === '1' ? { subtype: 'live' } : {}),
       title: `BLACKOUT feasibility ${Date.now()}`,
       body: { representation: 'storage', value: '<p>feasibility check</p>' },
     }),

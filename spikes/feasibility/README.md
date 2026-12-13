@@ -32,7 +32,7 @@ Run 2026-12-13 on one-atlas-euwq (development, app version 3.1, one installation
 | F1 cross-product as app | Pass | Confluence trigger → `GET /rest/api/3/issue` 200; web trigger → Jira 200 and Confluence 200. |
 | F1 UI as user | Not run | Needs a person to open the issue panel and the byline. |
 | F2 events | Pass | 1 `created` + 10 `updated` events, versions 1–11 with none missing; latency p50 1.7 s, max 5.2 s, min 0.6 s; `updateTrigger: edit_page`. |
-| F2 live docs | Partly | Pages created through the v2 API are classic pages (no `subType`). Whether pages created in the editor are live docs is not yet checked. |
+| F2 live docs | Pass (API) | Pages created through the v2 API are classic (no `subType`) unless `subtype: live` is sent. A Live Doc (page 4063233) emitted `initialized` and `started` at v1, and an API edit emitted `updated` at v2, all with `subType: live`; BLACKOUT received v2 as `live: true`. ADF read returned v1. Editor sessions (`snapshotted`) and whether editor-created pages default to Live Docs are not yet checked. |
 | F2 selfGenerated | Finding | App-made edits (`asApp` PUT) arrived with `selfGenerated: false`. It cannot be used to filter the app's own Confluence edits. |
 | F4 | Pass (app) | ADF returned for version 11 and version 1 (`returnedVersion` matched). As-user and restricted-page reads not yet checked. |
 | F5 entity | Pass | Indexes ACTIVE after deploy; stale `runOrder` rejected (`CONDITIONAL_CHECK_FAILED`), newer accepted, final order 7; second `FAIL_IF_EXISTS` claim rejected (`KEY_CONFLICT`), first owner kept. A conditional write to an absent key is also rejected, so a record must exist before its first conditional update. |
