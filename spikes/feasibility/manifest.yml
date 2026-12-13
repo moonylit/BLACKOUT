@@ -1,0 +1,93 @@
+# Disposable feasibility app. Not part of BLACKOUT; never install outside the dev site.
+# app.id is added by `forge create` (owner-authorized); do not hand-write it.
+app:
+  runtime:
+    name: nodejs24.x
+  compatibility:
+    confluence:
+      required: true
+    jira:
+      required: false
+  storage:
+    entities:
+      - name: spike_runbook
+        attributes:
+          pageId:
+            type: string
+          runOrder:
+            type: string
+        indexes:
+          - name: by-page-order
+            partition:
+              - pageId
+            range:
+              - runOrder
+      - name: spike_claim
+        attributes:
+          owner:
+            type: string
+
+modules:
+  confluence:contentBylineItem:
+    - key: f1-byline
+      resource: check
+      render: native
+      resolver:
+        function: ui-fn
+      title: Feasibility check
+  jira:issuePanel:
+    - key: f1-panel
+      resource: check
+      render: native
+      resolver:
+        function: ui-fn
+      title: Feasibility check
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  webtrigger:
+    - key: spike
+      function: spike-fn
+      urlFormat: v2
+      response:
+        type: dynamic
+  trigger:
+    - key: page-events
+      function: page-fn
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+        - avi:confluence:initialized:page
+        - avi:confluence:started:page
+        - avi:confluence:snapshotted:page
+        - avi:confluence:published:page
+    - key: issue-events
+      function: issue-fn
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+  consumer:
+    - key: spike-consumer
+      queue: spike-queue
+      function: consumer-fn
+  function:
+    - key: spike-fn
+      handler: index.spike
+    - key: page-fn
+      handler: index.onPage
+    - key: issue-fn
+      handler: index.onIssue
+    - key: consumer-fn
+      handler: index.onQueue
+    - key: ui-fn
+      handler: resolver.handler
+
+resources:
+  - key: check
+    path: src/frontend/check.jsx
+
+permissions:
+  scopes:
+    - storage:app
+    - read:page:confluence
+    - write:page:confluence
+    - read:confluence-content.summary
+    - read:jira-work
