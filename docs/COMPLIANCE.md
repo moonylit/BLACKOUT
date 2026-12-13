@@ -1,64 +1,52 @@
 # Codegeist 2026 compliance checklist
 
-Last checked: 2026-12-13.
-
-**Verification status.** The official Devpost pages (`codegeist2026.devpost.com`, `/rules`, `/resources`) refuse automated access (HTTP 403), so nothing below is verified against the official rules yet. Facts come from the Atlassian Developer Community announcement (an official Atlassian source) and third-party listings, as marked. **Owner action:** paste the rules page text, or confirm each "Unverified" row by hand.
-
-Sources:
-- [A] Atlassian Developer Community, "Codegeist 2026 is officially open", 2026-10-28 (official Atlassian post, not the rules).
-- [C] hack123 listing; [D] hackathonfinder listing; [B] a competitor's GitHub README. Third-party, not authoritative.
-- [F] Forge documentation via Forge MCP (authoritative for platform facts).
+Last checked: 2026-12-13. Source: the official rules at https://codegeist2026.devpost.com/rules, verified by the owner on 2026-12-13 (sections cited). Platform facts come from Forge documentation.
 
 ## Dates
-| Item | Value | Source | Status |
-| --- | --- | --- | --- |
-| Submission deadline | 22 Dec 2026, 12:00 PM PT = **23 Dec 2026, 01:30 IST** | [A], [C] | Unverified ([D] shows a different time) |
-| Internal deadline | 21 Dec 2026 | Owner | Set |
-| Submission period start | 27 Oct 2026 | [C] | Unverified |
-| Winners announced | ~15 Feb 2027 | [C] | Unverified |
-
-## Eligibility
-| Item | Value | Source | Status |
-| --- | --- | --- | --- |
-| Solo entries allowed | Yes | [A] | Unverified against rules |
-| Residents of India eligible | Not listed as excluded | [C] | Unverified |
-| Project created during submission period | Repository created 2026-12-13 | git history | Rule wording unverified |
-| Built on Forge | Yes (D-002) | [C] | Unverified wording |
-
-## Category and prizes
-| Item | Value | Source | Status |
-| --- | --- | --- | --- |
-| Track | Software teams | [A] | Exact category name unverified |
-| Bonus target | Best Rovo Agent, $1,500 | [A] | Eligibility criteria unverified |
-| Bonus limit | One bonus per submission | Search summary | Unverified |
-| Grand prize | $15,000 / $8,000 / $5,000 per track | [C] | Unverified |
-
-## Judging criteria
-Technical implementation, design, impact, creativity/innovation, presentation, reportedly 20% each [C]. Unverified; PROJECT.md §8 maps them.
-
-## Submission requirements
 | Item | Value | Status |
 | --- | --- | --- |
-| Demo video | ≤ 5 minutes, YouTube [C] | Unverified |
-| Installation link | Required [C]; Forge distribution status must be **Sharing** [F] | Unverified (rule); verified (platform) |
-| Repository access for judges | Unknown; repo is private | **Unverified — may require sharing with judges** |
-| Testing instructions / test site | Unknown | Unverified |
-| AI coding tool rules | Unknown | Unverified |
-| Third-party code and licences | Unknown | Unverified |
+| Submission deadline | 22 Dec 2026, 12:00 PM PST = **23 Dec 2026, 01:30 IST** | Verified |
+| Internal deadline | 21 Dec 2026 | Set by owner |
 
-## Platform compliance (verified, [F])
+## Eligibility and entry (§3–4)
 | Item | Status |
 | --- | --- |
-| Forge app, Node 24 runtime | Planned |
-| No egress; `forge eligibility` "Runs on Atlassian" | Planned (F8) |
-| Rovo agent via `rovo:agent` + `action` | Planned (F6) |
-| Atlassian Acceptable Use Policy for Rovo agents | Agent prompt follows ARCHITECTURE §8 |
-| Forge free allowance; no paid services without approval | D-006; F9 |
+| Solo entrant eligible | Verified |
+| Forge app integrating Atlassian products | Verified; BLACKOUT is a Forge app for Confluence and Jira (D-001, D-002) |
+| No public GitHub repository required | Verified; repository stays private |
+| No explicit prohibition on AI coding assistants | Verified. Organiser clarification still advisable (owner action) |
+| Originality, ownership and licensing rules apply | Applies; see "Before submitting" |
+
+## Category and prizes (§8)
+| Item | Status |
+| --- | --- |
+| Category: Software Teams; $15,000 first place | Verified |
+| Best Agents bonus, $1,500; a `rovo:agent` module qualifies | Verified; planned (ARCHITECTURE §8) |
+| One grand prize and one bonus can be combined | Verified |
+
+## Judging (§6)
+Five equally weighted criteria; technical implementation is the first tie-breaker. Mapped in PROJECT.md §8.
+
+## Submission requirements (§3–4)
+| Item | Plan | Status |
+| --- | --- | --- |
+| Working installation link | Production deploy, distribution set to **Sharing** (Forge docs) | Planned (Z1) |
+| Configuration instructions for judges | Install, connect Jira, run demo setup in a dedicated project and space | Planned (Z3) |
+| Demo video, public on YouTube, under 5 minutes | Ten-step live demo | Planned (Z2) |
+
+## Platform and cost
+| Item | Status |
+| --- | --- |
+| Shared installation ID across Confluence (required) and Jira (optional) | Verified in docs; shared storage to be proven (F1) |
+| No payment method needed within free thresholds | Verified (developer-space billing docs); stay within them (D-016) |
+| No Forge LLM or other paid capability | D-006, D-016 |
+| Runs on Atlassian (no egress) | Planned (F8) |
+| Rovo agent follows Atlassian Acceptable Use Policy | Agent rules in ARCHITECTURE §8 |
 
 ## Before submitting
-- ☐ All "Unverified" rows confirmed against the official rules.
-- ☐ Production deploy; distribution set to Sharing; install link tested from another account.
-- ☐ Video recorded and within the limit.
-- ☐ Repository access granted as the rules require.
-- ☐ Devpost text, testing instructions and demo credentials (if required) prepared.
-- ☐ Claims in video and text match what the app does.
+- ☐ Install link tested from an account that is not an app contributor.
+- ☐ Configuration instructions tested on a clean site.
+- ☐ Video public on YouTube and under 5 minutes.
+- ☐ Third-party licences recorded (Atlaskit, npm dependencies) and compatible with submission.
+- ☐ All submitted work is original or properly licensed; AI-tool use disclosed if the organisers require it.
+- ☐ Claims in the video and write-up match what the app does.

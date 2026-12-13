@@ -4,16 +4,15 @@ Last updated: 2026-12-13
 
 ## Progress
 - Local tools, dev site, repository, Forge AI toolkit and usage monitoring are set up.
-- 2026-12-13: specification, architecture, decisions, backlog, test plan and compliance checklist written. Open in PR #1.
+- 2026-12-13: specification, architecture, decisions, backlog, test plan and compliance checklist written and approved. All decisions accepted; official rules verified; billing confirmed free within thresholds. Merged in PR #1; approved decisions in PR #2.
 - No product code yet.
 
 ## Next step
-M0 in [TASKS.md](../TASKS.md): register the app with `forge create`, then run spikes F1–F8 on the dev site. F1 (shared storage across Jira and Confluence) and F2 (page-update events) gate everything else.
+Feasibility checks in [TASKS.md](../TASKS.md): register the app with `forge create`, then run F1–F8 on the dev site. F1 (shared storage across Jira and Confluence) and F2 (page-update events) gate everything else.
 
 ## Waiting on the owner
-- Official Devpost rules: automated fetch returns 403. Paste the rules text or confirm the rows in [COMPLIANCE.md](COMPLIANCE.md).
-- Decisions D-006, D-009, D-010, D-011 (Proposed) in [DECISIONS.md](../DECISIONS.md).
-- F9: whether the Developer Console requires a payment method for free-tier Forge usage.
+- A dedicated Jira project and Confluence space for demo data (needed by F1/F2 and the demo).
+- Optional: organiser clarification on AI coding-assistant use.
 
 ## Environment
 - Windows 11, VS Code. Node.js 24.24.0, npm 11.21.3, Git 2.51.0, Python 3.13.7.

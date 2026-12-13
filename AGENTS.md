@@ -36,7 +36,9 @@ Each fact has one home. Update the owning file instead of repeating it elsewhere
 
 ## GitHub presentation
 Applies to commit messages, branch names, PR titles and PR descriptions.
-- Commits: short, descriptive conventional commits (`feat(engine): add threshold matcher`). No internal task IDs.
+- Commits: short, natural conventional commits (`feat(engine): add threshold matcher`). No internal task IDs.
+- PR titles: short and natural, same style as commits.
+- Add related changes to the existing open PR; open a new PR only for an independent change.
 - Branches: short and descriptive (`feat/regression-engine`, `docs/architecture`).
 - PR descriptions: usually 1–3 plain sentences saying what changed. No headings, checklists, emojis, summaries or review instructions unless the change truly needs them.
 - Describe what changed, not how it was developed.

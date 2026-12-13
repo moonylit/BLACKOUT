@@ -69,7 +69,7 @@ Commands are added with the scaffold (S1). Planned: `npm test`, `npm run typeche
 **Permissions and security**
 41. User without page view cannot run or read results.
 42. Jira excerpts hidden from users who cannot browse the source issue.
-43. Approval rejected without page edit permission.
+43. Approval rejected without page edit permission, or without browse permission on any source incident, even when the UI is bypassed.
 44. Resolver rejects malformed payloads (Zod) with a safe error.
 45. Rovo action ignores an `accountId` passed in inputs.
 46. Incident text with prompt-injection content cannot approve tests or change outcomes.
@@ -95,6 +95,13 @@ Commands are added with the scaffold (S1). Planned: `npm test`, `npm run typeche
 
 **Fresh install (H1)**
 60. Install on a clean site, run demo end to end.
+
+**Added with approved decisions**
+61. Automatic remediation is off for a new runbook; turning it on creates exactly one task per regression.
+62. Remediation ticket body contains no incident excerpts or page snippets.
+63. Excerpt from an incident restricted after approval is hidden at read time.
+64. Demo setup warns on a non-empty project or space and never edits existing content.
+65. Rovo unavailable → manual creation still works end to end.
 
 ## Results log
 Record each milestone's real results here: date, command, passed / failed / skipped, coverage.

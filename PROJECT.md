@@ -16,7 +16,7 @@ It is continuous integration for operational documentation.
 
 **Target users:** site reliability engineers, DevOps engineers, on-call engineers, incident responders, engineering managers.
 
-**Competition:** Atlassian Codegeist 2026, Software Teams track, Rovo Agent bonus. Solo entry. See [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
+**Competition:** Atlassian Codegeist 2026, Software Teams category, Best Agents bonus (`rovo:agent`). Solo entry. See [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 
 ## 3. Differentiation
 
@@ -98,6 +98,8 @@ Closing line: *"You test your code. You test your infrastructure. Now test your 
 Every step shown must work on the real site. No simulated integrations, no invented performance figures.
 
 ## 8. Judging criteria map
+
+Criteria are equally weighted; technical implementation breaks ties.
 
 | Criterion | How BLACKOUT earns it |
 | --- | --- |
