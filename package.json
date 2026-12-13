@@ -33,5 +33,8 @@
   },
   "workspaces": [
     "static/ui"
-  ]
+  ],
+  "overrides": {
+    "prosemirror-view": "^1.44.3"
+  }
 }
