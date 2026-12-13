@@ -1,0 +1,104 @@
+# Testing
+
+## Principles
+- Test behaviour, not implementation. No inflated counts: one scenario = one distinct behaviour.
+- Report real numbers from real runs. A skipped or failing test is reported as such.
+- The engine is pure, so most correctness is proven by fast unit tests; platform behaviour is proven on the real site.
+- Coverage target: 80% lines for `src/engine` and `src/services`; reported, not gamed.
+
+## Layers
+| Layer | Tool | Scope |
+| --- | --- | --- |
+| Unit | Vitest | Engine (normaliser, matchers, polarity, evaluator, classifier), schemas, extraction |
+| Golden | Vitest + ADF fixtures | Payments runbook v1–v4 and other runbooks; guards `EVALUATOR_VERSION` |
+| Service integration | Vitest with mocked `@forge/api`, `@forge/kvs`, `@forge/events` | Run service, event handling, remediation dedupe, permissions, retries |
+| UI | React Testing Library | Byline popup, issue panel, global page states and keyboard paths |
+| Platform smoke | Scripted manual checklist on the dev site | Install, events, Run now, remediation, Rovo, demo setup and cleanup |
+| Fresh install | Clean site | Install link → demo → full walkthrough |
+
+Commands are added with the scaffold (S1). Planned: `npm test`, `npm run typecheck`, `npm run lint`, `npm run check` (all three).
+
+## Scenario catalog (target ≥ 50)
+
+**Matching (E3–E4)**
+1. Exact action phrase passes.
+2. Approved alias passes; unapproved paraphrase fails.
+3. Command matches case-sensitively; wrong case fails.
+4. Command with extra flags passes only if the assertion allows arguments.
+5. Command inside a prose sentence (not code) handled per assertion setting.
+6. "Never drain the payment queue" fails a drain test.
+7. "Do not run `X`" fails a command test for `X`.
+8. Command inside a warning panel does not pass.
+9. Affirmative and prohibited instructions both present → REVIEW REQUIRED.
+10. Hedged instruction only ("optionally drain") → REVIEW REQUIRED.
+11. Instruction under a "What not to do" heading → not counted.
+12. Threshold ₹10,000 passes; ₹20,000 fails with `THRESHOLD_MISMATCH`.
+13. Currency formats: ₹10,000 / 10000 INR / ₹10k / 10 thousand.
+14. Two different values for one threshold → REVIEW REQUIRED.
+15. Config key with expected value; wrong value fails.
+16. Ordering A before B passes; reversed fails.
+17. Ordering when A is missing → FAIL with reason naming A.
+18. Scoped assertion matches only inside its section.
+19. Condition-scoped assertion ("if lag > 30 s") requires the condition.
+20. `absent` assertion fails when the forbidden step is instructed.
+21. Unicode, NBSP and smart quotes normalised.
+22. Nested lists keep ordinal order.
+23. Tables and expand macros are searched.
+24. Empty page → all tests FAIL with `NO_CONTENT`.
+
+**Determinism and versions (E5–E6, R1)**
+25. Identical inputs → identical result hash across 100 runs.
+26. Evaluator version change creates a new run key.
+27. Test revision change → transition NEW, not REGRESSED.
+28. PASS → FAIL → REGRESSED with correct first-failed version.
+29. FAIL → PASS → FIXED.
+30. FAIL → FAIL across versions keeps the original first-failed version.
+31. Retired test excluded from suite revision.
+32. Draft tests never run in the suite.
+
+**Events and concurrency (R2–R5)**
+33. Duplicate event for the same version → one run.
+34. Late event for an older version → ignored, newer result kept.
+35. Two rapid edits → final state reflects the latest version.
+36. `selfGenerated` events ignored.
+37. Events for pages without a suite ignored cheaply.
+38. 429 → retry with `retryAfter`; 404 → no retry, runbook marked.
+39. Trashed page → ORPHANED; restored page → ACTIVE.
+40. Run now and an event for the same version → one run.
+
+**Permissions and security**
+41. User without page view cannot run or read results.
+42. Jira excerpts hidden from users who cannot browse the source issue.
+43. Approval rejected without page edit permission.
+44. Resolver rejects malformed payloads (Zod) with a safe error.
+45. Rovo action ignores an `accountId` passed in inputs.
+46. Incident text with prompt-injection content cannot approve tests or change outcomes.
+47. Logs contain no page or incident text (log capture test).
+48. Restricted page the app cannot read → INACCESSIBLE, nothing stored.
+
+**Remediation (X1)**
+49. Repeated clicks and reruns → one Jira task.
+50. Crash after claim → stale claim recovered, still one task.
+51. Regression recurs after fix → new task.
+52. Deleted remediation issue → status shown as unavailable; new task allowed.
+
+**Extraction and AI (A2, V2–V3)**
+53. Resolution section extracted with excerpt and source locator.
+54. Commands in incident comments extracted.
+55. Rovo proposal failing schema → rejected with reason, nothing stored.
+56. Rovo proposal stored as DRAFT, never APPROVED.
+
+**Demo (D1–D2)**
+57. Demo setup twice → no duplicates.
+58. Cleanup removes only recorded objects.
+59. Demo outcomes come from the engine (removing the instruction by hand produces the failure).
+
+**Fresh install (H1)**
+60. Install on a clean site, run demo end to end.
+
+## Results log
+Record each milestone's real results here: date, command, passed / failed / skipped, coverage.
+
+| Date | Milestone | Result |
+| --- | --- | --- |
+| — | — | No product tests yet |

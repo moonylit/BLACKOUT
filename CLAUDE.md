@@ -1,26 +1,15 @@
-# BLACKOUT — agent instructions (provisional)
+# BLACKOUT — Claude Code instructions
 
-These cover setup-phase rules only. Architecture and development requirements are not finalized yet; do not implement product features until they are.
+@AGENTS.md
 
-Read [docs/HANDOVER.md](docs/HANDOVER.md) first.
+## GitHub presentation
+The "GitHub presentation" rules in AGENTS.md are permanent and apply to every commit, branch and PR you create or edit.
 
-## Git
-- Work only in this repository. It stays private.
-- Conventional commits; commit meaningful completed units without asking.
-- One feature branch and PR per substantial feature. Push follow-ups to the same PR.
-- Small, tested maintenance changes may go straight to `main`.
-- Leave substantial PRs open for Codex review and the owner's approval.
-- Never force-push or rewrite shared history without permission.
-- Run tests, lint and type checks before committing. Report results truthfully.
-
-## Security
-- Never commit tokens, credentials, `.env` files or dependencies.
-- Do not read stored credentials. The owner authenticates manually.
-- Do not enable paid services without approval.
+## Claude Code specifics
+- Forge skills are installed locally (`.claude/skills/`, not committed). Use `forge-app-builder` for build work, `forge-debugger` for errors, `forge-security-review` and `forge-app-review` before milestone PRs.
+- Prefix Forge CLI commands run for a skill with `ATL_FORGE_ATTRIBUTION_SKILL_NAME=<skill>` as that skill instructs.
 
 ## Usage report
 At the end of every task, run `node tools/usage/report.mjs` and include its output.
 Show unavailable metrics as unavailable; never estimate them.
 Warn at 70% context, 85% context (consider compaction), 80% of a usage limit, and when paid usage may be required.
-Before compaction or ending a substantial session, update `docs/HANDOVER.md`.
-Read files selectively and keep progress reports short.
