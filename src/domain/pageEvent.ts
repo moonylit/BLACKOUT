@@ -12,7 +12,7 @@ const PageEventSchema = z.object({
   content: z.object({
     id: z.string().regex(/^\d+$/),
     type: z.literal('page'),
-    subType: z.string().optional(),
+    subType: z.string().nullish(),
     status: z.literal('current'),
     version: z.object({ number: z.number().int().positive() }),
   }),
@@ -32,4 +32,10 @@ export function toPageJob(payload: unknown): PageJob | null {
   if (!parsed.success) return null;
   const { content } = parsed.data;
   return { pageId: content.id, pageVersion: content.version.number, live: content.subType === 'live' };
+}
+
+/** Field paths that made a payload unusable; values are never included. */
+export function rejectionPaths(payload: unknown): string[] {
+  const parsed = PageEventSchema.safeParse(payload);
+  return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join('.'));
 }

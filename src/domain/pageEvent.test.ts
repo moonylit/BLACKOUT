@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { toPageJob } from './pageEvent';
+import { rejectionPaths, toPageJob } from './pageEvent';
 
 const event = (overrides: Record<string, unknown> = {}, content: Record<string, unknown> = {}) => ({
   eventType: 'avi:confluence:updated:page',
@@ -40,5 +40,20 @@ describe('toPageJob', () => {
   test('does not copy titles, authors or other content into the job', () => {
     const job = toPageJob(event({}, { title: 'Secret runbook', history: { createdBy: { accountId: 'x' } } }));
     expect(Object.keys(job ?? {}).sort()).toEqual(['live', 'pageId', 'pageVersion']);
+  });
+});
+
+describe('rejectionPaths', () => {
+  test('accepts a null subType on classic pages', () => {
+    expect(toPageJob(event({}, { subType: null }))).toEqual({
+      pageId: '3866633',
+      pageVersion: 4,
+      live: false,
+    });
+  });
+
+  test('names the failing fields without their values', () => {
+    expect(rejectionPaths(event({}, { id: 'secret-value' }))).toEqual(['content.id']);
+    expect(rejectionPaths(event())).toEqual([]);
   });
 });
