@@ -38,4 +38,4 @@ Run 2026-12-13 on one-atlas-euwq (development, app version 3.1, one installation
 | F5 entity | Pass | Indexes ACTIVE after deploy; stale `runOrder` rejected (`CONDITIONAL_CHECK_FAILED`), newer accepted, final order 7; second `FAIL_IF_EXISTS` claim rejected (`KEY_CONFLICT`), first owner kept. A conditional write to an absent key is also rejected, so a record must exist before its first conditional update. |
 | F5 queue | Pass | 6 events with concurrency key limit 1: 0 overlaps; processed out of push order (4,2,0,3,0,1); the duplicate was processed again. The key serialises but does not order, so the `runOrder` guard and run-key idempotency are required. |
 
-Fix during the run: the bundled default import of `@forge/kvs` was undefined; use the named `kvs` export.
+Fixes during the run: the bundled default import of `@forge/kvs` was undefined, so use the named `kvs` export; `"type": "module"` with plain `.js` sources made the default import of `@forge/resolver` a namespace object ("is not a constructor"), so the package no longer sets it. BLACKOUT is unaffected: its sources are `.ts`.

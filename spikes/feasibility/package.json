@@ -2,7 +2,6 @@
   "name": "blackout-feasibility",
   "private": true,
   "description": "Disposable Forge app for platform feasibility checks. Not part of BLACKOUT.",
-  "type": "module",
   "engines": {
     "node": ">=24"
   },
