@@ -17,8 +17,8 @@ The CI-style interface (expandable results, diff view, history timeline) needs l
 ## D-005 Deterministic evaluation decides outcomes — Accepted
 Outcomes come only from the rule engine over approved assertions. AI may propose tests and explain failures; semantic matching (P1) may only downgrade FAIL to REVIEW REQUIRED, never upgrade to PASS.
 
-## D-006 No Forge LLM in P0 — Proposed
-Forge LLM has no free allowance (billed per credit). Test proposals come from deterministic extraction, manual entry and the Rovo agent (`propose-tests` action, Rovo credits billed to the site's organisation, not the developer). Forge LLM is added only if the owner approves paid usage.
+## D-006 No Forge LLM — Accepted 2026-12-13
+No Forge LLM spending (it has no free allowance). Draft tests come from the Rovo agent's `propose-tests` action, deterministic extraction, or manual creation, which is the fallback when Rovo is unavailable. AI never decides a final PASS or FAIL.
 
 ## D-007 Store evidence pointers and short excerpts, not documents — Accepted
 Runs store block hashes and ≤ 300-char snippets; tests store ≤ 500-char incident excerpts. Before-and-after diffs are fetched live as the viewing user.
@@ -26,14 +26,14 @@ Runs store block hashes and ≤ 300-char snippets; tests store ≤ 500-char inci
 ## D-008 Background runs as the app; viewing as the user — Accepted
 Triggers have no user context. Results are shown only on the page they describe; Jira evidence is filtered by the viewer's Jira permissions.
 
-## D-009 Approvers are users who can edit the runbook page — Proposed
-Approval requires Confluence edit permission on the linked page, checked as the user. Optional "four-eyes" setting (author cannot approve) defaults off so a solo demo works.
+## D-009 Approval requires page edit and source incident access — Accepted 2026-12-13
+An approver must be able to edit the linked runbook page and browse every source incident of the test. Both checks run server-side, as the user, in the approval resolver; the UI only mirrors them. Stored incident excerpts are returned only to viewers who can browse the source issue at read time. Optional "four-eyes" setting (author cannot approve) defaults off.
 
-## D-010 Remediation: one-click by default, auto per suite — Proposed
-One-click creation as the user is the default. A per-suite setting enables automatic creation as the app. Deduplicated by `sha256(pageId, testId, revision, firstFailedVersion)`.
+## D-010 Remediation: one-click by default, automatic opt-in — Accepted 2026-12-13
+One-click creation as the user is the default. Automatic creation as the app is a per-runbook setting, off by default. Both paths use the same deduplication key, `sha256(pageId, testId, revision, firstFailedVersion)`. Tickets never copy incident excerpts or page snippets; they contain the test title, failure reason code, page version link and incident keys, so Jira and Confluence enforce access when followed.
 
-## D-011 Demo uses an existing Jira project and Confluence space — Proposed
-Creating projects and spaces needs admin-level scopes. The demo asks the admin to pick a project and space, then creates labelled incidents, one page and seven tests. Cleanup deletes only IDs recorded in the demo manifest.
+## D-011 Demo data in a selected, dedicated project and space — Accepted 2026-12-13
+The admin selects a dedicated Jira project and Confluence space for the fictional data. Setup creates labelled objects and records their IDs; it never edits existing content. Cleanup deletes only recorded IDs that still carry the demo label. Setup warns when the selected project or space already contains other content.
 
 ## D-012 Timestamps as ISO strings — Accepted
 Custom Entity `integer` is 32-bit, so epoch milliseconds do not fit.
@@ -46,3 +46,6 @@ Custom UI runs in Atlassian-hosted iframes behind Atlassian login, so browser au
 
 ## D-015 Rovo agent is scheduled right after P0 core — Accepted
 It is P1 in scope terms but is the bonus target and step 8 of the demo, so it is built on Dec 18, before polish.
+
+## D-016 Stay within the Forge free allowance — Accepted 2026-12-13
+Atlassian's developer-space billing documentation states that no payment method is needed while usage stays within the free thresholds. BLACKOUT must stay within them: no paid capabilities (Forge LLM, SQL, containers), bounded KVS writes, short function timeouts, and a usage check before submission.

@@ -28,7 +28,7 @@ Jira                                  Confluence
 
 | Module | Purpose | Status |
 | --- | --- | --- |
-| `app.compatibility`: `confluence.required: true`, `jira.required: false` | One installation, shared installation ID across both products | verified (docs); spike F1 |
+| `app.compatibility`: `confluence.required: true`, `jira.required: false` | One installation; installation ID shared across both products | verified (docs); shared storage: spike F1 |
 | `app.runtime.name: nodejs24.x` | Node 24 runtime | verified (docs) |
 | `confluence:contentBylineItem` (Custom UI, `dynamicProperties`) | "BLACKOUT 7/7" badge under the page title; popup with results | verified (docs); spike F3 |
 | `confluence:globalPage` (Custom UI) | Suite overview, demo setup and cleanup, settings | verified (docs) |
@@ -37,7 +37,7 @@ Jira                                  Confluence
 | `trigger` on `avi:confluence:trashed:page`, `avi:confluence:deleted:page` | Mark suites orphaned | verified (docs) |
 | `consumer` + queue `page-runs` | Long-running, retried evaluation | verified (docs); spike F5 |
 | `rovo:agent` + `action` modules | Explain failures, propose tests, create remediations | verified (docs); spike F6 |
-| `llm` | **Not used** unless the owner approves paid usage (D-006) | — |
+| `llm` | **Not used** (D-006) | — |
 
 Not used: `webtrigger` (no external callers), `remotes`, `providers`, external `fetch` permissions, Forge SQL, Object Store.
 
@@ -52,10 +52,11 @@ Scopes verified with `get-api-required-scopes`:
 | `GET /wiki/api/v2/pages/{id}` (incl. `?version=N&body-format=atlas_doc_format`) | `read:page:confluence` |
 | `GET /wiki/api/v2/pages/{id}/versions` | `read:page:confluence` |
 | `POST /wiki/api/v2/pages` (demo setup only) | `write:page:confluence` |
+| `DELETE /wiki/api/v2/pages/{id}` (demo cleanup only) | `delete:page:confluence` |
 | `POST /wiki/rest/api/content/{id}/permission/check` | `read:confluence-content.permission` |
 | Page events | `read:confluence-content.summary` (+ `write:confluence-content` for trashed) |
 | `POST /rest/api/3/search/jql`, `GET /rest/api/3/issue/{key}` | `read:jira-work` |
-| `POST /rest/api/3/issue` (remediation, demo incidents) | `write:jira-work` |
+| `POST /rest/api/3/issue` (remediation, demo incidents), `DELETE /rest/api/3/issue/{key}` (demo cleanup) | `write:jira-work` |
 | `POST /rest/api/3/permissions/check` | `read:permission:jira` (granular, Beta) |
 | Forge storage | `storage:app` |
 
@@ -79,7 +80,7 @@ Rules: handlers hold no business logic; the engine never performs I/O; every ext
 
 ## 5. Data model
 
-Storage: Forge KVS and Custom Entity Store, partitioned per installation. With the multi-app compatibility model the installation ID and storage are shared between Jira and Confluence (docs; **spike F1** must confirm reading Jira-written data from Confluence, because the generic storage page states product isolation).
+Storage: Forge KVS and Custom Entity Store, partitioned per installation. The app-compatibility documentation confirms that the installation ID is shared between the required and optional products. Shared **storage** is not yet proven: the generic storage page states product isolation, so **spike F1** must show Confluence reading Jira-written data. If F1 fails, a fallback is decided before authoring work starts. The leading candidate keeps all suite data on the Confluence side and lets the Jira panel write drafts through Confluence REST calls as the user (also tested in F1).
 
 Limits that shape the model (*verified*): 20 entities per app, 7 custom indexes and 50 attributes per entity, 240 KiB per object, `integer` is 32-bit (timestamps are stored as ISO strings), and entities and attributes cannot be deleted after deployment. Schemas are therefore designed once, in M0.
 
@@ -222,19 +223,28 @@ Trigger delivery can take up to 3 minutes (*verified*). That is why **Run now** 
 Resolver, as the user: check the user can view the page, fetch the current version, then the same service path as 7.1 steps 3–5. Seven tests on one page are expected to finish in well under 25 s (to be measured in F2).
 
 ### 7.3 Remediation (deduplicated)
+One-click as the user by default; automatic creation as the app is a per-runbook setting, **off by default** (D-010).
 1. `dedupeKey = sha256(pageId, testId, revision, firstFailedVersion)`.
 2. Conditional create of a `remediation` record with status CLAIMED; if it exists and is OPEN, return the existing issue.
-3. Create the Jira task as the user (manual) or as the app (auto), with a link to the page version and the evidence.
+3. Create the Jira task as the user (one-click) or as the app (automatic). The ticket contains only the test title, reason code, a link to the page version and the source incident keys. It never copies incident excerpts or page snippets, so access is enforced by Jira and Confluence when links are followed.
 4. Record `issueKey`, status OPEN. A stale CLAIMED (> 5 min) can be reclaimed, so a crash cannot block retries.
 5. A regression that comes back after a fix has a new `firstFailedVersion`, so it gets a new task.
 
 ### 7.4 Test authoring (Jira issue panel)
 1. Load the incident as the user. Extract candidate steps deterministically: resolution field, sections such as "Resolution", "Recovery", "Mitigation", "Steps taken", code blocks and commands from description and comments.
 2. Show candidates with source excerpts; the user edits them into structured assertions (with a preview against the linked runbook's current version).
-3. Save as DRAFT. Approval requires edit permission on the linked page (checked as the user) and creates an immutable `TestRevision`.
-4. Approval changes `suiteRevision`, which queues a `TEST_CHANGE` run.
+3. Save as DRAFT.
+4. Approve (D-009). The approval resolver checks, server-side and as the user: edit permission on the linked page (`permission/check`, operation `update`) and browse permission on **every** source incident (`permissions/check`). Any failed check rejects the approval with a reason; the UI only mirrors these checks. Approval creates an immutable `TestRevision` recording approver and time.
+5. Approval changes `suiteRevision`, which queues a `TEST_CHANGE` run.
 
-AI-proposed tests arrive through the Rovo action `propose-tests` (§8). They are stored as DRAFT and follow the same approval path.
+Draft sources: the Rovo action `propose-tests` (§8), deterministic extraction, or manual creation, which is the fallback when Rovo is unavailable (D-006). All follow the same approval path.
+
+### 7.5 Demo setup and cleanup (D-011)
+1. An admin selects a dedicated Jira project and Confluence space. Setup warns if either already contains other content.
+2. Setup creates five fictional, labelled incidents (`blackout-demo`), one runbook page and seven tests, approves them, and runs the suite. Every created ID is written to a demo record before the next step, so a retry continues instead of duplicating.
+3. Existing content is never edited.
+4. Cleanup deletes only IDs in the demo record that still carry the demo label, then removes BLACKOUT's own records for them.
+5. Outcomes are never seeded: the regression scenario is produced by actually editing the demo page.
 
 ## 8. Rovo agent
 
@@ -256,7 +266,8 @@ Rovo credits are paid by the customer's organisation, not the developer (*verifi
 
 | Requirement | Design |
 | --- | --- |
-| Respect product permissions | UI and Rovo paths read as the user. Evidence excerpts from Jira are shown only if the viewer can browse the source issue (bulk permission check; cached per request). |
+| Respect product permissions | UI and Rovo paths read as the user. Every resolver and action that returns stored incident excerpts checks, at read time, that the viewer can browse the source issue (bulk permission check, cached per request); excerpts that fail are replaced by "restricted source". |
+| Authorization | Enforced in resolvers and actions, never only in the UI. Approval: page edit + source incident browse (D-009). Run now and results: page view. Settings and demo: Confluence admin. |
 | Background runs | Run as the app; results are visible only on the page, to people who can view the page. Restricted pages the app cannot read → runbook state `INACCESSIBLE`, no data stored. |
 | Cross-tenant isolation | Forge storage is per installation; no external storage or egress. |
 | Untrusted input | Zod on every resolver payload, event and action input; size limits; ADF parsed as data; nothing rendered as HTML (React escaping only). |
@@ -294,8 +305,8 @@ Latest versions checked on npm on 2026-12-13. Exact versions are pinned in the l
 | Quality | ESLint 10 + `typescript-eslint` 8, Prettier 3, `npm audit` | Lint, format, dependency audit |
 | CI | GitHub Actions: lint, typecheck, test on PRs | No deploy from CI; deploys stay manual |
 
-Dropped from the original proposal: Cheerio (D-004), Playwright (D-014), Forge LLM (D-006, pending approval).
+Dropped from the original proposal: Cheerio (D-004), Playwright (D-014), Forge LLM (D-006).
 
 ## 12. Cost
 
-The app must stay inside the Forge free monthly allowance (per app: 200,000 GB-s compute, 0.1 GB KVS reads, 0.1 GB KVS writes, 1 GB logs; *verified* 2026-12-13). Forge LLM has no free allowance, so it is excluded unless approved (D-006). Rovo agent credits are not billed to the developer.
+The app must stay inside the Forge free monthly allowance (per app: 200,000 GB-s compute, 0.1 GB KVS reads, 0.1 GB KVS writes, 1 GB logs; *verified* 2026-12-13). Forge LLM has no free allowance, so it is excluded (D-006). Rovo agent credits are not billed to the developer. Atlassian's developer-space billing documentation confirms no payment method is needed while usage stays within the free thresholds (D-016).

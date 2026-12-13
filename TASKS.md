@@ -10,7 +10,7 @@ Goal: prove every platform assumption the design depends on before core work. A 
 
 | ID | Spike / task | Pass criteria |
 | --- | --- | --- |
-| ☐ F1 | Cross-product install and storage | App registered with `forge create`, Confluence required + Jira optional, installed on both. A value written by a Jira issue-panel resolver is read by a Confluence byline resolver. `requestJira` works from a Confluence resolver (as user) and from a consumer (as app). |
+| ☐ F1 | Cross-product install and storage | App registered with `forge create`, Confluence required + Jira optional, installed on both. A value written by a Jira issue-panel resolver is read by a Confluence byline resolver. `requestJira` works from a Confluence resolver (as user) and from a consumer (as app). If storage is not shared, test the fallback in ARCHITECTURE §5. |
 | ☐ F2 | Page-update events | 10 edits of a normal page each deliver `avi:confluence:updated:page` with `content.version.number`; record p50 and max latency. Check whether new pages are live docs (then `snapshotted`/`published` events apply). Check `selfGenerated` for app-made edits. |
 | ☐ F3 | Custom UI in byline + issue panel | Atlaskit `Lozenge` and `DynamicTable` render with tokens in light and dark theme; no CSP errors; byline dynamic title updates after a run; bundle size recorded. |
 | ☐ F4 | Read page versions | `GET /wiki/api/v2/pages/{id}?version=N&body-format=atlas_doc_format` returns ADF for current and older versions, as app and as user. Restricted page behaviour (app vs user) recorded. |
@@ -18,7 +18,7 @@ Goal: prove every platform assumption the design depends on before core work. A 
 | ☐ F6 | Rovo agent | Agent with one GET and one CREATE action deploys, appears in Rovo Chat, receives `contentId` in context from a Confluence page, and can call `asUser()`. |
 | ☐ F7 | Jira remediation | Create a task as the user from a Confluence resolver; add a remote link to the page version. |
 | ☐ F8 | Runs on Atlassian | `forge eligibility` reports eligible. |
-| ☐ F9 | Billing prerequisite | Owner confirms in Developer Console whether a payment method is required for free-tier usage. |
+| ☑ F9 | Billing prerequisite | Resolved 2026-12-13: no payment method needed within free thresholds (D-016). |
 | ☐ S1 | Scaffold | `forge create` app, npm workspaces, strict TS 6.0, ESLint + Prettier, Vitest, Vite UI, CI workflow (lint, typecheck, test). `npm run check` green. |
 | ☐ S2 | Manifest v1 | All modules from ARCHITECTURE §2, scopes from §3, entities from §5. `forge lint` clean. |
 
@@ -44,7 +44,7 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 | ☐ A2 | Deterministic step extraction | Finds recovery sections and commands in 5 demo incidents plus 3 differently formatted ones; each candidate carries a source excerpt |
 | ☐ A3 | Jira issue panel: candidates → assertion editor → draft | Keyboard accessible; live preview against the linked runbook |
 | ☐ A4 | Manual test creation | Test with no incident source can be created and approved |
-| ☐ A5 | Approval workflow | Only users with edit permission approve; approval creates immutable revision and bumps suite revision |
+| ☐ A5 | Approval workflow | Server-side: approver needs page edit and browse on every source incident (D-009); approval creates immutable revision and bumps suite revision |
 | ☐ A6 | Approved aliases editing | Alias added → previously failing paraphrase passes on rerun |
 
 ## M3 — Runs, events, Confluence UI (Dec 16–17) · P0
@@ -65,7 +65,7 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 
 | ID | Task | Acceptance |
 | --- | --- | --- |
-| ☐ X1 · P0 | Deduplicated remediation | Ten clicks / reruns create exactly one task; recurrence after fix creates a new one |
+| ☐ X1 · P0 | Deduplicated remediation | Auto mode off by default; tickets contain no excerpts or snippets; ten clicks / reruns create exactly one task; recurrence after fix creates a new one |
 | ☐ X2 · P0 | Remediation references in Jira panel and Confluence popup | Issue key and status shown |
 | ☐ V1 · P1 | Rovo agent + 5 actions (ARCHITECTURE §8) | Explains the demo regression citing incident key and page version; refuses to claim guaranteed recovery |
 | ☐ V2 · P1 | `propose-tests` from incident | Stores DRAFT only; invalid proposal rejected with reason |
@@ -75,7 +75,7 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 
 | ID | Task | Acceptance |
 | --- | --- | --- |
-| ☐ D1 | One-click demo setup | Creates 5 incidents, 1 page, 7 approved tests; running twice creates nothing new |
+| ☐ D1 | One-click demo setup | In a selected dedicated project and space: creates 5 incidents, 1 page, 7 approved tests; running twice creates nothing new; existing content untouched |
 | ☐ D2 | Demo cleanup | Removes only recorded demo objects; unrelated content untouched (verified) |
 | ☐ D3 | Regression scenario walkthrough | All ten demo steps pass on the real site, twice in a row |
 | ☐ P1a · P1 | Before-and-after diff view | Removed instruction highlighted |
@@ -101,7 +101,9 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 | ☐ Z4 | Final README and docs | Match the shipped product |
 
 ## Owner actions
-- ☐ Paste or confirm the official Devpost rules (automated fetch is blocked); see docs/COMPLIANCE.md.
-- ☐ Approve or reject D-006, D-009, D-010, D-011.
-- ☐ F9 billing prerequisite.
+- ☑ Official rules verified (2026-12-13).
+- ☑ D-006, D-009, D-010, D-011 approved (2026-12-13).
+- ☑ F9 billing prerequisite.
+- ☐ Optional: ask the organisers to clarify AI coding-assistant use.
+- ☐ Create a dedicated Jira project and Confluence space for demo data.
 - ☐ `gh auth login --web` (replace the `GH_TOKEN` variable).
