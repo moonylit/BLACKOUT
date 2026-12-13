@@ -5,12 +5,13 @@ Last updated: 2026-12-13
 ## Progress
 - Local tools, dev site, repository, Forge AI toolkit and usage monitoring are set up.
 - 2026-12-13: specification, architecture, decisions, backlog, test plan and compliance checklist written and approved. All decisions accepted; official rules verified; billing confirmed free within thresholds. Merged in PR #1; approved decisions in PR #2.
-- No product code yet.
+- 2026-12-13, branch `feat/forge-foundation`: architecture review decisions recorded (D-017–D-024); feasibility app ready in `spikes/feasibility` (F1, F2, F4, F5; procedure in its README); root tooling and CI added, `npm run check` green; first engine module (run key and run order). Nothing deployed: the Forge CLI is not logged in.
 
 ## Next step
-Feasibility checks in [TASKS.md](../TASKS.md): register the app with `forge create`, then run F1–F8 on the dev site. F1 (shared storage across Jira and Confluence) and F2 (page-update events) gate everything else.
+After the owner logs in: register, deploy and install the feasibility app on the dev site (Confluence, then connect Jira), run F1, F2, F4 and F5 per `spikes/feasibility/README.md`, record results there and in TASKS.md. Then S2 (real manifest; entities only after F5). Open the foundation PR only when that works.
 
 ## Waiting on the owner
+- `forge login`, then approval to register the feasibility app and create the BLACKOUT app (accepts the Forge terms). Blocks all feasibility checks.
 - A dedicated Jira project and Confluence space for demo data (needed by F1/F2 and the demo).
 - Optional: organiser clarification on AI coding-assistant use.
 
@@ -44,4 +45,4 @@ Checked manually by the owner on 2026-12-13, on the demo site:
 - Codex (desktop app, CLI 0.167.0-alpha.4.1, not on PATH): `codex mcp list` does not show the project servers. Trust this folder in Codex, then recheck.
 - GitHub: `gh` authenticates only through a `GH_TOKEN` user environment variable. Owner to switch to `gh auth login --web`. `git push` works without the variable.
 - Status line rendering is unconfirmed.
-- Toolchain is chosen (TypeScript 6.0.x, ESLint, Prettier, Vitest); installed with the scaffold (S1).
+- `forge lint` needs a login and a registered app id, so manifests are not yet linted.

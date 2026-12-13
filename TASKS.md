@@ -19,7 +19,7 @@ Goal: prove every platform assumption the design depends on before core work. A 
 | ☐ F7 | Jira remediation | Create a task as the user from a Confluence resolver; add a remote link to the page version. |
 | ☐ F8 | Runs on Atlassian | `forge eligibility` reports eligible. |
 | ☑ F9 | Billing prerequisite | Resolved 2026-12-13: no payment method needed within free thresholds (D-016). |
-| ☐ S1 | Scaffold | `forge create` app, npm workspaces, strict TS 6.0, ESLint + Prettier, Vitest, Vite UI, CI workflow (lint, typecheck, test). `npm run check` green. |
+| ☐ S1 | Scaffold | `forge create` app, npm workspaces, strict TS 6.0, ESLint + Prettier, Vitest, Vite UI, CI workflow (lint, typecheck, test). `npm run check` green. Done so far: TS, ESLint, Prettier, Vitest, CI and `npm run check` (green 2026-12-13). Open: app registration, `static/ui` workspace with Vite. |
 | ☐ S2 | Manifest v1 | Modules from ARCHITECTURE §2 and scopes from §3, with the open scopes confirmed via `get-api-required-scopes`. Entities only after F5 passes. `forge lint` clean. |
 
 ## M1 — Engine core (Dec 14–15) · P0
@@ -107,4 +107,4 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 - ☐ Optional: ask the organisers to clarify AI coding-assistant use.
 - ☐ Create a dedicated Jira project and Confluence space for demo data.
 - ☐ `gh auth login --web` (replace the `GH_TOKEN` variable).
-- ☐ `forge login`, and authorise `forge create` (accepts the Forge terms) for the feasibility app and the BLACKOUT app.
+- ☐ `forge login`, and authorise registering the feasibility app (`forge register` in `spikes/feasibility`) and creating the BLACKOUT app (`forge create`); both accept the Forge terms. Blocks F1–F8, S1 and S2.
