@@ -151,8 +151,9 @@ interface Break {
   readonly end: number;
 }
 
+// A full stop after a common abbreviation ("Rs. 500", "e.g. drain") does not end the clause.
 const BREAK_RE =
-  /[.;!?](?=\s|$)|\n|:(?=\s|$)|,\s+(?:but|then|and then|however|instead|otherwise|so)\b|\s+(?:but|then)\s+/gi;
+  /(?<!\b(?:rs|e\.g|i\.e|approx|vs|etc))\.(?=\s|$)|[;!?](?=\s|$)|\n|:(?=\s|$)|,\s+(?:but|then|and then|however|instead|otherwise|so)\b|\s+(?:but|then)\s+/gi;
 
 function clauseBreaks(text: string): Break[] {
   return Array.from(text.matchAll(BREAK_RE), (m) => ({ start: m.index, end: m.index + m[0].length }));

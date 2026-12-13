@@ -74,4 +74,9 @@ describe('clauseBounds', () => {
     const text = 'run deploy/payments.v2 now';
     expect(clauseBounds(text, 4, 22)).toEqual([0, text.length]);
   });
+
+  test('does not split after common abbreviations', () => {
+    const text = 'refund approval at rs. 10,000, e.g. for chargebacks';
+    expect(clauseBounds(text, 0, 6)).toEqual([0, text.length]);
+  });
 });
