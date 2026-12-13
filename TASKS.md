@@ -17,10 +17,10 @@ Goal: prove every platform assumption the design depends on before core work. A 
 | ☑ F5 | Storage and queue semantics | Custom entity with indexes deploys; conditional transaction rejects a stale `runOrder`; create-if-absent works for a claim; queue concurrency key serialises jobs for one page; duplicate push is harmless. |
 | ☐ F6 | Rovo agent | Agent with one GET and one CREATE action deploys, appears in Rovo Chat, receives `contentId` in context from a Confluence page, and can call `asUser()`. |
 | ☐ F7 | Jira remediation | Create a task as the user from a Confluence resolver; add a remote link to the page version. |
-| ☐ F8 | Runs on Atlassian | `forge eligibility` reports eligible. |
+| ☑ F8 | Runs on Atlassian | `forge eligibility` reports eligible. Eligible at 2.1.0 (2026-12-13); recheck when modules are added. |
 | ☑ F9 | Billing prerequisite | Resolved 2026-12-13: no payment method needed within free thresholds (D-016). |
-| ☐ S1 | Scaffold | `forge create` app, npm workspaces, strict TS 6.0, ESLint + Prettier, Vitest, Vite UI, CI workflow (lint, typecheck, test). `npm run check` green. Done so far: TS, ESLint, Prettier, Vitest, CI and `npm run check` (green 2026-12-13). Open: app registration, `static/ui` workspace with Vite. |
-| ☐ S2 | Manifest v1 | Modules from ARCHITECTURE §2 and scopes from §3, with the open scopes confirmed via `get-api-required-scopes`. Entities only after F5 passes. `forge lint` clean. |
+| ☑ S1 | Scaffold | `forge create` app, npm workspaces, strict TS 6.0, ESLint + Prettier, Vitest, Vite UI, CI workflow (lint, typecheck, test). `npm run check` green. Done 2026-12-13: app registered in the BLACKOUT developer space (`forge register`), `static/ui` workspace, deployed to development. |
+| ☐ S2 | Manifest v1 | Modules from ARCHITECTURE §2 and scopes from §3, with the open scopes confirmed via `get-api-required-scopes`. Entities only after F5 passes. `forge lint` clean. Progress: byline, global page, issue panel, page triggers and `page-runs` consumer deployed and lint-clean; page edit → trigger → queue → consumer verified on the dev site. Scheduled trigger, `dynamicProperties`, entities and Rovo modules are added with the code that uses them. |
 
 ## M1 — Engine core (Dec 14–15) · P0
 
