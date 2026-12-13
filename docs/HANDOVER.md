@@ -3,8 +3,8 @@
 Last updated: 2026-12-13
 
 ## Progress
-- Phase 1 (local tools) and Phase 2 (site, repository, AI toolkit, usage monitoring) are done.
-- Phase 3 (2026-12-13): specification, architecture, decisions, backlog, test plan and compliance checklist written. Branch `docs/phase-3-architecture`.
+- Local tools, dev site, repository, Forge AI toolkit and usage monitoring are set up.
+- 2026-12-13: specification, architecture, decisions, backlog, test plan and compliance checklist written. Open PR #1, branch `docs/architecture`.
 - No product code yet.
 
 ## Next step

@@ -1,6 +1,6 @@
 # Tasks
 
-Prioritised backlog. Each milestone ends with a PR for Codex review. Tick items only when the acceptance check has actually passed. IDs are stable; reference them in commits and PRs.
+Prioritised backlog. Tick items only when the acceptance check has actually passed. IDs are stable.
 
 Legend: **P0** must ship · **P1** after P0 · ☐ open · ☑ done
 
@@ -87,7 +87,7 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 | ID | Task | Acceptance |
 | --- | --- | --- |
 | ☐ H1 | Fresh install on a clean site | Install via link, run demo setup, complete demo |
-| ☐ H2 | Security review | `forge-security-review` skill + Codex audit; no CRITICAL/HIGH open |
+| ☐ H2 | Security review | Forge security review + independent audit; no CRITICAL/HIGH open |
 | ☐ H3 | Release readiness | `forge-app-review` skill; scopes final; `forge eligibility` eligible |
 | ☐ H4 | Cost check | Usage for a full demo day is inside the free allowance |
 

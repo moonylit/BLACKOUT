@@ -6,7 +6,7 @@ BLACKOUT turns recovery procedures from resolved Jira incidents into human-appro
 
 Built on Atlassian Forge for Codegeist 2026. Runs entirely on Atlassian.
 
-**Status:** architecture approved (Phase 3); feasibility spikes next. No product code yet.
+**Status:** architecture approved; feasibility checks next. No product code yet.
 
 | Document | Contents |
 | --- | --- |
@@ -17,4 +17,3 @@ Built on Atlassian Forge for Codegeist 2026. Runs entirely on Atlassian.
 | [TESTING.md](TESTING.md) | Test strategy and scenario catalog |
 | [docs/COMPLIANCE.md](docs/COMPLIANCE.md) | Competition compliance checklist |
 | [docs/HANDOVER.md](docs/HANDOVER.md) | Current state, environment, open items |
-| [AGENTS.md](AGENTS.md) | Rules for Claude Code and Codex |
