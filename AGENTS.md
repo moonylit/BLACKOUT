@@ -30,10 +30,19 @@ Each fact has one home. Update the owning file instead of repeating it elsewhere
 
 ## Git
 - Work only in this repository; it stays private.
-- Conventional commits, referencing task IDs (e.g. `feat(engine): threshold matcher (E3)`).
-- One branch and PR per milestone or substantial feature; push follow-ups to the same PR. Small, tested maintenance may go to `main`.
+- Commit, push and manage PRs without asking. Group related commits into one meaningful PR per feature; push follow-ups to the existing PR instead of opening a new one. Small, tested maintenance may go to `main`.
 - Before every commit: lint, type check, tests. Report results truthfully.
-- Leave milestone PRs open for Codex review and owner approval. Never force-push or rewrite shared history.
+- Leave substantial PRs open for independent review and owner approval. Never force-push or rewrite published history without approval.
+
+## GitHub presentation
+Applies to commit messages, branch names, PR titles and PR descriptions.
+- Commits: short, descriptive conventional commits (`feat(engine): add threshold matcher`). No internal task IDs.
+- Branches: short and descriptive (`feat/regression-engine`, `docs/architecture`).
+- PR descriptions: usually 1–3 plain sentences saying what changed. No headings, checklists, emojis, summaries or review instructions unless the change truly needs them.
+- Describe what changed, not how it was developed.
+- Never mention phase numbers, milestones or other internal planning labels.
+- Do not mention Claude, ChatGPT, Codex, prompts, token usage or AI collaboration unless directly relevant to the change or required for disclosure. Keep required AI-use disclosures and accurate attribution.
+- Product-facing docs (README, PROJECT, ARCHITECTURE, DECISIONS, TESTING) stay about BLACKOUT. Agent instructions live only in AGENTS.md and CLAUDE.md.
 
 ## Security and cost
 - Never commit tokens, credentials, `.env` files or `node_modules`.

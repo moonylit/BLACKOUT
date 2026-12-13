@@ -2,6 +2,9 @@
 
 @AGENTS.md
 
+## GitHub presentation
+The "GitHub presentation" rules in AGENTS.md are permanent and apply to every commit, branch and PR you create or edit.
+
 ## Claude Code specifics
 - Forge skills are installed locally (`.claude/skills/`, not committed). Use `forge-app-builder` for build work, `forge-debugger` for errors, `forge-security-review` and `forge-app-review` before milestone PRs.
 - Prefix Forge CLI commands run for a skill with `ATL_FORGE_ATTRIBUTION_SKILL_NAME=<skill>` as that skill instructs.
