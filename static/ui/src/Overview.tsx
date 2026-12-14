@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { IncidentListItem } from '../../../src/domain/incidents';
 import type { RunbookListItem } from '../../../src/domain/records';
 import { call, messageOf } from './api';
+import { PanelShell } from './ui/PanelShell';
 
 // Global page: runbooks the user can view, with their latest health, and the resolved incidents
 // tests can be made from.
@@ -110,38 +111,43 @@ export function Overview() {
       });
   }, []);
 
-  if (error) return <p role="alert">{error}</p>;
-  if (!items) return <p>Loading…</p>;
+  if (error || !items)
+    return (
+      <PanelShell context="page" title="Runbooks">
+        {error ? <p role="alert">{error}</p> : <p>Loading…</p>}
+      </PanelShell>
+    );
   return (
-    <main>
-      <h1>Runbooks</h1>
+    <PanelShell context="page" title="Runbooks">
       {items.length === 0 ? (
         <p>No runbooks with tests yet. Open a runbook page and add a test from the BLACKOUT byline.</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Runbook</th>
-              <th>Status</th>
-              <th>Passed</th>
-              <th>Failed</th>
-              <th>Review</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((r) => (
-              <tr key={r.pageId}>
-                <td>{r.title}</td>
-                <td>{r.status}</td>
-                <td>{r.health.pass}</td>
-                <td>{r.health.fail}</td>
-                <td>{r.health.review}</td>
+        <div className="bk-scroll-x">
+          <table>
+            <thead>
+              <tr>
+                <th>Runbook</th>
+                <th>Status</th>
+                <th>Passed</th>
+                <th>Failed</th>
+                <th>Review</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((r) => (
+                <tr key={r.pageId}>
+                  <td>{r.title}</td>
+                  <td>{r.status}</td>
+                  <td>{r.health.pass}</td>
+                  <td>{r.health.fail}</td>
+                  <td>{r.health.review}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <Incidents />
-    </main>
+    </PanelShell>
   );
 }

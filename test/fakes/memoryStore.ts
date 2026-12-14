@@ -105,6 +105,13 @@ export class MemoryStore implements Store {
     const value = this.runs.get(runKey);
     return Promise.resolve(value && clone(value));
   }
+  listRecentRuns(pageId: string, limit: number) {
+    const runs = [...this.runs.values()]
+      .filter((r) => r.pageId === pageId)
+      .sort((a, b) => b.runOrder.localeCompare(a.runOrder))
+      .slice(0, limit);
+    return Promise.resolve(runs.map(clone));
+  }
   createRun(run: TestRun) {
     if (this.runs.has(run.runKey)) return Promise.resolve(false);
     this.runs.set(run.runKey, clone(run));

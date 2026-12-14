@@ -1,4 +1,4 @@
-import { Filter, FilterConditions, kvs, WhereConditions } from '@forge/kvs';
+import { Filter, FilterConditions, kvs, Sort, WhereConditions } from '@forge/kvs';
 import { z } from 'zod';
 import { IncidentLinkSchema, incidentLinkKey, type IncidentLink } from '../domain/incidents';
 import {
@@ -185,6 +185,16 @@ export const kvsStore: Store = {
 
   async getRun(runKey) {
     return parsed<TestRun>(TestRunSchema, await kvs.entity<TestRun>(TEST_RUN).get(runKey));
+  },
+  async listRecentRuns(pageId, limit) {
+    const result = await kvs
+      .entity<TestRun>(TEST_RUN)
+      .query()
+      .index('by-page-order', { partition: [pageId] })
+      .sort(Sort.DESC)
+      .limit(Math.min(limit, QUERY_PAGE))
+      .getMany();
+    return result.results.flatMap((r) => parsed<TestRun>(TestRunSchema, r.value) ?? []);
   },
   createRun(run) {
     return unlessLostRace(() => kvs.entity<TestRun>(TEST_RUN).set(run.runKey, run, createOnly));

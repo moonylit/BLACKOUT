@@ -11,7 +11,6 @@ export function App() {
   const [state, setState] = useState<State>({ kind: 'loading' });
 
   useEffect(() => {
-    void view.theme.enable();
     Promise.all([view.getContext(), invoke('getAppInfo')])
       .then(([context, info]) => {
         setState({
@@ -25,11 +24,19 @@ export function App() {
       });
   }, []);
 
-  if (state.kind === 'loading') return <p>Loading…</p>;
+  if (state.kind === 'loading') return <p className="bk-boot">Loading BLACKOUT…</p>;
   if (state.kind === 'error')
-    return <p role="alert">BLACKOUT could not load. Reload the page to try again.</p>;
+    return (
+      <p role="alert" className="bk-boot">
+        BLACKOUT could not load. Reload the page to try again.
+      </p>
+    );
   if (state.moduleType === 'confluence:contentBylineItem') return <PageView />;
   if (state.moduleType === 'confluence:globalPage') return <Overview />;
   if (state.moduleType === 'jira:issuePanel') return <IncidentPanel />;
-  return <p role="alert">BLACKOUT does not support this location.</p>;
+  return (
+    <p role="alert" className="bk-boot">
+      BLACKOUT does not support this location.
+    </p>
+  );
 }

@@ -7,6 +7,7 @@ import { call, messageOf } from './api';
 import { CreateTestForm, type TestFields } from './CreateTestForm';
 import { askRovo, useRovoEnabled } from './rovoAgent';
 import { rowFromProposal } from './testForm';
+import { PanelShell } from './ui/PanelShell';
 
 // Jira issue panel (ARCHITECTURE §7.4): the incident's recovery steps become draft tests for a
 // runbook. Drafts are approved on the runbook page with the existing approval flow.
@@ -88,7 +89,6 @@ function RunbookChoice({ value, onChange }: { value: string; onChange: (pageId: 
             onChange(e.target.value);
           }}
           required
-          size={40}
         />
       </label>
     </fieldset>
@@ -153,8 +153,8 @@ export function IncidentPanel() {
     [view, selected],
   );
 
-  if (error) return <p role="alert">{error}</p>;
-  if (!view) return <p>Loading…</p>;
+  if (error || !view)
+    return <PanelShell context="panel">{error ? <p role="alert">{error}</p> : <p>Loading…</p>}</PanelShell>;
 
   const toggle = (id: string) => {
     setChosen((current) => {
@@ -175,10 +175,11 @@ export function IncidentPanel() {
   };
 
   return (
-    <main>
-      <p>
-        <strong>{view.issueKey}</strong> {view.summary} <small>({view.status})</small>
-      </p>
+    <PanelShell
+      context="panel"
+      title="Recovery steps from this incident"
+      meta={`${view.issueKey} · ${view.summary}`}
+    >
       {!view.resolved ? (
         <p role="status">BLACKOUT proposes tests from resolved incidents. Resolve this incident first.</p>
       ) : view.candidates.length === 0 ? (
@@ -234,6 +235,6 @@ export function IncidentPanel() {
         </>
       )}
       <LinkedTests view={view} />
-    </main>
+    </PanelShell>
   );
 }

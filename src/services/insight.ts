@@ -3,10 +3,9 @@ import { correctionFor, reasonText } from '../domain/corrections';
 import { pageIdFrom } from '../domain/incidents';
 import type { PageState, ResultView, RunbookListItem, TestCase, TestView } from '../domain/records';
 import type { Assertion } from '../domain/schemas';
-import { normalise } from '../engine/adf';
-import { evaluateTest } from '../engine/evaluate';
 import { pageState, type AuthoringDeps } from './authoring';
 import { mapLimit, type PageAccess, type PageReader } from './confluence';
+import { evaluateChecks } from './preview';
 import { withRemediations } from './remediation';
 import type { Store } from './store';
 
@@ -277,22 +276,12 @@ export async function runbookReport(
 export async function previewDraft(pages: PageReader, testCase: TestCase) {
   const draft = testCase.draft;
   if (!draft) return undefined;
-  const read = await pages.read(testCase.pageId).catch(() => undefined);
-  if (!read?.ok || read.page.adf === null) return undefined;
-  const evaluation = evaluateTest(normalise(read.page.adf), {
-    testId: testCase.testId,
-    revision: 1,
-    procedure: draft.procedure,
-    assertions: draft.assertions,
-    sources: [],
-    origin: draft.origin,
-    authoredBy: draft.authoredBy,
-    publishedToPageAudience: false,
-  });
+  const preview = await evaluateChecks(pages, testCase.pageId, draft.assertions);
+  if (!preview) return undefined;
   return {
-    pageVersion: read.page.version,
-    outcome: evaluation.outcome,
-    checks: evaluation.assertions.flatMap((a) => {
+    pageVersion: preview.pageVersion,
+    outcome: preview.outcome,
+    checks: preview.checks.flatMap((a) => {
       const assertion = draft.assertions.find((x) => x.id === a.id);
       return assertion
         ? [

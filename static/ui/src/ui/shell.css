@@ -1,0 +1,132 @@
+/* PanelShell: byline dialog (~360px), issue panel (~600px) and the full page (fluid, 1320px). */
+
+.bk-shell {
+  container: shell / inline-size;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+}
+
+.bk-shell__frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  min-width: 0;
+  margin-inline: auto;
+}
+
+.bk-shell--dialog .bk-shell__frame {
+  padding: var(--ds-space-200);
+}
+
+.bk-shell--panel .bk-shell__frame {
+  padding: var(--ds-space-100) 0 var(--ds-space-200);
+}
+
+.bk-shell--page .bk-shell__frame {
+  max-width: 1320px;
+  padding: var(--ds-space-400) var(--ds-space-300) var(--ds-space-600);
+  gap: var(--ds-space-300);
+}
+
+.bk-shell__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ds-space-100) var(--ds-space-200);
+  min-width: 0;
+}
+
+.bk-shell__identity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.bk-shell__title {
+  margin: 0;
+  font: var(--ds-font-heading-small);
+  color: var(--ds-text);
+}
+
+.bk-shell--page .bk-shell__title {
+  font: var(--ds-font-heading-large);
+}
+
+.bk-shell__meta {
+  margin: 0;
+  font: var(--ds-font-body-small);
+  color: var(--ds-text-subtle);
+}
+
+.bk-shell__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100);
+  min-width: 0;
+}
+
+.bk-shell__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  min-width: 0;
+}
+
+.bk-shell--page .bk-shell__body {
+  gap: var(--ds-space-400);
+}
+
+.bk-shell__body > * {
+  min-width: 0;
+}
+
+.bk-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  min-width: 0;
+}
+
+.bk-logo__mark {
+  flex: none;
+}
+
+.bk-logo__tile {
+  fill: var(--ds-background-accent-gray-bolder, var(--ds-text));
+}
+
+.bk-logo__word {
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+  letter-spacing: 0.18em;
+  color: var(--ds-text);
+}
+
+/* Interim form and table hygiene until each screen has its own layout. */
+.bk-shell table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.bk-shell th,
+.bk-shell td {
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border-bottom: 1px solid var(--ds-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.bk-scroll-x {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.bk-boot {
+  margin: 0;
+  padding: var(--ds-space-200);
+  font: var(--ds-font-body);
+  color: var(--ds-text-subtle);
+}

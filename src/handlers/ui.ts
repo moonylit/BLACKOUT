@@ -2,11 +2,12 @@ import Resolver from '@forge/resolver';
 import { z } from 'zod';
 import type { AppInfo } from '../domain/appInfo';
 import { ProjectInputSchema } from '../domain/incidents';
-import type { RunbookListItem } from '../domain/records';
+import type { PageReport, RunbookListItem } from '../domain/records';
 import { EVALUATOR_VERSION } from '../engine/version';
 import { approveTest, createDraft, pageState, retireTest } from '../services/authoring';
 import { appSpaceProbe, userAccess } from '../services/confluence';
 import { ServiceError, TransientError } from '../services/errors';
+import { runHistory } from '../services/history';
 import { createIncidentDraft, incidentView, type IncidentSource } from '../services/incidents';
 import { visibleRunbooks } from '../services/insight';
 import {
@@ -16,6 +17,7 @@ import {
   remediationJira,
   userJira,
 } from '../services/jira';
+import { previewChecks } from '../services/preview';
 import { createRemediation, withRemediations } from '../services/remediation';
 import { runPage } from '../services/runs';
 import { authoringDeps, enqueueRun, runDeps } from '../services/runtime';
@@ -89,12 +91,51 @@ async function handle<T>(operation: string, work: () => Promise<T>): Promise<Env
 
 resolver.define('getAppInfo', (): AppInfo => ({ evaluatorVersion: EVALUATOR_VERSION }));
 
+const PageIdInputSchema = z.object({ pageId: z.string().regex(/^\d{1,20}$/) });
+
+/** A page chosen in the UI (global page): only a well-formed ID, checked as the user below. */
+function pageFromPayload(request: Request): string {
+  const parsed = PageIdInputSchema.safeParse(request.payload);
+  if (!parsed.success) throw new ServiceError('INVALID', 'Choose a runbook.');
+  return parsed.data.pageId;
+}
+
+/**
+ * The page view and its history. `pageState` refuses pages the user cannot view; the history is
+ * best effort, so a failure to read it never hides the page view.
+ */
+async function reportOf(accountId: string, pageId: string): Promise<PageReport> {
+  const access = userAccess(accountId);
+  const state = await withRemediations(authoringDeps, access, await pageState(authoringDeps, access, pageId));
+  const history = await runHistory(authoringDeps.store, access, pageId).catch(() => ({
+    pageId,
+    versions: [],
+    remediations: { open: 0, pending: 0, resolved: 0 },
+  }));
+  return { state, history };
+}
+
 resolver.define('getPageState', (request: Request) =>
-  handle('getPageState', async () => {
+  handle('getPageState', () => {
     const { accountId, pageId } = requirePage(request);
-    const access = userAccess(accountId);
-    return withRemediations(authoringDeps, access, await pageState(authoringDeps, access, pageId));
+    return reportOf(accountId, pageId);
   }),
+);
+
+resolver.define('getRunbookReport', (request: Request) =>
+  handle('getRunbookReport', () => reportOf(identify(request).accountId, pageFromPayload(request))),
+);
+
+resolver.define('getRunHistory', (request: Request) =>
+  handle('getRunHistory', () =>
+    runHistory(authoringDeps.store, userAccess(identify(request).accountId), pageFromPayload(request)),
+  ),
+);
+
+resolver.define('previewChecks', (request: Request) =>
+  handle('previewChecks', () =>
+    previewChecks(authoringDeps.pages, userAccess(identify(request).accountId), request.payload),
+  ),
 );
 
 /** The site's base URL from the Forge context (https only), for links in Jira tickets. */

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PageState, ResultView, TestView } from '../../../src/domain/records';
+import type { PageReport, PageState, ResultView, TestView } from '../../../src/domain/records';
 import { describeAssertion } from '../../../src/domain/assertionText';
 import type { TestResult } from '../../../src/domain/schemas';
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
 import { Remediation } from './Remediation';
 import { askRovo, useRovoEnabled } from './rovoAgent';
+import { PanelShell } from './ui/PanelShell';
 
 // Byline view: latest run, Run now, the page's tests, drafts and approval.
 
@@ -184,9 +185,9 @@ export function PageView() {
   const rovoEnabled = useRovoEnabled();
 
   const load = useCallback(() => {
-    call<PageState>('getPageState')
-      .then((s) => {
-        setState(s);
+    call<PageReport>('getPageState')
+      .then((report) => {
+        setState(report.state);
         setError(null);
       })
       .catch((e: unknown) => {
@@ -211,13 +212,17 @@ export function PageView() {
     }
   }
 
-  if (!state) return error ? <p role="alert">{error}</p> : <p>Loading…</p>;
+  if (!state)
+    return (
+      <PanelShell context="dialog" title="Runbook tests">
+        {error ? <p role="alert">{error}</p> : <p>Loading…</p>}
+      </PanelShell>
+    );
   const titles = new Map(state.tests.map((t) => [t.testId, t.title]));
   const sources = new Map(state.tests.map((t) => [t.testId, t.sources]));
   const run = state.latestRun;
   return (
-    <main>
-      <h1>Runbook tests</h1>
+    <PanelShell context="dialog" title="Runbook tests">
       {error && <p role="alert">{error}</p>}
       {state.runbook?.status && state.runbook.status !== 'ACTIVE' && (
         <p role="status">Runbook status: {state.runbook.status}</p>
@@ -304,6 +309,6 @@ export function PageView() {
       <footer>
         <small>Evaluator {state.evaluatorVersion}</small>
       </footer>
-    </main>
+    </PanelShell>
   );
 }

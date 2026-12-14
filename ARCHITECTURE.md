@@ -30,8 +30,8 @@ Jira                                  Confluence
 | --- | --- | --- |
 | `app.compatibility`: `confluence.required: true`, `jira.required: false` | One installation; installation ID shared across both products | verified (docs); shared storage: spike F1 |
 | `app.runtime.name: nodejs24.x` | Node 24 runtime | verified (docs) |
-| `confluence:contentBylineItem` (Custom UI, `dynamicProperties`) | "BLACKOUT 7/7" badge under the page title; popup with results. Title comes from the `dynamicProperties` function, so no content-property write scope is needed | verified (docs); spike F3 |
-| `confluence:globalPage` (Custom UI) | Suite overview, demo setup and cleanup, settings | verified (docs) |
+| `confluence:contentBylineItem` (Custom UI, `dynamicProperties`) | "Tests 6/7" title and status icon under the page title (function `byline-status`, D-033); popup with the run summary and test management. No content-property write scope is needed | built |
+| `confluence:globalPage` (Custom UI) | Runbook list with recent versions, full runbook report (`/runbook/{pageId}`), resolved incidents | built |
 | `jira:issuePanel` (Custom UI) | Extract and review tests from an incident, see linked runbooks and remediations | verified (docs); spike F3 |
 | `trigger` on `avi:confluence:updated:page` (+ live-doc `avi:confluence:snapshotted:page`, `avi:confluence:published:page`) | Detect new page versions | verified (docs); spike F2 |
 | `consumer` + queue `page-runs` | Long-running, retried evaluation | verified (docs); spike F5 |
@@ -318,9 +318,7 @@ Atlassian app data access rules (`appAccessRuleCovered`) may block the app on so
 
 ## 10. Frontend
 
-Custom UI (React 19, Vite 8, TypeScript), Atlaskit components and `@atlaskit/tokens`, CSS Modules for layout only, `@forge/bridge` for `invoke`, `view.theme.enable()` for light and dark themes, `router.navigate` for links (sandboxed iframe). Information design follows CI tools: run header (version, author, time, trigger), status lozenges, expandable results, evidence list, diff view, history timeline. Every view has loading skeletons, empty states and actionable error states.
-
-ADS components confirmed via ADS MCP: `Lozenge`, `DynamicTable`, `EmptyState`, `Skeleton`, `SectionMessage`, `Flag`, `ProgressTracker`, icons `@atlaskit/icon/core/status-success` and `status-error`.
+Custom UI (React 19, Vite 8, TypeScript) in one bundle; the module type picks the screen. `view.theme.enable()` runs before the first render, and every colour, space, radius, shadow and font is an Atlassian design token (`var(--ds-*)`, checked by a test); `@atlaskit/css-reset` is the base and JetBrains Mono is bundled for commands, versions, keys and test IDs. One `PanelShell` frames the byline dialog (~360px), the issue panel (~600px) and the global page (fluid, up to 1320px); inner layouts respond to the frame's width with container queries, and nothing scrolls the frame sideways. Information design follows CI tools: status is never colour alone, history is a version timeline, and evidence is shown only where the page view returns it (D-033).
 
 ## 11. Technology stack
 

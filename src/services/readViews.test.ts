@@ -1,0 +1,161 @@
+import { describe, expect, test } from 'vitest';
+import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
+import { PAYMENTS_TESTS, PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
+import { approveTest, createDraft, type AuthoringDeps } from './authoring';
+import { bylineProperties } from './byline';
+import { ServiceError } from './errors';
+import { MAX_HISTORY_VERSIONS, runHistory } from './history';
+import { previewChecks } from './preview';
+import { runPage, type RunDeps } from './runs';
+
+// The read-only views added for the report (D-033): run history, the checks preview and the
+// byline status. Each requires the user to view the page and returns no page or incident text.
+
+const PAGE = '2002';
+const drainTest = PAYMENTS_TESTS[0];
+if (!drainTest) throw new Error('no demo test');
+
+async function approved() {
+  const store = new MemoryStore();
+  const pages = new FakePages(PAGE);
+  pages.publish(PAYMENTS_VERSIONS.v1, 'alice');
+  const now = fakeClock();
+  const authoring: AuthoringDeps = { store, pages, now, newTestId: fakeIds() };
+  const runs: RunDeps = { store, pages, now };
+  const draft = await createDraft(authoring, fakeAccess('alice'), PAGE, drainTest);
+  await approveTest(authoring, fakeAccess('bob'), { testId: draft.testId, publishToPageAudience: true });
+  await runPage(runs, PAGE, 'EVENT');
+  return { store, pages, runs, testId: draft.testId };
+}
+
+const code = async (promise: Promise<unknown>): Promise<string> => {
+  try {
+    await promise;
+    return 'OK';
+  } catch (error) {
+    return error instanceof ServiceError ? error.code : 'UNEXPECTED';
+  }
+};
+
+describe('runHistory', () => {
+  test('refuses users who cannot view the page', async () => {
+    const { store } = await approved();
+    expect(await code(runHistory(store, fakeAccess('eve', { view: false }), PAGE))).toBe('FORBIDDEN');
+  });
+
+  test('summarises each version once, oldest first, with its regressions and no page text', async () => {
+    const { store, pages, runs, testId } = await approved();
+    pages.publish(PAYMENTS_VERSIONS.v2, 'mallory');
+    await runPage(runs, PAGE, 'EVENT');
+    await runPage(runs, PAGE, 'RUN_NOW');
+    const history = await runHistory(store, fakeAccess('alice', { version: 2 }), PAGE);
+    expect(history.versions.map((v) => v.pageVersion)).toEqual([1, 2]);
+    expect(history.versions[0]).toMatchObject({ failing: [], regressed: [] });
+    expect(history.versions[1]).toMatchObject({ failing: [testId], regressed: [testId], gaps: 0 });
+    const json = JSON.stringify(history);
+    expect(json).not.toContain('payment queue');
+    expect(json).not.toContain('mallory');
+  });
+
+  test('keeps the latest evaluation of a repeated version', async () => {
+    const { store } = await approved();
+    const [run] = await store.listRecentRuns(PAGE, 1);
+    if (!run) throw new Error('no run');
+    const failing = run.results.map((r) => ({ ...r, outcome: 'FAIL' as const }));
+    store.runs.set(`${run.runKey}-again`, {
+      ...run,
+      runKey: `${run.runKey}-again`,
+      runOrder: `${run.runOrder}~`, // sorts after the original
+      results: failing,
+      summary: { ...run.summary, pass: 0, fail: failing.length },
+    });
+    const history = await runHistory(store, fakeAccess('alice'), PAGE);
+    expect(history.versions).toHaveLength(1);
+    expect(history.versions[0]?.summary.fail).toBe(1);
+  });
+
+  test(`shows at most ${String(MAX_HISTORY_VERSIONS)} versions, the most recent`, async () => {
+    const { store, pages, runs } = await approved();
+    for (let i = 0; i < 11; i += 1) {
+      pages.publish(i % 2 === 0 ? PAYMENTS_VERSIONS.v2 : PAYMENTS_VERSIONS.v1, 'alice');
+      await runPage(runs, PAGE, 'EVENT');
+    }
+    const history = await runHistory(store, fakeAccess('alice', { version: 12 }), PAGE);
+    expect(history.versions.map((v) => v.pageVersion)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+
+  test('never shows runs from an earlier document history', async () => {
+    const { store } = await approved();
+    const runbook = await store.getRunbook(PAGE);
+    if (!runbook) throw new Error('no runbook');
+    store.runbooks.set(PAGE, { ...runbook, epoch: runbook.epoch + 1 });
+    expect((await runHistory(store, fakeAccess('alice'), PAGE)).versions).toEqual([]);
+  });
+});
+
+describe('previewChecks', () => {
+  const input = { page: PAGE, assertions: drainTest.assertions };
+
+  test('rejects malformed input', async () => {
+    const { pages } = await approved();
+    expect(await code(previewChecks(pages, fakeAccess('alice'), { page: 'nope', assertions: [] }))).toBe(
+      'INVALID',
+    );
+    expect(await code(previewChecks(pages, fakeAccess('alice'), null))).toBe('INVALID');
+  });
+
+  test('refuses users who cannot view the page', async () => {
+    const { pages } = await approved();
+    expect(await code(previewChecks(pages, fakeAccess('eve', { view: false }), input))).toBe('FORBIDDEN');
+  });
+
+  test('returns outcomes and reasons only, and stores nothing', async () => {
+    const { store, pages } = await approved();
+    const before = store.runs.size;
+    const preview = await previewChecks(pages, fakeAccess('alice'), input);
+    expect(preview).toMatchObject({
+      pageVersion: 1,
+      outcome: 'PASS',
+      checks: [{ id: 'drain', outcome: 'PASS' }],
+    });
+    expect(JSON.stringify(preview)).not.toContain('payment queue');
+    expect(store.runs.size).toBe(before);
+  });
+});
+
+describe('bylineProperties', () => {
+  test('keeps the static byline for users who cannot view the page', async () => {
+    const { store } = await approved();
+    expect(await bylineProperties(store, fakeAccess('eve', { view: false }), PAGE)).toEqual({});
+  });
+
+  test('invites setup on a page without approved tests', async () => {
+    const store = new MemoryStore();
+    expect(await bylineProperties(store, fakeAccess('alice'), PAGE)).toMatchObject({ title: 'Set up tests' });
+  });
+
+  test('shows passing counts for the version being viewed', async () => {
+    const { store } = await approved();
+    expect(await bylineProperties(store, fakeAccess('alice'), PAGE)).toMatchObject({
+      title: 'Tests 1/1',
+      icon: 'resource:ui;byline/pass.svg',
+    });
+  });
+
+  test('shows a regression on the current version', async () => {
+    const { store, pages, runs } = await approved();
+    pages.publish(PAYMENTS_VERSIONS.v2, 'mallory');
+    await runPage(runs, PAGE, 'EVENT');
+    const props = await bylineProperties(store, fakeAccess('alice', { version: 2 }), PAGE);
+    expect(props).toMatchObject({ title: 'Tests 0/1', icon: 'resource:ui;byline/fail.svg' });
+    expect(props.tooltip).toContain('1 approved test failing');
+  });
+
+  test('reports results as pending when the viewed version has not been evaluated', async () => {
+    const { store } = await approved();
+    expect(await bylineProperties(store, fakeAccess('alice', { version: 2 }), PAGE)).toMatchObject({
+      title: 'Tests pending',
+      tooltip: 'Results pending for version 2',
+    });
+  });
+});

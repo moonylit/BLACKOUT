@@ -132,6 +132,8 @@ modules:
         function: ui
       title: BLACKOUT
       tooltip: Runbook regression tests
+      dynamicProperties:
+        function: byline-status
   confluence:globalPage:
     - key: blackout-overview
       resource: ui
@@ -319,6 +321,8 @@ modules:
   function:
     - key: ui
       handler: handlers/ui.handler
+    - key: byline-status
+      handler: handlers/byline.handler
     - key: page-events
       handler: handlers/pageEvents.handler
     - key: page-runs
@@ -346,3 +350,7 @@ permissions:
     # Incidents are read as the user (extraction, source checks); demo incidents are created as the user.
     - read:jira-work
     - write:jira-work
+  content:
+    # The Atlassian theme (light and dark) is applied with inline style tags.
+    styles:
+      - unsafe-inline
