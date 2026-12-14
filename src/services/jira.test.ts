@@ -170,6 +170,37 @@ describe('createDemoIncidents', () => {
     expect(jira.calls.filter((c) => c.startsWith('POST') && c.endsWith('/transitions'))).toHaveLength(4);
   });
 
+  test('sends Jira valid ADF documents: the root node carries the version', async () => {
+    const jira = demoJira([]);
+    const documents: unknown[] = [];
+    const requestJira = (path: string, init?: { method?: string; body?: string }) => {
+      const sent = init?.body ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+      const fields = sent.fields as { description?: unknown } | undefined;
+      if (fields) documents.push(fields.description);
+      if (path.endsWith('/comment')) documents.push(sent.body);
+      return (jira.requester as { requestJira: (p: string, i?: unknown) => unknown }).requestJira(path, init);
+    };
+    await createDemoIncidents({ requestJira } as never, 'BLK');
+    expect(documents.length).toBeGreaterThan(DEMO_INCIDENTS.length);
+    for (const document of documents) expect(document).toMatchObject({ type: 'doc', version: 1 });
+  });
+
+  test('logs what Jira rejected, without the request content', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const jira = fakeJira({
+      'GET /rest/api/3/search/jql': () => ({
+        status: 400,
+        body: { errorMessages: ["The value 'BLK' does not exist for the field 'project'."], errors: {} },
+      }),
+    });
+    await expect(listResolvedIncidents(jira.requester, 'BLK')).rejects.toBeInstanceOf(ServiceError);
+    const logged = warn.mock.calls.flat().join(' ');
+    expect(logged).toContain('"status":400');
+    expect(logged).toContain("does not exist for the field 'project'");
+    expect(logged).not.toContain('statusCategory');
+    warn.mockRestore();
+  });
+
   test('creates nothing when every demo incident exists, and reports ones it could not resolve', async () => {
     const all = demoJira(DEMO_INCIDENTS.map((d) => d.slug));
     expect(await createDemoIncidents(all.requester, 'BLK')).toEqual({

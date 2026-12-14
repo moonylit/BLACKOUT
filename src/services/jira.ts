@@ -66,9 +66,30 @@ function retryAfterSeconds(res: ApiResponse): number | undefined {
   return Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
-/** 429 and 5xx are worth retrying; other refusals are reported to the user as they are. */
-function failed(res: ApiResponse): never {
+const ErrorBodySchema = z.object({
+  errorMessages: z.array(z.string()).optional(),
+  errors: z.record(z.string(), z.string()).optional(),
+});
+const MAX_LOGGED_ERRORS = 3;
+const MAX_LOGGED_ERROR_CHARS = 200;
+
+/** Jira's own explanation of a refusal (field names and reasons), never what was sent. */
+async function rejection(res: ApiResponse): Promise<string[]> {
+  const body = ErrorBodySchema.safeParse(await res.json().catch(() => null));
+  if (!body.success) return [];
+  const fields = Object.entries(body.data.errors ?? {}).map(([field, reason]) => `${field}: ${reason}`);
+  return [...(body.data.errorMessages ?? []), ...fields]
+    .slice(0, MAX_LOGGED_ERRORS)
+    .map((message) => message.slice(0, MAX_LOGGED_ERROR_CHARS));
+}
+
+/** 429 and 5xx are worth retrying; other refusals are logged and reported to the user. */
+async function failed(res: ApiResponse, request: string): Promise<never> {
   if (isTransientStatus(res.status)) throw new TransientError(res.status, retryAfterSeconds(res));
+  console.warn(
+    'jira: request refused',
+    JSON.stringify({ request, status: res.status, errors: await rejection(res) }),
+  );
   if (res.status === 401 || res.status === 403 || res.status === 404) {
     throw new ServiceError(
       'FORBIDDEN',
@@ -123,7 +144,7 @@ async function search(
   const res = await requester.requestJira(
     route`/rest/api/3/search/jql?jql=${jql}&fields=${fields}&maxResults=${String(MAX_LISTED_INCIDENTS * 2)}`,
   );
-  if (!res.ok) failed(res);
+  if (!res.ok) await failed(res, 'search');
   return json(res, SearchSchema);
 }
 
@@ -161,7 +182,7 @@ const PREFERRED_TYPES = ['incident', 'bug', 'task'];
 
 async function issueTypeFor(requester: JiraRequester, projectKey: string): Promise<string> {
   const res = await requester.requestJira(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes`);
-  if (!res.ok) failed(res);
+  if (!res.ok) await failed(res, 'issue types');
   const types = (await json(res, IssueTypesSchema)).issueTypes.filter((t) => t.subtask !== true);
   const byName = (name: string) => types.find((t) => t.name.toLowerCase() === name);
   const chosen = PREFERRED_TYPES.map(byName).find((t) => t !== undefined) ?? types[0];
@@ -225,12 +246,12 @@ export async function createDemoIncidents(
         labels: [DEMO_LABEL, `${DEMO_LABEL}-${demo.slug}`],
       },
     });
-    if (!res.ok) failed(res);
+    if (!res.ok) await failed(res, 'create issue');
     const issue = await json(res, CreatedSchema);
     created.push(issue.key);
     for (const body of demo.comments) {
       const comment = await post(requester, route`/rest/api/3/issue/${issue.id}/comment`, { body });
-      if (!comment.ok) failed(comment);
+      if (!comment.ok) await failed(comment, 'add comment');
     }
     if (!(await resolve(requester, issue.id))) unresolved.push(issue.key);
   }
