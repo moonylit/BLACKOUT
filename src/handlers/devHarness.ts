@@ -107,17 +107,15 @@ async function run(request: WebRequest): Promise<WebResponse> {
 async function status(request: WebRequest): Promise<WebResponse> {
   const pageId = pageParam(request);
   const { store } = runDeps;
-  const [runbook, latest, heads] = await Promise.all([
-    store.getRunbook(pageId),
-    store.latestRun(pageId),
-    store.listTestCases(pageId),
-  ]);
+  const [runbook, heads] = await Promise.all([store.getRunbook(pageId), store.listTestCases(pageId)]);
+  const latest = runbook?.latestRunKey ? await store.getRun(runbook.latestRunKey) : undefined;
   const titles = new Map(heads.map((h) => [h.testId, h.title]));
   return json(200, {
     runbook: runbook && {
       status: runbook.status,
       health: runbook.health,
       suiteSeq: runbook.suiteSeq,
+      epoch: runbook.epoch,
       latestRunOrder: runbook.latestRunOrder,
     },
     tests: heads.map((h) => ({ testId: h.testId, title: h.title, status: h.status, revision: h.revision })),

@@ -166,8 +166,16 @@ export function PageView() {
             {run.summary.regressions > 0 ? `, ${String(run.summary.regressions)} regressed` : ''}.{' '}
             {run.trigger.replace('_', ' ')} run, {new Date(run.finishedAt).toLocaleString()}.
           </p>
+          {!run.current && (
+            <p role="status">
+              These results are from before the latest change to the tests or the page. A new run is pending.
+            </p>
+          )}
           {run.warnings.includes('UNEVALUATED_INCLUDED_CONTENT') && (
             <p role="status">This page includes content from other pages that was not checked.</p>
+          )}
+          {run.warnings.includes('EVIDENCE_TRIMMED') && (
+            <p role="status">Some evidence was shortened to fit storage limits.</p>
           )}
           <ul>
             {run.results.map((r) => (

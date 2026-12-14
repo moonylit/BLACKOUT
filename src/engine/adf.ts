@@ -320,8 +320,34 @@ export function normalise(adf: unknown): NormalisedDoc {
     blocks,
     warnings: warningList,
     unevaluated,
-    contentHash: sha(`${blocks.map((b) => b.blockId).join(',')}|${warningList.join(',')}`),
+    contentHash: contentIdentity(blocks, warningList, unevaluated),
   };
+}
+
+/**
+ * Identity of everything the evaluator reads (H8): block text and position, and the structure
+ * that changes outcomes (panel type, list numbering, quoting, lead-ins, code spans, language),
+ * plus what could not be evaluated. Two versions with equal identity evaluate identically.
+ */
+function contentIdentity(
+  blocks: readonly Block[],
+  warnings: readonly DocWarning[],
+  unevaluated: readonly Unevaluated[],
+): string {
+  const lines = blocks.map((b) =>
+    JSON.stringify([
+      b.blockId,
+      b.kind,
+      b.panelType ?? null,
+      b.language ?? null,
+      b.listOrdinal ?? null,
+      b.quoted,
+      b.leadIn,
+      b.codeSpans.map((s) => [s.start, s.end]),
+    ]),
+  );
+  const skipped = unevaluated.map((u) => JSON.stringify([u.sectionPath, u.reason]));
+  return sha(`${lines.join('\n')}|${warnings.join(',')}|${skipped.join('\n')}`);
 }
 
 const BLOCK_TYPES: ReadonlySet<string> = new Set([

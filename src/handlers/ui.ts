@@ -29,6 +29,8 @@ interface Request {
 }
 
 const MAX_LISTED_RUNBOOKS = 50;
+/** Index pages read for the overview, so one request stays bounded. */
+const MAX_LISTED_PAGES = 5;
 
 function identify(request: Request): { accountId: string; pageId?: string } {
   const parsed = ContextSchema.safeParse(request.context);
@@ -50,7 +52,7 @@ async function handle<T>(operation: string, work: () => Promise<T>): Promise<Env
     if (error instanceof ServiceError)
       return { ok: false, error: { code: error.code, message: error.message } };
     if (error instanceof TransientError) {
-      return { ok: false, error: { code: 'UNAVAILABLE', message: 'Confluence is busy. Try again shortly.' } };
+      return { ok: false, error: { code: 'UNAVAILABLE', message: 'BLACKOUT is busy. Try again shortly.' } };
     }
     console.error('ui: operation failed', operation, error instanceof Error ? error.name : 'unknown');
     return { ok: false, error: { code: 'INTERNAL', message: 'Something went wrong. Try again.' } };
@@ -74,12 +76,28 @@ resolver.define('createTest', (request: Request) =>
   }),
 );
 
+/**
+ * Queues a run after a suite change. The change is already committed, so a failure here does not
+ * fail the request: the hourly reconciliation runs the page instead (H4).
+ */
+async function queueTestChange(pageId: string): Promise<boolean> {
+  try {
+    await enqueueRun({ pageId, trigger: 'TEST_CHANGE' });
+    return true;
+  } catch (error) {
+    console.warn(
+      'ui: run not queued; reconciliation will run it',
+      error instanceof Error ? error.name : 'unknown',
+    );
+    return false;
+  }
+}
+
 resolver.define('approveTest', (request: Request) =>
   handle('approveTest', async () => {
     const { accountId } = identify(request);
     const approved = await approveTest(authoringDeps, userAccess(accountId), request.payload);
-    await enqueueRun({ pageId: approved.pageId, trigger: 'TEST_CHANGE' });
-    return approved;
+    return { ...approved, queued: await queueTestChange(approved.pageId) };
   }),
 );
 
@@ -87,8 +105,7 @@ resolver.define('retireTest', (request: Request) =>
   handle('retireTest', async () => {
     const { accountId } = identify(request);
     const retired = await retireTest(authoringDeps, userAccess(accountId), request.payload);
-    await enqueueRun({ pageId: retired.pageId, trigger: 'TEST_CHANGE' });
-    return retired;
+    return { ...retired, queued: await queueTestChange(retired.pageId) };
   }),
 );
 
@@ -107,12 +124,19 @@ resolver.define('listRunbooks', (request: Request) =>
   handle('listRunbooks', async (): Promise<RunbookListItem[]> => {
     const { accountId } = identify(request);
     const access = userAccess(accountId);
-    const runbooks = await authoringDeps.store.listRunbooks(MAX_LISTED_RUNBOOKS);
-    const visible = await Promise.all(runbooks.map((r) => access.canView(r.pageId)));
-    // Pages the user cannot view are omitted, not shown as restricted (D-020).
-    return runbooks
-      .filter((_, i) => visible[i])
-      .map(({ pageId, title, status, health }) => ({ pageId, title, status, health }));
+    const listed: RunbookListItem[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_LISTED_PAGES && listed.length < MAX_LISTED_RUNBOOKS; page += 1) {
+      const result = await authoringDeps.store.listRunbooks(cursor);
+      const visible = await Promise.all(result.runbooks.map((r) => access.canView(r.pageId)));
+      // Pages the user cannot view are omitted, not shown as restricted (D-020).
+      for (const [i, { pageId, title, status, health }] of result.runbooks.entries()) {
+        if (visible[i] && listed.length < MAX_LISTED_RUNBOOKS) listed.push({ pageId, title, status, health });
+      }
+      cursor = result.cursor;
+      if (!cursor) break;
+    }
+    return listed;
   }),
 );
 

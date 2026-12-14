@@ -48,7 +48,7 @@ export function rejectionPaths(payload: unknown): string[] {
 /** Queue message for one run. Messages queued before `trigger` existed are page events. */
 export const RunJobSchema = z.object({
   pageId: z.string().regex(/^\d+$/),
-  trigger: z.enum(['EVENT', 'TEST_CHANGE']).default('EVENT'),
+  trigger: z.enum(['EVENT', 'TEST_CHANGE', 'RECONCILE']).default('EVENT'),
   pageVersion: z.number().int().positive().optional(),
   live: z.boolean().optional(),
 });

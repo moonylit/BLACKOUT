@@ -34,6 +34,9 @@ export interface PageReader {
 
 type Requester = Pick<ReturnType<typeof api.asApp>, 'requestConfluence'>;
 
+/** Confluence answered with something other than what was asked for; worth retrying. */
+const BAD_RESPONSE = 502;
+
 function parseAdf(raw: string | undefined): unknown {
   if (raw === undefined) return null;
   try {
@@ -58,8 +61,11 @@ async function readPage(requester: Requester, pageId: string, version?: number):
     };
   }
   const parsed = PageSchema.safeParse(await res.json());
-  if (!parsed.success) return { ok: false, status: 502 };
+  if (!parsed.success) return { ok: false, status: BAD_RESPONSE };
   const { id, title, spaceId, version: v, body, status } = parsed.data;
+  // Never evaluate a different page or version than the one asked for (H7).
+  if (id !== pageId || (version !== undefined && v.number !== version))
+    return { ok: false, status: BAD_RESPONSE };
   if (status === 'trashed' || status === 'deleted') return { ok: false, status: 404 };
   return {
     ok: true,

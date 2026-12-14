@@ -33,8 +33,13 @@ export function classify(
   current: Pick<TestResult, 'testId' | 'revision' | 'outcome'>,
   previous: PreviousResult | undefined,
   pageVersion: number,
+  recoveredAt?: number,
 ): Classification {
   const prior = previous?.testId === current.testId ? previous : undefined;
+  if (recoveredAt !== undefined && prior?.revision === current.revision && current.outcome !== 'PASS') {
+    // A version between the runs passed: this failure is a new episode, not the old one.
+    return { transition: 'REGRESSED', lastPassingVersion: recoveredAt };
+  }
   const lastPassingVersion = current.outcome === 'PASS' ? pageVersion : prior?.lastPassingVersion;
   const transition =
     !prior || prior.revision !== current.revision ? 'NEW' : TRANSITIONS[prior.outcome][current.outcome];
@@ -90,13 +95,23 @@ export function attribute(
 export type AttributionPlan =
   | { readonly kind: 'none' }
   | { readonly kind: 'carry'; readonly attribution: Attribution }
-  | { readonly kind: 'probe'; readonly anchorVersion: number; readonly currentVersion: number };
+  | { readonly kind: 'probe'; readonly anchorVersion: number; readonly currentVersion: number }
+  | {
+      readonly kind: 'continuity';
+      readonly anchorVersion: number;
+      readonly currentVersion: number;
+      readonly carried?: Attribution;
+    };
+
+const CONTINUING: ReadonlySet<Transition> = new Set(['STILL_FAILING', 'NEEDS_REVIEW']);
 
 /**
  * Decides how a result may be attributed to a page edit (D-018). Only a REGRESSED result of the
  * same test revision, after a page version change, is probed. A new test revision is NEW and is
  * never attributed; a run at the same page version (suite or evaluator change) is not an edit.
- * STILL_FAILING keeps the attribution of the episode, only for the same revision.
+ * A result that still fails keeps its episode's attribution only at the same page version; across
+ * page versions the versions in between are checked first (`continuity`), because a missed
+ * recovery followed by a new failure is a new episode with a new editor (H7).
  */
 export function planAttribution(
   current: Pick<TestResult, 'testId' | 'revision' | 'outcome'>,
@@ -107,13 +122,58 @@ export function planAttribution(
   if (!previous || previous.testId !== current.testId || previous.revision !== current.revision) {
     return { kind: 'none' };
   }
+  if (previousPageVersion === undefined) return { kind: 'none' };
   const { transition } = classify(current, previous, currentVersion);
-  if (transition === 'STILL_FAILING' && previous.attribution) {
-    return { kind: 'carry', attribution: previous.attribution };
+  if (CONTINUING.has(transition)) {
+    if (previousPageVersion === currentVersion) {
+      return previous.attribution ? { kind: 'carry', attribution: previous.attribution } : { kind: 'none' };
+    }
+    if (previousPageVersion > currentVersion) return { kind: 'none' };
+    return {
+      kind: 'continuity',
+      anchorVersion: previousPageVersion,
+      currentVersion,
+      ...(previous.attribution ? { carried: previous.attribution } : {}),
+    };
   }
   if (transition !== 'REGRESSED') return { kind: 'none' };
-  if (previousPageVersion === undefined || previousPageVersion >= currentVersion) return { kind: 'none' };
+  if (previousPageVersion >= currentVersion) return { kind: 'none' };
   return { kind: 'probe', anchorVersion: previousPageVersion, currentVersion };
+}
+
+export interface Continuity {
+  /** The last version between the runs that passed: the failure is a new episode after it. */
+  readonly recoveredAt?: number;
+  readonly attribution?: Attribution;
+}
+
+/**
+ * Checks a still-failing result against every version since the previous run. `probes` cover
+ * the anchor (the previous run's version, `outcome: null` if its content no longer matches) up
+ * to the current version. A pass in between restarts the episode and attributes it afresh; an
+ * unreadable version makes the attribution UNVERIFIED rather than carrying the old editor.
+ */
+export function resolveContinuity(
+  anchorVersion: number,
+  currentVersion: number,
+  probes: readonly VersionProbe[],
+  carried?: Attribution,
+): Continuity {
+  const unverified: Attribution = {
+    status: 'UNVERIFIED',
+    afterVersion: anchorVersion,
+    byVersion: currentVersion,
+  };
+  const byVersion = new Map(probes.map((p) => [p.version, p]));
+  if (byVersion.get(anchorVersion)?.outcome == null) return { attribution: unverified };
+  const between = attributionRange(anchorVersion, currentVersion - 1).map((v) => byVersion.get(v));
+  const lastPass = [...between].reverse().find((p) => p?.outcome === 'PASS');
+  if (lastPass) {
+    const attribution = attribute(lastPass.version, currentVersion, probes);
+    return { recoveredAt: lastPass.version, ...(attribution ? { attribution } : {}) };
+  }
+  if (between.some((p) => p?.outcome == null)) return { attribution: unverified };
+  return carried ? { attribution: carried } : {};
 }
 
 const ATTRIBUTED: ReadonlySet<Transition> = new Set(['REGRESSED', 'STILL_FAILING']);
@@ -124,8 +184,9 @@ export function toTestResult(
   previous: PreviousResult | undefined,
   pageVersion: number,
   attribution?: Attribution,
+  recoveredAt?: number,
 ): TestResult {
-  const { transition, lastPassingVersion } = classify(evaluation, previous, pageVersion);
+  const { transition, lastPassingVersion } = classify(evaluation, previous, pageVersion, recoveredAt);
   return TestResultSchema.parse({
     testId: evaluation.testId,
     revision: evaluation.revision,

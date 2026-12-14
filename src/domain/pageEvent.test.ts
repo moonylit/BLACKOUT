@@ -60,7 +60,7 @@ describe('self-generated events (D-028)', () => {
     const key = (payload: unknown) => {
       const job = toPageJob(payload);
       if (!job) throw new Error('expected a job');
-      return runKey({ ...job, suiteRevision: 'suite-1', evaluatorVersion: '1.0.0' });
+      return runKey({ ...job, epoch: 0, suiteSeq: 1, suiteRevision: 'suite-1', evaluatorVersion: '1.0.0' });
     };
     expect(key(event({ selfGenerated: true }))).toBe(key(event({ selfGenerated: false })));
     expect(key(event({}, { version: { number: 5 } }))).not.toBe(key(event()));

@@ -1,6 +1,6 @@
 import type { Runbook, StoredRevision, TestCase, TestRun } from '../../src/domain/records';
 import type { PageAccess, PageRead, PageReader } from '../../src/services/confluence';
-import { revisionKey, type Store } from '../../src/services/store';
+import { revisionKey, type Store, type TestChange } from '../../src/services/store';
 
 // In-memory Store with the same conditional semantics as the Custom Entity Store version.
 
@@ -21,25 +21,20 @@ export class MemoryStore implements Store {
     this.runbooks.set(runbook.pageId, clone(runbook));
     return Promise.resolve(true);
   }
-  updateSuite(pageId: string, expectedSeq: number, suiteRevision: string, updatedAt: string) {
-    const current = this.runbooks.get(pageId);
-    if (current?.suiteSeq !== expectedSeq) return Promise.resolve(false);
-    this.runbooks.set(pageId, { ...current, suiteRevision, suiteSeq: expectedSeq + 1, updatedAt });
+  replaceRunbook(next: Runbook, expectedUpdatedAt: string) {
+    if (this.runbooks.get(next.pageId)?.updatedAt !== expectedUpdatedAt) return Promise.resolve(false);
+    this.runbooks.set(next.pageId, clone(next));
     return Promise.resolve(true);
   }
-  advanceRunbook(pageId: string, runOrder: string, patch: Pick<Runbook, 'health' | 'title' | 'updatedAt'>) {
-    const current = this.runbooks.get(pageId);
-    if (!current || current.latestRunOrder >= runOrder) return Promise.resolve(false);
-    this.runbooks.set(pageId, { ...current, ...patch, latestRunOrder: runOrder, status: 'ACTIVE' });
-    return Promise.resolve(true);
-  }
-  setRunbookStatus(pageId: string, status: Runbook['status'], updatedAt: string) {
-    const current = this.runbooks.get(pageId);
-    if (current) this.runbooks.set(pageId, { ...current, status, updatedAt });
-    return Promise.resolve();
-  }
-  listRunbooks(limit: number) {
-    return Promise.resolve([...this.runbooks.values()].slice(0, limit).map(clone));
+  /** Pages of two, so callers must follow cursors. */
+  listRunbooks(cursor?: string) {
+    const all = [...this.runbooks.values()];
+    const start = cursor === undefined ? 0 : Number(cursor);
+    const end = start + 2;
+    return Promise.resolve({
+      runbooks: all.slice(start, end).map(clone),
+      ...(end < all.length ? { cursor: String(end) } : {}),
+    });
   }
 
   getTestCase(testId: string) {
@@ -64,10 +59,16 @@ export class MemoryStore implements Store {
     const value = this.revisions.get(revisionKey(testId, revision));
     return Promise.resolve(value && clone(value));
   }
-  approveRevision(revision: StoredRevision, head: TestCase, expectedUpdatedAt: string) {
-    if (this.testCases.get(head.testId)?.updatedAt !== expectedUpdatedAt) return Promise.resolve(false);
-    this.revisions.set(revisionKey(revision.testId, revision.revision), clone(revision));
+  commitTestChange(change: TestChange) {
+    const { head, revision, runbook } = change;
+    if (this.testCases.get(head.testId)?.updatedAt !== change.expectedHeadUpdatedAt)
+      return Promise.resolve(false);
+    if (this.runbooks.get(runbook.pageId)?.updatedAt !== change.expectedRunbookUpdatedAt) {
+      return Promise.resolve(false);
+    }
+    if (revision) this.revisions.set(revisionKey(revision.testId, revision.revision), clone(revision));
     this.testCases.set(head.testId, clone(head));
+    this.runbooks.set(runbook.pageId, clone(runbook));
     return Promise.resolve(true);
   }
 
@@ -79,12 +80,6 @@ export class MemoryStore implements Store {
     if (this.runs.has(run.runKey)) return Promise.resolve(false);
     this.runs.set(run.runKey, clone(run));
     return Promise.resolve(true);
-  }
-  latestRun(pageId: string, beforeOrder?: string) {
-    const candidates = [...this.runs.values()]
-      .filter((r) => r.pageId === pageId && (beforeOrder === undefined || r.runOrder < beforeOrder))
-      .sort((a, b) => (a.runOrder < b.runOrder ? 1 : -1));
-    return Promise.resolve(candidates[0] && clone(candidates[0]));
   }
 }
 
@@ -109,6 +104,15 @@ export class FakePages implements PageReader {
   publish(adf: unknown, authorId?: string): number {
     this.versions.push({ adf, ...(authorId ? { authorId } : {}) });
     return this.versions.length;
+  }
+
+  /**
+   * Deletes a historical version, as Confluence does: its changes roll into the next version
+   * and later versions are renumbered down by one.
+   */
+  deleteVersion(version: number): void {
+    if (version >= this.versions.length) throw new Error('the current version cannot be deleted');
+    this.versions.splice(version - 1, 1);
   }
 
   read(pageId: string, version?: number): Promise<PageRead> {

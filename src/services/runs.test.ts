@@ -6,6 +6,7 @@ import { PAYMENTS_TESTS, PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
 import type { TestRun } from '../domain/records';
 import { approveTest, createDraft, retireTest, type AuthoringDeps } from './authoring';
 import { TransientError } from './errors';
+import { withRun } from './runbookState';
 import { runPage, type RunDeps, type RunOutcome } from './runs';
 
 const PAGE = '2002';
@@ -102,18 +103,13 @@ describe('runPage on the payments runbook', () => {
 
   test('an older run never moves the runbook back (stale-write guard)', async () => {
     const { store, pages, deps } = await setup(PAYMENTS_TESTS.slice(0, 1));
-    ran(await runPage(deps, PAGE, 'EVENT'));
+    const older = ran(await runPage(deps, PAGE, 'EVENT'));
     pages.publish(PAYMENTS_VERSIONS.v2, 'mallory');
     const newer = ran(await runPage(deps, PAGE, 'EVENT'));
-    const health = store.runbooks.get(PAGE)?.health;
-    expect(store.runbooks.get(PAGE)?.latestRunOrder).toBe(newer.runOrder);
-    const lowered = await store.advanceRunbook(PAGE, '0000000001:0000000001:00001.00000.00000', {
-      health: { pass: 9, fail: 0, review: 0, total: 9 },
-      title: 'stale',
-      updatedAt: 'x',
-    });
-    expect(lowered).toBe(false);
-    expect(store.runbooks.get(PAGE)?.health).toEqual(health);
+    const runbook = store.runbooks.get(PAGE);
+    if (!runbook) throw new Error('no runbook');
+    expect(runbook).toMatchObject({ latestRunOrder: newer.runOrder, latestRunKey: newer.runKey });
+    expect(withRun(runbook, older, runbook.suite ?? [], '2000-01-01T00:00:00.000Z', 'stale')).toBeNull();
   });
 });
 

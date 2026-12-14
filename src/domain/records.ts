@@ -22,6 +22,18 @@ export type Health = z.infer<typeof HealthSchema>;
 /** Sorts before every real run order, so the first conditional update succeeds (F5: a record must exist). */
 export const NO_RUN_ORDER = '0';
 
+/** Approved tests per page; one run stores a result for each (M5). */
+export const MAX_SUITE_TESTS = 100;
+/** Tests per page that are not retired, drafts included. */
+export const MAX_OPEN_TESTS_PER_PAGE = 200;
+
+/** One approved test in the suite: the test and the revision that runs. */
+export const SuiteMemberSchema = z.object({
+  testId: TestIdSchema,
+  revision: z.number().int().positive(),
+});
+export type SuiteMember = z.infer<typeof SuiteMemberSchema>;
+
 export const RunbookSchema = z.object({
   pageId: PageIdSchema,
   spaceId: z.string().min(1).max(40),
@@ -32,7 +44,16 @@ export const RunbookSchema = z.object({
   health: HealthSchema,
   status: RunbookStatusSchema,
   createdAt: IsoSchema,
+  /** Strictly increases on every write; every runbook write is conditional on it (H3). */
   updatedAt: IsoSchema,
+  /** The authoritative suite, read directly (H6). Absent on runbooks stored before it existed. */
+  suite: z.array(SuiteMemberSchema).max(MAX_SUITE_TESTS).optional(),
+  /** The published run; absent until the first run of the current epoch. */
+  latestRunKey: z.string().min(1).max(200).optional(),
+  /** When `status` was observed; older observations never replace newer ones. */
+  statusAt: IsoSchema.optional(),
+  /** Increases when the page's version history was rewritten (H8); runs never compare across it. */
+  epoch: z.number().int().nonnegative().default(0),
 });
 export type Runbook = z.infer<typeof RunbookSchema>;
 
@@ -69,12 +90,14 @@ export const StoredRevisionSchema = TestRevisionSchema.extend({
 });
 export type StoredRevision = z.infer<typeof StoredRevisionSchema>;
 
-export const RunTriggerSchema = z.enum(['EVENT', 'RUN_NOW', 'TEST_CHANGE', 'DEMO']);
+export const RunTriggerSchema = z.enum(['EVENT', 'RUN_NOW', 'TEST_CHANGE', 'DEMO', 'RECONCILE']);
 export type RunTrigger = z.infer<typeof RunTriggerSchema>;
 
 export const TestRunSchema = z.object({
   runKey: z.string().min(1).max(200),
   pageId: PageIdSchema,
+  /** Absent on runs stored before epochs existed; their content identity is not comparable. */
+  epoch: z.number().int().nonnegative().optional(),
   pageVersion: z.number().int().positive(),
   pageVersionAuthor: z.string().min(1).max(128).optional(),
   suiteRevision: z.string().min(1).max(64),
@@ -133,7 +156,10 @@ export interface PageState {
   readonly latestRun?: Pick<
     TestRun,
     'pageVersion' | 'trigger' | 'finishedAt' | 'summary' | 'results' | 'warnings' | 'evaluatorVersion'
-  >;
+  > & {
+    /** False when the suite, evaluator or page availability changed since this run. */
+    readonly current: boolean;
+  };
   readonly tests: readonly TestView[];
   readonly evaluatorVersion: string;
 }

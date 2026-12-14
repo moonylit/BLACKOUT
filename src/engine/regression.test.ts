@@ -5,6 +5,7 @@ import {
   attributionRange,
   classify,
   planAttribution,
+  resolveContinuity,
   toTestResult,
   type PreviousResult,
 } from './regression';
@@ -154,21 +155,80 @@ describe('planAttribution', () => {
     expect(planAttribution(current('FAIL'), previous('PASS'), undefined, 6)).toEqual({ kind: 'none' });
   });
 
-  test('still failing keeps the episode attribution', () => {
-    expect(planAttribution(current('FAIL'), previous('FAIL', { attribution }), 5, 6)).toEqual({
+  test('still failing keeps the episode attribution only at the same page version', () => {
+    expect(planAttribution(current('FAIL'), previous('FAIL', { attribution }), 6, 6)).toEqual({
       kind: 'carry',
       attribution,
     });
-    expect(planAttribution(current('FAIL'), previous('FAIL'), 5, 6)).toEqual({ kind: 'none' });
+    expect(planAttribution(current('FAIL'), previous('FAIL'), 6, 6)).toEqual({ kind: 'none' });
   });
 
-  test('no plan without a previous result, or for passes and reviews after failures', () => {
+  test('still failing across page versions checks the versions in between first', () => {
+    expect(planAttribution(current('FAIL'), previous('FAIL', { attribution }), 5, 7)).toEqual({
+      kind: 'continuity',
+      anchorVersion: 5,
+      currentVersion: 7,
+      carried: attribution,
+    });
+    expect(planAttribution(current('REVIEW_REQUIRED'), previous('FAIL'), 5, 7)).toEqual({
+      kind: 'continuity',
+      anchorVersion: 5,
+      currentVersion: 7,
+    });
+  });
+
+  test('no plan without a previous result, or for passes after failures', () => {
     expect(planAttribution(current('FAIL'), undefined, undefined, 6)).toEqual({ kind: 'none' });
     expect(planAttribution(current('PASS'), previous('FAIL', { attribution }), 5, 6)).toEqual({
       kind: 'none',
     });
-    expect(planAttribution(current('REVIEW_REQUIRED'), previous('FAIL', { attribution }), 5, 6)).toEqual({
-      kind: 'none',
+  });
+});
+
+describe('resolveContinuity', () => {
+  const carried = { status: 'VERIFIED', version: 3, authorId: 'old' } as const;
+  const probe = (version: number, outcome: 'PASS' | 'FAIL' | null, authorId = `u${String(version)}`) => ({
+    version,
+    outcome,
+    authorId,
+  });
+
+  test('keeps the episode when every version in between still fails', () => {
+    expect(resolveContinuity(4, 6, [probe(4, 'FAIL'), probe(5, 'FAIL'), probe(6, 'FAIL')], carried)).toEqual({
+      attribution: carried,
+    });
+  });
+
+  test('a pass in between starts a new episode attributed to the new editor', () => {
+    expect(
+      resolveContinuity(
+        4,
+        7,
+        [probe(4, 'FAIL'), probe(5, 'PASS'), probe(6, 'FAIL'), probe(7, 'FAIL')],
+        carried,
+      ),
+    ).toEqual({
+      recoveredAt: 5,
+      attribution: { status: 'VERIFIED', version: 6, authorId: 'u6' },
+    });
+  });
+
+  test('unreadable versions or a changed anchor never carry the old editor', () => {
+    const unverified = { status: 'UNVERIFIED', afterVersion: 4, byVersion: 6 };
+    expect(resolveContinuity(4, 6, [probe(4, 'FAIL'), probe(5, null), probe(6, 'FAIL')], carried)).toEqual({
+      attribution: unverified,
+    });
+    expect(resolveContinuity(4, 6, [probe(4, null), probe(5, 'FAIL'), probe(6, 'FAIL')], carried)).toEqual({
+      attribution: unverified,
+    });
+  });
+
+  test('a pass followed by an unreadable version restarts the episode, unverified', () => {
+    expect(
+      resolveContinuity(4, 7, [probe(4, 'FAIL'), probe(5, 'PASS'), probe(6, null), probe(7, 'FAIL')]),
+    ).toEqual({
+      recoveredAt: 5,
+      attribution: { status: 'UNVERIFIED', afterVersion: 5, byVersion: 7 },
     });
   });
 });

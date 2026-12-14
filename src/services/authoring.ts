@@ -1,19 +1,25 @@
 import {
   ApproveTestInputSchema,
   CreateTestInputSchema,
+  MAX_OPEN_TESTS_PER_PAGE,
+  MAX_SUITE_TESTS,
   NO_RUN_ORDER,
   TestIdInputSchema,
   type PageState,
   type Runbook,
   type StoredRevision,
+  type SuiteMember,
   type TestCase,
+  type TestRun,
   type TestView,
 } from '../domain/records';
 import { EVALUATOR_VERSION } from '../engine/version';
 import type { PageAccess, PageReader } from './confluence';
 import { isTransientStatus, ServiceError, TransientError } from './errors';
+import { CONFLICT_STATUS, EMPTY_HEALTH, nextStamp, updateRunbook, withSuite } from './runbookState';
+import { summarise } from './runs';
 import type { Store } from './store';
-import { loadSuite, suiteRevisionOf } from './suite';
+import { suiteMembers, suiteRevisionOf } from './suite';
 
 // Manual test authoring and human approval (ARCHITECTURE §7.4, D-009, D-019). Every operation
 // checks permissions server-side through `PageAccess`; the UI is never trusted.
@@ -25,7 +31,7 @@ export interface AuthoringDeps {
   readonly newTestId: () => string;
 }
 
-const SUITE_UPDATE_ATTEMPTS = 4;
+const SUITE_UPDATE_ATTEMPTS = 6;
 
 async function requireEdit(access: PageAccess, pageId: string): Promise<void> {
   if (!(await access.canEdit(pageId)))
@@ -48,9 +54,12 @@ async function ensureRunbook(deps: AuthoringDeps, pageId: string): Promise<Runbo
     title: read.page.title,
     suiteRevision: suiteRevisionOf([]),
     suiteSeq: 0,
+    suite: [],
+    epoch: 0,
     latestRunOrder: NO_RUN_ORDER,
-    health: { pass: 0, fail: 0, review: 0, total: 0 },
+    health: EMPTY_HEALTH,
     status: 'ACTIVE',
+    statusAt: now,
     createdAt: now,
     updatedAt: now,
   };
@@ -58,16 +67,57 @@ async function ensureRunbook(deps: AuthoringDeps, pageId: string): Promise<Runbo
   return (await deps.store.getRunbook(pageId)) ?? runbook;
 }
 
-/** Recomputes the suite identity after an approval or retirement; retried on concurrent changes. */
-export async function refreshSuite(deps: AuthoringDeps, pageId: string): Promise<void> {
+const latestRunOf = (store: Store, runbook: Runbook): Promise<TestRun | undefined> =>
+  runbook.latestRunKey ? store.getRun(runbook.latestRunKey) : Promise.resolve(undefined);
+
+/**
+ * Commits a test change together with the runbook's new suite (H3, H4): one transaction, retried
+ * while only the runbook moved. `change` returns the new suite, or null if the runbook already
+ * has it. A conflict on the test itself is reported to the user.
+ */
+async function commitWithSuite(
+  deps: AuthoringDeps,
+  testCase: TestCase,
+  head: TestCase,
+  change: (suite: SuiteMember[]) => SuiteMember[] | null,
+  revision?: StoredRevision,
+): Promise<void> {
   for (let attempt = 0; attempt < SUITE_UPDATE_ATTEMPTS; attempt += 1) {
-    const runbook = await deps.store.getRunbook(pageId);
+    const runbook = await deps.store.getRunbook(testCase.pageId);
     if (!runbook) throw new ServiceError('NOT_FOUND', 'This page has no BLACKOUT tests.');
-    const revision = suiteRevisionOf(await loadSuite(deps.store, pageId));
-    if (runbook.suiteRevision === revision) return;
-    if (await deps.store.updateSuite(pageId, runbook.suiteSeq, revision, deps.now())) return;
+    const suite = change(await suiteMembers(deps.store, runbook));
+    const next = suite
+      ? withSuite(runbook, suite, await latestRunOf(deps.store, runbook))
+      : { ...runbook, suite: runbook.suite ?? [] };
+    const committed = await deps.store.commitTestChange({
+      head,
+      expectedHeadUpdatedAt: testCase.updatedAt,
+      ...(revision ? { revision } : {}),
+      runbook: { ...next, updatedAt: nextStamp(runbook.updatedAt, deps.now()) },
+      expectedRunbookUpdatedAt: runbook.updatedAt,
+    });
+    if (committed) return;
+    const current = await deps.store.getTestCase(testCase.testId);
+    if (current?.updatedAt !== testCase.updatedAt) {
+      throw new ServiceError('CONFLICT', 'This test changed at the same time. Reload and try again.');
+    }
   }
-  throw new ServiceError('CONFLICT', 'The test suite changed at the same time. Try again.');
+  throw new TransientError(CONFLICT_STATUS);
+}
+
+const upsert = (suite: readonly SuiteMember[], member: SuiteMember): SuiteMember[] => [
+  ...suite.filter((m) => m.testId !== member.testId),
+  member,
+];
+
+/** Makes sure an approved test is in the suite, for an approval repeated after a lost response. */
+async function ensureMember(deps: AuthoringDeps, testCase: TestCase): Promise<void> {
+  const member = { testId: testCase.testId, revision: testCase.revision };
+  await updateRunbook(deps.store, testCase.pageId, deps.now, async (runbook) => {
+    const suite = await suiteMembers(deps.store, runbook);
+    if (suite.some((m) => m.testId === member.testId && m.revision === member.revision)) return null;
+    return withSuite(runbook, upsert(suite, member), await latestRunOf(deps.store, runbook));
+  });
 }
 
 export async function createDraft(
@@ -80,6 +130,10 @@ export async function createDraft(
   if (!parsed.success) throw new ServiceError('INVALID', 'The test is not valid. Check every field.');
   await requireEdit(access, pageId);
   await ensureRunbook(deps, pageId);
+  const open = (await deps.store.listTestCases(pageId)).filter((t) => t.status !== 'RETIRED');
+  if (open.length >= MAX_OPEN_TESTS_PER_PAGE) {
+    throw new ServiceError('INVALID', `A page can have at most ${String(MAX_OPEN_TESTS_PER_PAGE)} tests.`);
+  }
   const now = deps.now();
   const testCase: TestCase = {
     testId: deps.newTestId(),
@@ -132,6 +186,12 @@ export async function approveTest(
   const testCase = await loadTest(deps, parsed.data.testId);
   await requireEdit(access, testCase.pageId);
   const { draft } = testCase;
+  const done = { pageId: testCase.pageId, testId: testCase.testId };
+  if (!draft && testCase.status === 'APPROVED') {
+    // Already approved (for example, a retry after a lost response): idempotent.
+    await ensureMember(deps, testCase);
+    return { ...done, revision: testCase.revision };
+  }
   if (!draft || testCase.status === 'RETIRED')
     throw new ServiceError('CONFLICT', 'There is nothing to approve.');
   if (draft.sources.length > 0) {
@@ -157,16 +217,25 @@ export async function approveTest(
     ...testCase,
     status: 'APPROVED',
     revision: revision.revision,
-    updatedAt: now,
+    updatedAt: nextStamp(testCase.updatedAt, now),
   });
-  if (!(await deps.store.approveRevision(revision, head, testCase.updatedAt))) {
-    throw new ServiceError(
-      'CONFLICT',
-      'This test changed while you were approving it. Reload and try again.',
-    );
-  }
-  await refreshSuite(deps, testCase.pageId);
-  return { pageId: testCase.pageId, testId: testCase.testId, revision: revision.revision };
+  await commitWithSuite(
+    deps,
+    testCase,
+    head,
+    (suite) => {
+      const next = upsert(suite, { testId: testCase.testId, revision: revision.revision });
+      if (next.length > MAX_SUITE_TESTS) {
+        throw new ServiceError(
+          'INVALID',
+          `A page can have at most ${String(MAX_SUITE_TESTS)} approved tests.`,
+        );
+      }
+      return next;
+    },
+    revision,
+  );
+  return { ...done, revision: revision.revision };
 }
 
 /** Removes a test from the suite. Its revisions and past results are kept. */
@@ -180,23 +249,32 @@ export async function retireTest(
   const testCase = await loadTest(deps, parsed.data.testId);
   await requireEdit(access, testCase.pageId);
   if (testCase.status === 'RETIRED') return { pageId: testCase.pageId };
-  const head: TestCase = withoutDraft({ ...testCase, status: 'RETIRED', updatedAt: deps.now() });
-  if (!(await deps.store.replaceTestCase(head, testCase.updatedAt))) {
-    throw new ServiceError('CONFLICT', 'This test changed at the same time. Reload and try again.');
-  }
-  await refreshSuite(deps, testCase.pageId);
+  const head: TestCase = withoutDraft({
+    ...testCase,
+    status: 'RETIRED',
+    updatedAt: nextStamp(testCase.updatedAt, deps.now()),
+  });
+  await commitWithSuite(deps, testCase, head, (suite) =>
+    suite.some((m) => m.testId === testCase.testId)
+      ? suite.filter((m) => m.testId !== testCase.testId)
+      : null,
+  );
   return { pageId: testCase.pageId };
 }
 
 /** Everything the page view shows. Drafts are included only for users who can edit the page. */
 export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId: string): Promise<PageState> {
   if (!(await access.canView(pageId))) throw new ServiceError('FORBIDDEN', 'You cannot view this page.');
-  const [runbook, latestRun, heads, canEdit] = await Promise.all([
+  const [runbook, listed, canEdit] = await Promise.all([
     deps.store.getRunbook(pageId),
-    deps.store.latestRun(pageId),
     deps.store.listTestCases(pageId),
     access.canEdit(pageId),
   ]);
+  const suite = runbook?.suite ?? [];
+  // The index may lag (H6): approved tests it does not show yet are read directly.
+  const missing = suite.filter((m) => !listed.some((t) => t.testId === m.testId));
+  const direct = await Promise.all(missing.map((m) => deps.store.getTestCase(m.testId)));
+  const heads = [...listed, ...direct.filter((t): t is TestCase => t !== undefined)];
   const tests: TestView[] = [];
   for (const head of heads.sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     if (head.status === 'RETIRED') continue;
@@ -220,24 +298,45 @@ export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId:
         : {}),
     });
   }
+  const latestRun = runbook ? await latestRunOf(deps.store, runbook) : undefined;
   return {
     pageId,
     canEdit,
     ...(runbook ? { runbook: { status: runbook.status, health: runbook.health, title: runbook.title } } : {}),
-    ...(latestRun
-      ? {
-          latestRun: {
-            pageVersion: latestRun.pageVersion,
-            trigger: latestRun.trigger,
-            finishedAt: latestRun.finishedAt,
-            summary: latestRun.summary,
-            results: latestRun.results,
-            warnings: latestRun.warnings,
-            evaluatorVersion: latestRun.evaluatorVersion,
-          },
-        }
-      : {}),
+    ...(runbook && latestRun ? { latestRun: latestRunView(runbook, suite, latestRun) } : {}),
     tests,
     evaluatorVersion: EVALUATOR_VERSION,
+  };
+}
+
+/**
+ * The published run as the page view shows it (H5, H8): results of retired or replaced tests are
+ * left out, the run is marked not current when anything it depended on changed, and evidence
+ * quoted from a page the app can no longer read is withheld.
+ */
+function latestRunView(
+  runbook: Runbook,
+  suite: readonly SuiteMember[],
+  run: TestRun,
+): NonNullable<PageState['latestRun']> {
+  const active = runbook.status === 'ACTIVE';
+  const results = run.results
+    .filter((r) => suite.some((m) => m.testId === r.testId && m.revision === r.revision))
+    .map((r) =>
+      active ? r : { ...r, assertions: r.assertions.map((a) => ({ ...a, matched: [], negated: [] })) },
+    );
+  return {
+    pageVersion: run.pageVersion,
+    trigger: run.trigger,
+    finishedAt: run.finishedAt,
+    summary: summarise(results),
+    results,
+    warnings: run.warnings,
+    evaluatorVersion: run.evaluatorVersion,
+    current:
+      active &&
+      run.epoch === runbook.epoch &&
+      run.suiteSeq === runbook.suiteSeq &&
+      run.evaluatorVersion === EVALUATOR_VERSION,
   };
 }

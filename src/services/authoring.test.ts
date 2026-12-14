@@ -89,6 +89,13 @@ describe('approveTest', () => {
       ),
     ).toBe('FORBIDDEN');
     await approveTest(deps, fakeAccess('bob'), { testId, publishToPageAudience: true });
+    // Approving again is idempotent: same revision, no new one.
+    expect(await approveTest(deps, fakeAccess('bob'), { testId, publishToPageAudience: true })).toMatchObject(
+      {
+        revision: 1,
+      },
+    );
+    await retireTest(deps, fakeAccess('bob'), { testId });
     expect(await code(approveTest(deps, fakeAccess('bob'), { testId, publishToPageAudience: true }))).toBe(
       'CONFLICT',
     );
@@ -100,8 +107,13 @@ describe('approveTest', () => {
   test('a concurrent change to the test makes approval fail without writing a revision', async () => {
     const { deps, store } = setup();
     const { testId } = await createDraft(deps, fakeAccess('alice'), PAGE, input);
-    const stale = store.approveRevision.bind(store);
-    store.approveRevision = (revision, head) => stale(revision, head, 'someone-else-wrote-first');
+    const commit = store.commitTestChange.bind(store);
+    store.commitTestChange = async (change) => {
+      // Someone edits the test between the read and the write.
+      const head = store.testCases.get(change.head.testId);
+      if (head) store.testCases.set(head.testId, { ...head, updatedAt: 'someone-else-wrote-first' });
+      return commit(change);
+    };
     expect(await code(approveTest(deps, fakeAccess('bob'), { testId, publishToPageAudience: true }))).toBe(
       'CONFLICT',
     );
