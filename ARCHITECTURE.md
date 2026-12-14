@@ -95,10 +95,15 @@ type Transition = 'NEW' | 'STILL_PASSING' | 'REGRESSED' | 'FIXED' | 'STILL_FAILI
 
 interface Runbook {            // entity "runbook", key = pageId
   pageId: string; spaceId: string; title: string;
+  suite: { testId: string; revision: number }[]; // authoritative approved suite, read directly (≤ 100)
   suiteRevision: string;       // sha256 of sorted (testId, revision) of APPROVED tests: identity
   suiteSeq: number;            // +1 on every suite change: ordering (a hash cannot be ordered)
-  latestRunOrder?: string;     // highest runOrder written; conditional update only moves forward
-  health: { pass: number; fail: number; review: number; total: number };
+  latestRunOrder: string;      // highest runOrder published; only moves forward
+  latestRunKey?: string;       // the published run, read directly (no index)
+  health: { pass: number; fail: number; review: number; total: number }; // current suite only; total − counted = pending
+  epoch: number;               // +1 when the page's version history was rewritten (D-029)
+  statusAt?: string;           // when `status` was observed; older observations never win
+  updatedAt: string;           // strictly increasing; every write is conditional on it (D-029)
   remediation: { projectKey: string; issueTypeId: string; auto: boolean }; // auto defaults false
   status: 'ACTIVE' | 'ORPHANED' | 'INACCESSIBLE' | 'UNSUPPORTED_LIVE_DOC';
 }
@@ -125,13 +130,14 @@ interface SourceRef {          // evidence pointer; excerpt kept short (≤ 500 
   commentId?: string; excerpt: string; excerptHash: string;
 }
 
-interface TestRun {            // entity "test_run", key = `${pageId}:${pageVersion}:${suiteRevision}:${evaluatorVersion}`
-  runKey: string; pageId: string; pageVersion: number; pageVersionAuthor: string;
+interface TestRun {            // entity "test_run", key = `${pageId}:e${epoch}:${pageVersion}:${suiteSeq}:${suiteRevision}:${evaluatorVersion}`
+  runKey: string; pageId: string; epoch: number; pageVersion: number; pageVersionAuthor: string;
   suiteRevision: string; suiteSeq: number; evaluatorVersion: string;
-  runOrder: string;            // zero-padded `${pageVersion}:${suiteSeq}:${evaluatorVersion}`; index range attribute
-  trigger: 'EVENT' | 'RUN_NOW' | 'TEST_CHANGE' | 'DEMO';
-  startedAt: string; finishedAt: string; contentHash: string;
-  results: TestResult[];       // inline; suite capped at 100 tests to stay < 240 KiB
+  runOrder: string;            // zero-padded `e${epoch}:${pageVersion}:${suiteSeq}:${evaluatorVersion}`; index range attribute
+  trigger: 'EVENT' | 'RUN_NOW' | 'TEST_CHANGE' | 'DEMO' | 'RECONCILE';
+  startedAt: string; finishedAt: string;
+  contentHash: string;         // identity of everything the evaluator reads, structure included
+  results: TestResult[];       // inline; evidence trimmed if the run would exceed 200 KB (EVIDENCE_TRIMMED)
   summary: { pass: number; fail: number; review: number; regressions: number; fixed: number };
 }
 
@@ -157,7 +163,7 @@ interface Remediation {        // entity "remediation", key = dedupeKey
 interface IncidentLink { issueKey: string; testId: string; pageId: string } // entity "incident_link", for the Jira panel
 ```
 
-Indexes: `test_case` by `pageId` (+ status), `test_run` partitioned by `pageId` ranged on `runOrder` ("latest run" = highest `runOrder`), `remediation` by `pageId` and `testId`, `incident_link` by `issueKey`. Storage holds no full documents: only short snippets, hashes and identifiers. A run stays under 240 KiB because the suite is capped at 100 tests, assertions per test at 10 and stored refs per assertion at 3.
+Indexes: `test_case` by `pageId` (+ status), `test_run` partitioned by `pageId` ranged on `runOrder` ("latest run" = highest `runOrder`), `remediation` by `pageId` and `testId`, `incident_link` by `issueKey`. Storage holds no full documents: only short snippets, hashes and identifiers. A run stays under 240 KiB because the suite is capped at 100 tests, assertions per test at 10 and stored refs per assertion at 3, and evidence is trimmed in steps when a run would exceed 200 KB. Index reads (`list*`) may lag, so nothing that decides correctness uses them: the suite and the published run are read directly from the runbook.
 
 **Audience of stored content (D-019).** Page-audience fields (test title, procedure, assertions, run results) are shown to page viewers only after approval with explicit publication. Restricted fields (incident excerpts, incident summaries, unapproved drafts) are returned only to users who can browse every source incident, checked at read time.
 
@@ -234,15 +240,15 @@ For a regression, the stored `matched` block refs of the last passing run name t
 ## 7. Runtime flows
 
 ### 7.1 Automatic run
-1. Trigger receives a page event. Validate with Zod; ignore non-pages and pages without an ACTIVE runbook. `selfGenerated` is not used as a filter (D-028).
+1. Trigger receives a page event. Validate with Zod; ignore non-pages, pages without a runbook and unsupported live docs. Orphaned and inaccessible runbooks are queued too, so they recover once the page is readable. `selfGenerated` is not used as a filter (D-028).
 2. Push `{ pageId, reason }` to queue `page-runs` with `concurrency: { key: pageId, limit: 1 }` (*verified*: concurrency keys are per installation; F5 confirms behaviour).
-3. Consumer fetches the **current** version as the app and computes the run key from (current version, current suite revision, evaluator version). If that run already exists, stop. This lets suite and evaluator changes rerun the same page version (D-017).
-4. Load approved test revisions, evaluate, classify, attribute regressions (§6.5), write the run.
-5. Update `runbook.latestRunOrder` and health in a custom-entity transaction conditioned on the stored `latestRunOrder` being lower, so an older run never overwrites a newer one.
+3. Consumer fetches the **current** version as the app; a version below the one the event announced is retried. If the published run's version no longer exists, or the same version now has different content, the history was rewritten and a new epoch starts (D-029). The run key is computed from (epoch, current version, suite sequence and revision, evaluator version). If that run already exists, it is published again (step 5) and the consumer stops. This lets suite and evaluator changes rerun the same page version (D-017).
+4. Load the suite's revisions directly (a missing one is retried, never skipped), evaluate, classify, attribute regressions (§6.5), write the run.
+5. Publish: replace the runbook conditionally on its `updatedAt`, moving `latestRunOrder`, `latestRunKey` and health only forward, so an older run never overwrites a newer one and a crash between storing and publishing a run is repaired by any retry.
 6. If auto-remediation is on, claim and create tasks for confirmed FAIL results only (§7.3).
 7. Transient errors and HTTP 429 return `InvocationError` with `retryAfter` (at most 4 retries within 24 h, *verified*). A 404 or trashed status marks the runbook ORPHANED; a 403 marks it INACCESSIBLE.
 
-Trigger delivery can take up to 3 minutes (*verified*). **Run now** covers the wait, and an hourly scheduled job reruns any ACTIVE runbook whose current version has no run (dropped events). Live docs: if F2 shows they lack usable version numbers, such pages are marked UNSUPPORTED_LIVE_DOC and demo setup creates a classic page.
+Trigger delivery can take up to 3 minutes (*verified*). **Run now** covers the wait, and an hourly scheduled job (`reconcile-runbooks`) queues a run for every runbook with tests (at most 400 a sweep), covering dropped events, runs never queued after an approval, interrupted publications and restored access; a run with nothing new costs one page read and no write. Live docs: if F2 shows they lack usable version numbers, such pages are marked UNSUPPORTED_LIVE_DOC and demo setup creates a classic page.
 
 ### 7.2 Run now
 Resolver, as the user: check the user can view the page, fetch the current version, then the same service path as 7.1 steps 3–5. It does not go through the queue, so correctness relies on the run key and the conditional update, not on serialisation. Seven tests on one page are expected to finish in well under 25 s (to be measured in F2).

@@ -12,9 +12,12 @@ Last updated: 2026-12-14
 - 2026-12-14, audit follow-up: harness contained (`BLACKOUT_DEV_TOKEN` unset and redeployed, web trigger URL deleted; the old URL now returns 404). Its code stays in this branch until H5. Feasibility app reduced to the byline, issue panel and a read-only page-event logger; its web trigger URL and `SPIKE_TOKEN` revoked; deployed as 4.0.0 with read-only scopes. Foundation scopes reduced to what current code uses; `selfGenerated` policy recorded (D-028).
 - 2026-12-14, evaluator hardening (audit H1, H2, H9, M1–M4): condition binding, misleading-content polarity, bounded normalisation and termination, command, comparator and config parsing, heading and order scopes, scoped unevaluated content. `EVALUATOR_VERSION` 2.0.0; adversarial and termination goldens added. Not deployed: the dev site still runs 1.0.0, and existing runs re-evaluate under the new version once deployed.
 
+- 2026-12-14, storage consistency and run reliability (audit H3–H8, M5, M6): conditional runbook state, atomic idempotent approval and retirement, authoritative suite and published run, epochs for rewritten history (D-029), attribution continuity, page-read validation, evidence bounds, pagination, hourly reconciliation. Not deployed; `forge lint` pending the owner's login.
+
 ## Next step
+0. Owner: `forge login` (the stored login was lost during this session), then `forge lint` and deploy to development to pick up the new runbook attributes and the scheduled trigger.
 1. Owner: browser checks on the dev site. Byline and global page on page 4096002; create, approve and retire a test (with the publish confirmation); Run now; as a user without edit rights, confirm authoring is refused.
-2. Hourly reconciliation (R2), byline badge (U1) and run history (U3).
+2. Byline badge (U1) and run history (U3).
 3. Before submission: remove the harness code and manifest entries (TASKS H5). Its access is already revoked.
 Still unverified in the browser: the above, plus feasibility byline and issue panel (F1 as user), editor-created live docs and `snapshotted` events, restricted-page reads, F3, F6, F7.
 
