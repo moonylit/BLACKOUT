@@ -1,10 +1,40 @@
 import { describe, expect, test } from 'vitest';
 import { AssertionListSchema } from '../../../src/domain/schemas';
-import { newRow, parseNumber, removeRow, toAssertions, type Row } from './testForm';
+import { newRow, parseNumber, removeRow, rowFromProposal, toAssertions, type Row } from './testForm';
 
 const row = (sequence: number, patch: Partial<Row>): Row => ({ ...newRow(sequence), ...patch });
 
 describe('test editor model', () => {
+  test('proposed checks from an incident become editable rows that build the same checks', () => {
+    const rows = [
+      rowFromProposal(
+        {
+          id: 'p1',
+          kind: 'command',
+          command: 'helm rollback payments 41',
+          allowExtraArgs: false,
+          allowProse: false,
+        },
+        1,
+      ),
+      rowFromProposal(
+        { id: 'p1', kind: 'action', phrase: 'drain the payment queue', aliases: ['flush the queue'] },
+        2,
+      ),
+      rowFromProposal(
+        { id: 'p1', kind: 'absent', match: { kind: 'action', phrase: 'restart the primary', aliases: [] } },
+        3,
+      ),
+    ];
+    const built = toAssertions(rows);
+    expect(built.ok && built.assertions).toEqual([
+      { id: 'a1', kind: 'command', command: 'helm rollback payments 41' },
+      { id: 'a2', kind: 'action', phrase: 'drain the payment queue', aliases: ['flush the queue'] },
+      { id: 'a3', kind: 'absent', match: { kind: 'action', phrase: 'restart the primary' } },
+    ]);
+    expect(built.ok && AssertionListSchema.safeParse(built.assertions).success).toBe(true);
+  });
+
   test('order checks keep their targets when an earlier row is removed', () => {
     const rows = [
       row(1, { kind: 'action', text: 'note the incident' }),

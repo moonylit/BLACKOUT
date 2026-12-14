@@ -1,5 +1,6 @@
 import { Filter, FilterConditions, kvs, WhereConditions } from '@forge/kvs';
 import { z } from 'zod';
+import { IncidentLinkSchema, incidentLinkKey, type IncidentLink } from '../domain/incidents';
 import {
   RunbookSchema,
   StoredRevisionSchema,
@@ -20,6 +21,9 @@ const RUNBOOK = 'runbook';
 const TEST_CASE = 'test_case';
 const TEST_REVISION = 'test_revision';
 const TEST_RUN = 'test_run';
+const INCIDENT_LINK = 'incident_link';
+/** Links read for one incident's panel. */
+const MAX_LINKS = 100;
 /** Largest page a query returns. */
 const QUERY_PAGE = 100;
 /** Forge's automatic index on each entity's key. */
@@ -107,8 +111,14 @@ export const kvsStore: Store = {
   async getTestCase(testId) {
     return parsed<TestCase>(TestCaseSchema, await kvs.entity<TestCase>(TEST_CASE).get(testId));
   },
-  createTestCase(testCase) {
-    return unlessLostRace(() => kvs.entity<TestCase>(TEST_CASE).set(testCase.testId, testCase, createOnly));
+  createTestCase(testCase, links = []) {
+    if (links.length === 0) {
+      return unlessLostRace(() => kvs.entity<TestCase>(TEST_CASE).set(testCase.testId, testCase, createOnly));
+    }
+    // Test IDs are random, so the transaction (which has no create-only policy) cannot overwrite one.
+    let tx = kvs.transact().set(testCase.testId, testCase, { entityName: TEST_CASE });
+    for (const link of links) tx = tx.set(incidentLinkKey(link), link, { entityName: INCIDENT_LINK });
+    return unlessLostRace(() => tx.execute());
   },
   replaceTestCase(testCase, expectedUpdatedAt) {
     return unlessLostRace(() =>
@@ -137,6 +147,16 @@ export const kvsStore: Store = {
       if (!cursor) break;
     }
     return found;
+  },
+
+  async listIncidentLinks(issueId) {
+    const result = await kvs
+      .entity<IncidentLink>(INCIDENT_LINK)
+      .query()
+      .index('by-issue', { partition: [issueId] })
+      .limit(MAX_LINKS)
+      .getMany();
+    return result.results.flatMap((r) => parsed<IncidentLink>(IncidentLinkSchema, r.value) ?? []);
   },
 
   async getRevision(testId, revision) {

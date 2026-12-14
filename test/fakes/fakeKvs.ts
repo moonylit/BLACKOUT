@@ -20,6 +20,7 @@ const INDEXES: Readonly<Record<string, Readonly<Record<string, IndexDef>>>> = {
   test_case: { 'by-page': { partition: ['pageId'], range: 'createdAt' } },
   test_revision: { 'by-test': { partition: ['testId'], range: 'revision' } },
   test_run: { 'by-page-order': { partition: ['pageId'], range: 'runOrder' } },
+  incident_link: { 'by-issue': { partition: ['issueId'], range: 'createdAt' } },
 };
 
 /** Largest page a query returns (Forge: at most 100). */

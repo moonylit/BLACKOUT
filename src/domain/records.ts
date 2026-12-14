@@ -126,6 +126,8 @@ export const CreateTestInputSchema = z.object({
   assertions: AssertionListSchema,
 });
 export type CreateTestInput = z.input<typeof CreateTestInputSchema>;
+/** A validated test: what every way of authoring produces. */
+export type TestFields = z.infer<typeof CreateTestInputSchema>;
 
 /** Approval publishes the test to everyone who can view the page, so it must be confirmed (D-019). */
 export const ApproveTestInputSchema = z.object({
@@ -152,6 +154,8 @@ export interface TestView {
    * incident (D-019). Source excerpts are never returned.
    */
   readonly draft?: Pick<Draft, 'procedure' | 'assertions' | 'createdAt'> & { readonly sourceCount: number };
+  /** Keys of the source incidents the user can browse; incidents they cannot see are left out. */
+  readonly sources?: readonly string[];
 }
 
 /** A result as the page view shows it: never the editor's identity (attribution is by version). */

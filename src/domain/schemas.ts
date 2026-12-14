@@ -178,6 +178,7 @@ export const SourceRefSchema = z.object({
   excerpt: z.string().max(500),
   excerptHash: z.string(),
 });
+export type SourceRef = z.infer<typeof SourceRefSchema>;
 
 export const TestRevisionSchema = z.object({
   testId: z.string().min(1).max(64),

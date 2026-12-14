@@ -1,3 +1,4 @@
+import { incidentLinkKey, type IncidentLink } from '../../src/domain/incidents';
 import type { Runbook, StoredRevision, TestCase, TestRun } from '../../src/domain/records';
 import type { PageAccess, PageRead, PageReader } from '../../src/services/confluence';
 import { revisionKey, type Store, type TestChange } from '../../src/services/store';
@@ -11,6 +12,7 @@ export class MemoryStore implements Store {
   readonly testCases = new Map<string, TestCase>();
   readonly revisions = new Map<string, StoredRevision>();
   readonly runs = new Map<string, TestRun>();
+  readonly links = new Map<string, IncidentLink>();
 
   getRunbook(pageId: string) {
     const value = this.runbooks.get(pageId);
@@ -63,10 +65,14 @@ export class MemoryStore implements Store {
     const value = this.testCases.get(testId);
     return Promise.resolve(value && clone(value));
   }
-  createTestCase(testCase: TestCase) {
+  createTestCase(testCase: TestCase, links: readonly IncidentLink[] = []) {
     if (this.testCases.has(testCase.testId)) return Promise.resolve(false);
     this.testCases.set(testCase.testId, clone(testCase));
+    for (const link of links) this.links.set(incidentLinkKey(link), clone(link));
     return Promise.resolve(true);
+  }
+  listIncidentLinks(issueId: string) {
+    return Promise.resolve([...this.links.values()].filter((l) => l.issueId === issueId).map(clone));
   }
   replaceTestCase(testCase: TestCase, expectedUpdatedAt: string) {
     if (this.testCases.get(testCase.testId)?.updatedAt !== expectedUpdatedAt) return Promise.resolve(false);

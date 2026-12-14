@@ -1,0 +1,81 @@
+import { z } from 'zod';
+import { CreateTestInputSchema } from './records';
+import type { Assertion } from './schemas';
+
+// Incident-derived tests (ARCHITECTURE §7.4). The incident itself is never stored: only the
+// source references of a draft (≤ 500-character excerpts) and the links below.
+
+export const IssueIdSchema = z.string().regex(/^\d{1,20}$/);
+export const IssueKeySchema = z.string().regex(/^[A-Z][A-Z0-9_]{0,19}-\d{1,10}$/);
+export const ProjectKeySchema = z.string().regex(/^[A-Z][A-Z0-9_]{1,19}$/);
+const CandidateIdSchema = z.string().regex(/^c[0-9a-f]{12}$/);
+
+/** Links a test to an incident it came from, so the incident shows its tests (entity `incident_link`). */
+export const IncidentLinkSchema = z.object({
+  issueId: IssueIdSchema,
+  testId: z.string().min(1).max(64),
+  pageId: z.string().regex(/^\d{1,20}$/),
+  createdAt: z.string().min(1).max(40),
+});
+export type IncidentLink = z.infer<typeof IncidentLinkSchema>;
+
+export const incidentLinkKey = (link: Pick<IncidentLink, 'issueId' | 'testId'>): string =>
+  `${link.issueId}:${link.testId}`;
+
+/** A recovery step found in the incident, with the proposed check an engineer can edit. */
+export interface Candidate {
+  readonly id: string;
+  readonly field: 'description' | 'comment';
+  readonly commentId?: string;
+  readonly excerpt: string;
+  readonly proposal: Assertion;
+}
+
+/**
+ * A test that came from this incident, as the incident panel shows it. Tests on pages the user
+ * cannot view, and drafts they may not see, are left out (D-019, D-020).
+ */
+export interface LinkedTestView {
+  readonly testId: string;
+  readonly pageId: string;
+  readonly title: string;
+  readonly pageTitle: string;
+  readonly status: 'DRAFT' | 'APPROVED' | 'RETIRED';
+}
+
+export interface IncidentView {
+  readonly issueId: string;
+  readonly issueKey: string;
+  readonly summary: string;
+  readonly status: string;
+  readonly resolved: boolean;
+  /** Empty when the incident is not resolved: only resolved incidents document a recovery. */
+  readonly candidates: readonly Candidate[];
+  readonly tests: readonly LinkedTestView[];
+}
+
+export interface IncidentListItem {
+  readonly issueKey: string;
+  readonly summary: string;
+  readonly resolvedAt?: string;
+}
+
+/**
+ * A draft built from an incident. The incident comes from the Forge context (issue panel) or the
+ * Rovo context, never from this payload; sources are the candidates the server finds again.
+ */
+export const CreateIncidentTestInputSchema = CreateTestInputSchema.extend({
+  pageId: z.string().trim().min(1).max(300),
+  candidateIds: z.array(CandidateIdSchema).min(1).max(10),
+});
+export type CreateIncidentTestInput = z.input<typeof CreateIncidentTestInputSchema>;
+
+export const ProjectInputSchema = z.object({ projectKey: ProjectKeySchema });
+
+/** Accepts a page ID or a Confluence page URL and returns the page ID. */
+export function pageIdFrom(input: string): string | undefined {
+  const trimmed = input.trim();
+  if (/^\d{1,20}$/.test(trimmed)) return trimmed;
+  const match = /\/pages\/(?:edit-v2\/|viewpage\.action\?pageId=)?(\d{1,20})(?:[/?#]|$)/.exec(trimmed);
+  return match?.[1];
+}

@@ -1,8 +1,102 @@
+import { router } from '@forge/bridge';
 import { useEffect, useState } from 'react';
+import type { IncidentListItem } from '../../../src/domain/incidents';
 import type { RunbookListItem } from '../../../src/domain/records';
 import { call, messageOf } from './api';
 
-// Global page: runbooks the user can view, with their latest health.
+// Global page: runbooks the user can view, with their latest health, and the resolved incidents
+// tests can be made from.
+
+interface DemoResult {
+  readonly created: readonly string[];
+  readonly existing: number;
+  readonly unresolved: readonly string[];
+}
+
+function demoMessage(result: DemoResult): string {
+  const parts = [
+    result.created.length > 0 ? `Created ${result.created.join(', ')}.` : 'No new incidents were needed.',
+    `${String(result.existing)} already existed.`,
+  ];
+  if (result.unresolved.length > 0) {
+    parts.push(`Resolve ${result.unresolved.join(', ')} by hand: the workflow has no transition to Done.`);
+  }
+  return parts.join(' ');
+}
+
+/** Resolved incidents of a project, opened in Jira to make tests from them. */
+function Incidents() {
+  const [projectKey, setProjectKey] = useState('BLK');
+  const [items, setItems] = useState<IncidentListItem[] | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await work();
+    } catch (e) {
+      setMessage(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const list = () =>
+    run(async () => {
+      setItems(await call<IncidentListItem[]>('listIncidents', { projectKey }));
+    });
+  const createDemo = () =>
+    run(async () => {
+      setMessage(demoMessage(await call<DemoResult>('createDemoIncidents', { projectKey })));
+      setItems(await call<IncidentListItem[]>('listIncidents', { projectKey }));
+    });
+
+  return (
+    <section>
+      <h2>Resolved incidents</h2>
+      <p>Open a resolved incident and use the BLACKOUT panel to turn its recovery steps into tests.</p>
+      <label>
+        Jira project key{' '}
+        <input
+          value={projectKey}
+          onChange={(e) => {
+            setProjectKey(e.target.value.toUpperCase());
+          }}
+          size={10}
+        />
+      </label>{' '}
+      <button type="button" disabled={busy} onClick={() => void list()}>
+        Show incidents
+      </button>{' '}
+      <button type="button" disabled={busy} onClick={() => void createDemo()}>
+        Create demo incidents
+      </button>
+      {message && <p role="status">{message}</p>}
+      {items &&
+        (items.length === 0 ? (
+          <p>No resolved incidents in {projectKey}.</p>
+        ) : (
+          <ul>
+            {items.map((i) => (
+              <li key={i.issueKey}>
+                <a
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    void router.open(`/browse/${i.issueKey}`);
+                  }}
+                >
+                  {i.issueKey}
+                </a>{' '}
+                {i.summary}
+              </li>
+            ))}
+          </ul>
+        ))}
+    </section>
+  );
+}
 
 export function Overview() {
   const [items, setItems] = useState<RunbookListItem[] | null>(null);
@@ -47,6 +141,7 @@ export function Overview() {
           </tbody>
         </table>
       )}
+      <Incidents />
     </main>
   );
 }

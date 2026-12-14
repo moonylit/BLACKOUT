@@ -14,11 +14,32 @@ const LABELS: Record<Kind, [string, string]> = {
   order: ['', ''],
 };
 
-export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
-  const [title, setTitle] = useState('');
-  const [procedure, setProcedure] = useState('');
-  const [sequence, setSequence] = useState(2);
-  const [rows, setRows] = useState<Row[]>([newRow(1)]);
+export interface TestFields {
+  readonly title: string;
+  readonly procedure: string;
+  readonly assertions: Record<string, unknown>[];
+}
+
+interface Props {
+  readonly onCreated: () => void;
+  /** Prefilled values, for example from an incident's recovery steps. Remount to change them. */
+  readonly initial?: { readonly title: string; readonly procedure: string; readonly rows: readonly Row[] };
+  /** Saves the draft; defaults to a manual test on the current page. */
+  readonly save?: (fields: TestFields) => Promise<void>;
+  readonly heading?: string;
+}
+
+const saveOnPage = async (fields: TestFields): Promise<void> => {
+  await call('createTest', { ...fields });
+};
+
+export function CreateTestForm({ onCreated, initial, save = saveOnPage, heading }: Props) {
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [procedure, setProcedure] = useState(initial?.procedure ?? '');
+  const [sequence, setSequence] = useState((initial?.rows.length ?? 1) + 1);
+  const [rows, setRows] = useState<Row[]>(
+    initial && initial.rows.length > 0 ? [...initial.rows] : [newRow(1)],
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -35,7 +56,7 @@ export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      await call('createTest', { title, procedure, assertions: built.assertions });
+      await save({ title, procedure, assertions: built.assertions });
       setTitle('');
       setProcedure('');
       setRows([newRow(1)]);
@@ -56,7 +77,7 @@ export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
       }}
       aria-label="New test"
     >
-      <h3>New test (saved as a draft)</h3>
+      <h3>{heading ?? 'New test (saved as a draft)'}</h3>
       <label>
         Title{' '}
         <input

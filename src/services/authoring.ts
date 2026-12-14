@@ -1,3 +1,4 @@
+import type { IncidentLink } from '../domain/incidents';
 import {
   ApproveTestInputSchema,
   CreateTestInputSchema,
@@ -12,10 +13,11 @@ import {
   type StoredRevision,
   type SuiteMember,
   type TestCase,
+  type TestFields,
   type TestRun,
   type TestView,
 } from '../domain/records';
-import type { TestResult } from '../domain/schemas';
+import type { SourceRef, TestResult } from '../domain/schemas';
 import { EVALUATOR_VERSION } from '../engine/version';
 import type { PageAccess, PageReader } from './confluence';
 import { isTransientStatus, ServiceError, TransientError } from './errors';
@@ -135,6 +137,24 @@ export async function createDraft(
 ): Promise<TestCase> {
   const parsed = CreateTestInputSchema.safeParse(input);
   if (!parsed.success) throw new ServiceError('INVALID', 'The test is not valid. Check every field.');
+  return saveDraft(deps, access, pageId, parsed.data, { sources: [], origin: 'MANUAL' });
+}
+
+/** Where a draft came from. Incident-derived drafts carry their sources and links (D-019). */
+export interface DraftOrigin {
+  readonly sources: readonly SourceRef[];
+  readonly origin: Draft['origin'];
+  readonly links?: readonly Omit<IncidentLink, 'testId' | 'pageId' | 'createdAt'>[];
+}
+
+/** Stores a validated draft on a page the user can edit. Shared by every way of authoring a test. */
+export async function saveDraft(
+  deps: AuthoringDeps,
+  access: PageAccess,
+  pageId: string,
+  fields: TestFields,
+  from: DraftOrigin,
+): Promise<TestCase> {
   await requireEdit(access, pageId);
   await ensureRunbook(deps, pageId);
   const open = (await deps.store.listTestCases(pageId)).filter((t) => t.status !== 'RETIRED');
@@ -145,15 +165,15 @@ export async function createDraft(
   const testCase: TestCase = {
     testId: deps.newTestId(),
     pageId,
-    title: parsed.data.title,
-    severity: parsed.data.severity,
+    title: fields.title,
+    severity: fields.severity,
     status: 'DRAFT',
     revision: 0,
     draft: {
-      procedure: parsed.data.procedure,
-      assertions: parsed.data.assertions,
-      sources: [],
-      origin: 'MANUAL',
+      procedure: fields.procedure,
+      assertions: fields.assertions,
+      sources: [...from.sources],
+      origin: from.origin,
       authoredBy: access.accountId,
       createdAt: now,
     },
@@ -161,7 +181,8 @@ export async function createDraft(
     createdAt: now,
     updatedAt: now,
   };
-  if (!(await deps.store.createTestCase(testCase))) throw new ServiceError('CONFLICT', 'Try again.');
+  const links = (from.links ?? []).map((l) => ({ ...l, testId: testCase.testId, pageId, createdAt: now }));
+  if (!(await deps.store.createTestCase(testCase, links))) throw new ServiceError('CONFLICT', 'Try again.');
   return testCase;
 }
 
@@ -178,7 +199,7 @@ async function loadTest(deps: AuthoringDeps, testId: string): Promise<TestCase> 
 }
 
 /** True when the user may see a draft's incident-derived content: every source must be browsable. */
-async function canSeeSources(access: PageAccess, draft: Draft): Promise<boolean> {
+export async function canSeeSources(access: PageAccess, draft: Draft): Promise<boolean> {
   if (draft.sources.length === 0) return true;
   return access.canBrowseIssues([...new Set(draft.sources.map((s) => s.issueId))]);
 }
@@ -312,6 +333,10 @@ export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId:
       (await canSeeSources(access, head.draft));
     // A test outside the suite is visible only as a draft (its title may come from incidents).
     if (!approved && !showDraft) continue;
+    const sources = await browsableKeys(access, [
+      ...(approved?.sources ?? []),
+      ...(showDraft && head.draft ? head.draft.sources : []),
+    ]);
     tests.push({
       testId: head.testId,
       title: head.title,
@@ -319,6 +344,7 @@ export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId:
       status: approved ? 'APPROVED' : 'DRAFT',
       revision: approved ? approved.revision : 0,
       ...(approved ? { procedure: approved.procedure, assertions: approved.assertions } : {}),
+      ...(sources.length > 0 ? { sources } : {}),
       ...(showDraft && head.draft
         ? {
             draft: {
@@ -342,6 +368,20 @@ export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId:
     tests,
     evaluatorVersion: EVALUATOR_VERSION,
   };
+}
+
+/**
+ * Source incident keys the user can browse, for traceability. Keys of incidents the user cannot
+ * see are left out; a failed check leaves the key out rather than failing the page view.
+ */
+async function browsableKeys(access: PageAccess, sources: readonly SourceRef[]): Promise<string[]> {
+  const keys: string[] = [];
+  for (const source of sources) {
+    if (keys.includes(source.issueKey)) continue;
+    const visible = await access.canBrowseIssues([source.issueId]).catch(() => false);
+    if (visible) keys.push(source.issueKey);
+  }
+  return keys;
 }
 
 /** A result without anything quoted or derived from page content, and without the editor. */

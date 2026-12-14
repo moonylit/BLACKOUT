@@ -1,0 +1,221 @@
+import { describe, expect, test } from 'vitest';
+import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
+import { DEMO_INCIDENTS } from '../demo/incidents';
+import { PAYMENTS_VERSIONS, RESTART_COMMAND } from '../demo/paymentsRunbook';
+import { approveTest, pageState, type AuthoringDeps } from './authoring';
+import { ServiceError } from './errors';
+import { createIncidentDraft, incidentView, type IncidentSource } from './incidents';
+import type { Incident } from './jira';
+import { runPage } from './runs';
+
+const PAGE = '4096002';
+const ISSUE = '10021';
+
+function incident(overrides: Partial<Incident> = {}): Incident {
+  const demo = DEMO_INCIDENTS[0];
+  if (!demo) throw new Error('no demo incident');
+  return {
+    issueId: ISSUE,
+    issueKey: 'BLK-21',
+    summary: demo.summary,
+    status: 'Done',
+    resolved: true,
+    description: demo.description,
+    comments: demo.comments.map((body, i) => ({ id: String(500 + i), body })),
+    ...overrides,
+  };
+}
+
+/** Jira as seen by one user: the incident, or the status Jira answers instead. */
+const jira =
+  (answer: Incident | number): IncidentSource =>
+  () =>
+    Promise.resolve(
+      typeof answer === 'number' ? { ok: false, status: answer } : { ok: true, incident: answer },
+    );
+
+function setup() {
+  const store = new MemoryStore();
+  const pages = new FakePages(PAGE);
+  pages.publish(PAYMENTS_VERSIONS.v1, 'alice');
+  const deps: AuthoringDeps = { store, pages, now: fakeClock(), newTestId: fakeIds() };
+  return { store, pages, deps };
+}
+
+const code = async (promise: Promise<unknown>): Promise<string> => {
+  try {
+    await promise;
+    return 'OK';
+  } catch (error) {
+    return error instanceof ServiceError ? error.code : 'UNEXPECTED';
+  }
+};
+
+const engineer = () => fakeAccess('alice', { incidents: [ISSUE] });
+
+async function proposal(source: IncidentSource) {
+  const { deps } = setup();
+  const view = await incidentView(deps, engineer(), source, ISSUE);
+  return view.candidates;
+}
+
+describe('incident view', () => {
+  test('returns the recovery steps of a resolved incident the user can browse', async () => {
+    const candidates = await proposal(jira(incident()));
+    expect(candidates.map((c) => c.proposal.kind)).toEqual(['action', 'command', 'action']);
+    expect(candidates[1]?.proposal).toMatchObject({ command: RESTART_COMMAND });
+  });
+
+  test('proposes nothing from an unresolved incident', async () => {
+    expect(await proposal(jira(incident({ resolved: false })))).toEqual([]);
+  });
+
+  test('refuses an incident Jira hides from the user, and reports Jira trouble as busy', async () => {
+    const { deps } = setup();
+    expect(await code(incidentView(deps, engineer(), jira(404), ISSUE))).toBe('FORBIDDEN');
+    await expect(incidentView(deps, engineer(), jira(503), ISSUE)).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe('incident-derived drafts', () => {
+  test('cite the chosen steps from the incident and link the test back to it', async () => {
+    const { deps, store } = setup();
+    const source = jira(incident());
+    const [drain, restart] = (await incidentView(deps, engineer(), source, ISSUE)).candidates;
+    const draft = await createIncidentDraft(
+      deps,
+      engineer(),
+      source,
+      ISSUE,
+      {
+        pageId: `https://example.atlassian.net/wiki/spaces/BLKOPS/pages/${PAGE}/Payments`,
+        title: 'Drain before restarting',
+        procedure: 'Drain the payment queue before restarting the payments deployment.',
+        assertions: [
+          { id: 'drain', kind: 'action', phrase: 'drain the payment queue' },
+          { id: 'restart', kind: 'command', command: RESTART_COMMAND },
+          { id: 'order', kind: 'order', before: 'drain', after: 'restart' },
+        ],
+        candidateIds: [drain?.id, restart?.id],
+      },
+      'EXTRACTED',
+    );
+    expect(draft).toMatchObject({ pageId: PAGE, status: 'DRAFT' });
+    expect(draft.draft?.origin).toBe('EXTRACTED');
+    expect(draft.draft?.sources).toEqual([
+      expect.objectContaining({
+        issueKey: 'BLK-21',
+        issueId: ISSUE,
+        field: 'description',
+        excerpt: drain?.excerpt,
+      }),
+      expect.objectContaining({ field: 'description', excerpt: restart?.excerpt }),
+    ]);
+    expect(draft.draft?.sources[0]?.excerptHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(await store.listIncidentLinks(ISSUE)).toEqual([
+      expect.objectContaining({ issueId: ISSUE, testId: draft.testId, pageId: PAGE }),
+    ]);
+  });
+
+  test('need page edit rights, a resolved incident and steps that are still in the incident', async () => {
+    const { deps } = setup();
+    const source = jira(incident());
+    const [step] = (await incidentView(deps, engineer(), source, ISSUE)).candidates;
+    const input = {
+      pageId: PAGE,
+      title: 'Drain the payment queue',
+      procedure: 'Drain the payment queue before recovery.',
+      assertions: [{ id: 'drain', kind: 'action', phrase: 'drain the payment queue' }],
+      candidateIds: [step?.id],
+    };
+    const viewer = fakeAccess('carol', { edit: false, incidents: [ISSUE] });
+    expect(await code(createIncidentDraft(deps, viewer, source, ISSUE, input, 'EXTRACTED'))).toBe(
+      'FORBIDDEN',
+    );
+    expect(await code(createIncidentDraft(deps, engineer(), jira(404), ISSUE, input, 'EXTRACTED'))).toBe(
+      'FORBIDDEN',
+    );
+    const open = jira(incident({ resolved: false }));
+    expect(await code(createIncidentDraft(deps, engineer(), open, ISSUE, input, 'EXTRACTED'))).toBe(
+      'INVALID',
+    );
+    const edited = jira(incident({ description: null, comments: [] }));
+    expect(await code(createIncidentDraft(deps, engineer(), edited, ISSUE, input, 'EXTRACTED'))).toBe(
+      'CONFLICT',
+    );
+    const noPage = { ...input, pageId: 'the payments runbook' };
+    expect(await code(createIncidentDraft(deps, engineer(), source, ISSUE, noPage, 'EXTRACTED'))).toBe(
+      'INVALID',
+    );
+  });
+
+  test('go through the existing approval and are evaluated by the deterministic engine', async () => {
+    const { deps, store, pages } = setup();
+    const source = jira(incident());
+    const [, restart] = (await incidentView(deps, engineer(), source, ISSUE)).candidates;
+    const draft = await createIncidentDraft(
+      deps,
+      engineer(),
+      source,
+      ISSUE,
+      {
+        pageId: PAGE,
+        title: 'Restart the payments deployment',
+        procedure: `Restart the payments deployment with ${RESTART_COMMAND}.`,
+        assertions: [{ id: 'restart', kind: 'command', command: RESTART_COMMAND }],
+        candidateIds: [restart?.id],
+      },
+      'EXTRACTED',
+    );
+    // Without browse access to the incident, or without the second confirmation, nothing is approved.
+    const noSource = fakeAccess('bob');
+    const approval = { testId: draft.testId, publishToPageAudience: true };
+    expect(await code(approveTest(deps, noSource, { ...approval, publishIncidentContent: true }))).toBe(
+      'FORBIDDEN',
+    );
+    expect(await code(approveTest(deps, fakeAccess('bob', { incidents: [ISSUE] }), approval))).toBe(
+      'INVALID',
+    );
+    await approveTest(deps, fakeAccess('bob', { incidents: [ISSUE] }), {
+      ...approval,
+      publishIncidentContent: true,
+    });
+    expect(store.runbooks.get(PAGE)?.suite).toEqual([{ testId: draft.testId, revision: 1 }]);
+
+    const outcome = await runPage({ store, pages, now: deps.now }, PAGE, 'TEST_CHANGE');
+    expect(outcome.kind).toBe('RAN');
+    if (outcome.kind === 'RAN') expect(outcome.run.results.map((r) => r.outcome)).toEqual(['PASS']);
+
+    // The incident panel and the page both trace the test, each within the viewer's permissions.
+    const linked = (await incidentView(deps, engineer(), source, ISSUE)).tests;
+    expect(linked).toEqual([expect.objectContaining({ testId: draft.testId, status: 'APPROVED' })]);
+    expect((await incidentView(deps, fakeAccess('dave', { view: false }), source, ISSUE)).tests).toEqual([]);
+    const withAccess = await pageState(deps, fakeAccess('erin', { edit: false, incidents: [ISSUE] }), PAGE);
+    expect(withAccess.tests[0]?.sources).toEqual(['BLK-21']);
+    const withoutAccess = await pageState(deps, fakeAccess('frank', { edit: false }), PAGE);
+    expect(withoutAccess.tests[0]?.sources).toBeUndefined();
+  });
+
+  test('a draft is listed on the incident only for editors who may see it', async () => {
+    const { deps } = setup();
+    const source = jira(incident());
+    const [step] = (await incidentView(deps, engineer(), source, ISSUE)).candidates;
+    await createIncidentDraft(
+      deps,
+      engineer(),
+      source,
+      ISSUE,
+      {
+        pageId: PAGE,
+        title: 'Drain the payment queue',
+        procedure: 'Drain the payment queue before recovery.',
+        assertions: [{ id: 'drain', kind: 'action', phrase: 'drain the payment queue' }],
+        candidateIds: [step?.id],
+      },
+      'EXTRACTED',
+    );
+    expect((await incidentView(deps, engineer(), source, ISSUE)).tests).toHaveLength(1);
+    const reader = fakeAccess('carol', { edit: false, incidents: [ISSUE] });
+    expect((await incidentView(deps, reader, source, ISSUE)).tests).toEqual([]);
+  });
+});
