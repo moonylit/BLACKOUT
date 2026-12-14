@@ -143,4 +143,49 @@ describe('Rovo actions', () => {
     const status = await runbookStatusAction({ runbook: 'payments' }, user, deps);
     expect(status).toEqual({ ok: false, reason: 'You cannot view any runbook that BLACKOUT checks.' });
   });
+
+  test('a proposal must use the source wording and order only actions or commands', async () => {
+    const { deps, store } = setup();
+    const refunds: Incident = {
+      ...incident,
+      description: doc(
+        h(2, 'Resolution'),
+        ol(li('Refund approval is required for refunds of ₹10,000 or more.')),
+      ),
+    };
+    const withRefunds = { ...deps, source: () => Promise.resolve({ ok: true as const, incident: refunds }) };
+    const ids = await stepIds(withRefunds);
+    const propose = (checks: unknown[]) =>
+      proposeTestsAction(
+        {
+          ...inJira,
+          page: PAGE,
+          title: 'Refund approval threshold',
+          procedure: 'Large refunds need approval.',
+          checks: JSON.stringify(checks),
+          stepIds: ids.join(','),
+        },
+        user,
+        withRefunds,
+      );
+    const threshold = { id: 'limit', kind: 'threshold', comparator: '>=', value: 10000, unit: 'INR' };
+
+    expect(await propose([{ ...threshold, subject: 'refund amount' }])).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/"refund amount".*words used in the quoted/) as unknown,
+    });
+    expect(await propose([{ id: 'max', kind: 'configKey', key: 'REFUND_LIMIT' }])).toMatchObject({
+      ok: false,
+    });
+    expect(
+      await propose([
+        { id: 'approve', kind: 'action', phrase: 'approval is required' },
+        { ...threshold, subject: 'refunds' },
+        { id: 'seq', kind: 'order', before: 'approve', after: 'limit' },
+      ]),
+    ).toMatchObject({ ok: false, reason: expect.stringMatching(/only actions and commands/) as unknown });
+    expect(store.testCases.size).toBe(0);
+
+    expect(await propose([{ ...threshold, subject: 'refunds' }])).toMatchObject({ ok: true });
+  });
 });

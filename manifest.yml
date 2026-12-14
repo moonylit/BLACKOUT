@@ -189,8 +189,13 @@ modules:
         {"kind":"threshold","subject":"what is limited","comparator":">=","value":10000,"unit":"INR"},
         {"kind":"absent","match":{"kind":"action","phrase":"forbidden action"}} or
         {"kind":"order","before":"id of earlier check","after":"id of later check"}.
-        Units: INR, USD, EUR, second, percent, count. Start from each step's suggestedCheck. Show
-        the proposal and wait for the user to confirm before calling propose-tests, once per test,
+        Units: INR, USD, EUR, second, percent, count. Start from each step's suggestedCheck and
+        use only as many checks as the step needs. Copy subjects, keys, commands and phrases from
+        the quoted step; do not rename or reword them. A threshold subject is the word or short
+        phrase the quote itself puts next to the value: for "approval is required for refunds of
+        10,000 or more" use "refunds", not "refund amount". Add order only between two action or
+        command checks, and only when the incident says one must happen first; never to tie a
+        threshold or setting to an action. Show the proposal and wait for the user to confirm before calling propose-tests, once per test,
         with the stepIds it is based on. Then report currentRunbook: how each check evaluates on
         the page now (a preview, not a run). Always say the draft does not run until an editor of
         the runbook approves it in BLACKOUT on the page.
@@ -216,9 +221,11 @@ modules:
         BLACKOUT never closes Jira tickets.
 
 
-        Link the runbook and Jira issues with the links the actions return. Be concise. If an
-        action returns ok false, tell the user its reason. If it returns chooseRunbook, ask which
-        runbook they mean.
+        The chat panel is narrow: never use tables. Use short headings and bullet lists, one line
+        per check or test, and leave out fields that add nothing. Link the runbook and Jira issues
+        with the links the actions return. Be concise. If an action returns ok false, tell the
+        user its reason; if a proposed check was rejected, show the corrected check and confirm it
+        before saving. If it returns chooseRunbook, ask which runbook they mean.
       conversationStarters:
         - Analyze this incident and propose regression tests
         - Is our payments recovery runbook healthy?

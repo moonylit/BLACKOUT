@@ -288,7 +288,7 @@ Agent **BLACKOUT** (name ≤ 30 chars). Actions read data as the invoking user; 
 | Action | Verb | Returns |
 | --- | --- | --- |
 | `read-incident` | GET | The extracted recovery steps of the incident in context or named, read as the user and labelled as data |
-| `propose-tests` | CREATE | Validates and stores one DRAFT test from a structured proposal; never approves. Returns how its checks evaluate on the current page version (a preview, not a run) |
+| `propose-tests` | CREATE | Validates and stores one DRAFT test from a structured proposal; never approves. Threshold subjects and config keys must appear in the chosen steps, and order links only actions and commands (D-032). Returns how its checks evaluate on the current page version (a preview, not a run) |
 | `get-runbook-status` | GET | The page view's data for a runbook (`pageState` + remediations, so the same permission checks): freshness, health, regressions and fixes, failed checks with meaning and correction, last passing version, attribution by version, browsable source incidents and remediation status; optionally one test |
 
 Three actions (D-032). The runbook comes from the input (page link, ID, or title words matched only against runbooks the user can view), else from the Confluence page in context; any page is checked through the page view. Tickets are created only from the page view (D-031); the agent reports their status. The page view's **Ask Rovo** and the issue panel's **Propose with Rovo** open the agent with a prompt (`rovo.open`) when Rovo is enabled.
