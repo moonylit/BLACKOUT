@@ -11,6 +11,7 @@ import {
   type TestCase,
   type TestRun,
 } from '../domain/records';
+import { RemediationSchema, type Remediation } from '../domain/remediation';
 import { revisionKey, type Store } from './store';
 
 // Custom Entity Store implementation (ARCHITECTURE §5). Values are parsed on read; records
@@ -22,6 +23,7 @@ const TEST_CASE = 'test_case';
 const TEST_REVISION = 'test_revision';
 const TEST_RUN = 'test_run';
 const INCIDENT_LINK = 'incident_link';
+const REMEDIATION = 'remediation';
 /** Links read for one incident's panel. */
 const MAX_LINKS = 100;
 /** Largest page a query returns. */
@@ -186,5 +188,34 @@ export const kvsStore: Store = {
   },
   createRun(run) {
     return unlessLostRace(() => kvs.entity<TestRun>(TEST_RUN).set(run.runKey, run, createOnly));
+  },
+
+  async getRemediation(dedupeKey) {
+    return parsed<Remediation>(RemediationSchema, await kvs.entity<Remediation>(REMEDIATION).get(dedupeKey));
+  },
+  createRemediation(remediation) {
+    return unlessLostRace(() =>
+      kvs.entity<Remediation>(REMEDIATION).set(remediation.dedupeKey, remediation, createOnly),
+    );
+  },
+  replaceRemediation(remediation, expectedUpdatedAt) {
+    return unlessLostRace(() =>
+      kvs
+        .transact()
+        .set(remediation.dedupeKey, remediation, {
+          entityName: REMEDIATION,
+          conditions: unchangedSince(expectedUpdatedAt),
+        })
+        .execute(),
+    );
+  },
+  async listRemediations(pageId) {
+    const result = await kvs
+      .entity<Remediation>(REMEDIATION)
+      .query()
+      .index('by-page', { partition: [pageId] })
+      .limit(QUERY_PAGE)
+      .getMany();
+    return result.results.flatMap((r) => parsed<Remediation>(RemediationSchema, r.value) ?? []);
   },
 };

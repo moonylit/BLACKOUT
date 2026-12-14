@@ -1,5 +1,6 @@
 import type { IncidentLink } from '../domain/incidents';
 import type { Runbook, StoredRevision, TestCase, TestRun } from '../domain/records';
+import type { Remediation } from '../domain/remediation';
 
 // Repository contract for BLACKOUT's records. Conditional methods return false when their
 // condition fails instead of throwing, so callers decide what a lost race means.
@@ -60,6 +61,14 @@ export interface Store {
   getRun(runKey: string): Promise<TestRun | undefined>;
   /** Create-if-absent; false when the run key exists (duplicate run). */
   createRun(run: TestRun): Promise<boolean>;
+
+  getRemediation(dedupeKey: string): Promise<Remediation | undefined>;
+  /** Create-if-absent; false when the regression episode already has a record (the claim). */
+  createRemediation(remediation: Remediation): Promise<boolean>;
+  /** Replaces a remediation only if its stored `updatedAt` is still `expectedUpdatedAt`. */
+  replaceRemediation(remediation: Remediation, expectedUpdatedAt: string): Promise<boolean>;
+  /** A page's remediations, from an index (may lag behind recent writes). */
+  listRemediations(pageId: string): Promise<Remediation[]>;
 }
 
 export const revisionKey = (testId: string, revision: number): string => `${testId}:r${String(revision)}`;

@@ -214,3 +214,34 @@ describe('reconciliation position (key index and plain storage)', () => {
     expect(await kvsStore.getReconcilePosition()).toBeUndefined();
   });
 });
+
+describe('remediation records', () => {
+  test('one claim per episode, conditional replacement, and listing by page', async () => {
+    const claim = {
+      dedupeKey: 'a'.repeat(64),
+      pageId: PAGE,
+      testId: 't000001',
+      status: 'CLAIMED' as const,
+      projectKey: 'OPS',
+      pageVersion: 2,
+      lastPassingVersion: 1,
+      claimedAt: '2026-12-14T10:00:00.000Z',
+      updatedAt: '2026-12-14T10:00:00.000Z',
+    };
+    expect(await kvsStore.createRemediation(claim)).toBe(true);
+    expect(await kvsStore.createRemediation({ ...claim, projectKey: 'OTHER' })).toBe(false);
+    const open = {
+      ...claim,
+      status: 'OPEN' as const,
+      issueId: '20001',
+      issueKey: 'OPS-1',
+      updatedAt: '2026-12-14T10:00:01.000Z',
+    };
+    expect(await kvsStore.replaceRemediation(open, claim.updatedAt)).toBe(true);
+    expect(await kvsStore.replaceRemediation({ ...open, status: 'FAILED' }, claim.updatedAt)).toBe(false);
+    expect(await kvsStore.getRemediation(claim.dedupeKey)).toEqual(open);
+    kvs.syncIndexes();
+    expect(await kvsStore.listRemediations(PAGE)).toEqual([open]);
+    expect(await kvsStore.listRemediations('9999')).toEqual([]);
+  });
+});

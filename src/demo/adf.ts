@@ -6,13 +6,18 @@ export interface Node {
   /** Required on the root `doc` node; Jira rejects a document without it. */
   version?: number;
   attrs?: Record<string, unknown>;
-  marks?: { type: string }[];
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
   content?: Node[];
 }
 
 export const doc = (...content: Node[]): Node => ({ type: 'doc', version: 1, content });
 export const text = (value: string): Node => ({ type: 'text', text: value });
 export const code = (value: string): Node => ({ type: 'text', text: value, marks: [{ type: 'code' }] });
+export const link = (value: string, href: string): Node => ({
+  type: 'text',
+  text: value,
+  marks: [{ type: 'link', attrs: { href } }],
+});
 export const strike = (value: string): Node => ({ type: 'text', text: value, marks: [{ type: 'strike' }] });
 export const p = (...parts: (string | Node)[]): Node => ({
   type: 'paragraph',

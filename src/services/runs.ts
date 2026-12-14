@@ -13,12 +13,13 @@ import { runKey, runOrder } from '../engine/runIdentity';
 import { EVALUATOR_VERSION } from '../engine/version';
 import type { PageRead, PageReader, PageVersion } from './confluence';
 import { isTransientStatus, TransientError } from './errors';
+import { resolveRemediations } from './remediation';
 import { CONFLICT_STATUS, updateRunbook, withNewEpoch, withRun, withStatus } from './runbookState';
 import { boundRun } from './runSize';
 import type { Store } from './store';
 import { loadSuite, suiteMembers, suiteRevisionOf } from './suite';
 
-// One run of a page's approved suite against the page's current version (ARCHITECTURE §7.1–7.2).
+// One run of a page's approved suite against the page's current version (ARCHITECTURE Â§7.1â€“7.2).
 // Duplicate runs are prevented by the run key (create-if-absent). Publishing a run is a separate,
 // idempotent step that every path repeats, so a run stored before a crash is published by the
 // retry (H4). The suite and the previous run are read directly, never through an index (H6).
@@ -228,11 +229,17 @@ async function historyRewritten(
   throw new TransientError(INCONSISTENT_STATUS);
 }
 
-/** Publishes `run` and records the successful read; idempotent. */
+/**
+ * Publishes `run` and records the successful read; idempotent. Then marks regressions the run
+ * shows fixed as resolved: best effort, since every later run (and reconciliation) repeats it.
+ */
 async function publish(deps: RunDeps, run: TestRun, observedAt: string, title: string): Promise<void> {
   await updateRunbook(deps.store, run.pageId, deps.now, async (current) =>
     withRun(current, run, await suiteMembers(deps.store, current), observedAt, title),
   );
+  await resolveRemediations(deps, run).catch((error: unknown) => {
+    console.warn('runs: remediations not resolved', error instanceof Error ? error.name : 'unknown');
+  });
 }
 
 interface Prepared {

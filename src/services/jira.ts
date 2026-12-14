@@ -4,6 +4,7 @@ import type { IncidentListItem } from '../domain/incidents';
 import { DEMO_INCIDENTS, DEMO_LABEL } from '../demo/incidents';
 import { isTransientStatus, ServiceError, TransientError } from './errors';
 import type { IncidentText } from './extraction';
+import type { RemediationJira } from './remediation';
 
 // Jira REST access (ARCHITECTURE §3), always as the signed-in user so Jira's own permissions
 // decide what BLACKOUT may read. Incident text is returned for extraction only: never stored
@@ -50,6 +51,7 @@ const SearchSchema = z.object({
   issues: z
     .array(
       z.object({
+        id: z.string().regex(/^\d+$/).optional(),
         key: z.string(),
         fields: z.object({
           summary: z.string().default(''),
@@ -178,15 +180,27 @@ const TransitionsSchema = z.object({
 });
 
 /** Preferred issue types for an incident, in order; otherwise the first standard type. */
-const PREFERRED_TYPES = ['incident', 'bug', 'task'];
+const INCIDENT_TYPES = ['incident', 'bug', 'task'];
+/** Preferred issue types for a remediation ticket. */
+const REMEDIATION_TYPES = ['task', 'bug'];
 
-async function issueTypeFor(requester: JiraRequester, projectKey: string): Promise<string> {
+/**
+ * An issue type the user may create in the project. Jira lists only the types the user can
+ * create, so an empty list (or a refusal) means no create permission there.
+ */
+async function issueTypeFor(
+  requester: JiraRequester,
+  projectKey: string,
+  preferred: readonly string[],
+): Promise<string> {
   const res = await requester.requestJira(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes`);
   if (!res.ok) await failed(res, 'issue types');
   const types = (await json(res, IssueTypesSchema)).issueTypes.filter((t) => t.subtask !== true);
   const byName = (name: string) => types.find((t) => t.name.toLowerCase() === name);
-  const chosen = PREFERRED_TYPES.map(byName).find((t) => t !== undefined) ?? types[0];
-  if (!chosen) throw new TransientError(BAD_RESPONSE);
+  const chosen = preferred.map(byName).find((t) => t !== undefined) ?? types[0];
+  if (!chosen) {
+    throw new ServiceError('FORBIDDEN', `You cannot create issues in the Jira project ${projectKey}.`);
+  }
   return chosen.id;
 }
 
@@ -233,7 +247,7 @@ export async function createDemoIncidents(
   const present = new Set(existing.issues.flatMap((i) => i.fields.labels ?? []));
   const missing = DEMO_INCIDENTS.filter((d) => !present.has(`${DEMO_LABEL}-${d.slug}`));
   if (missing.length === 0) return { created: [], existing: DEMO_INCIDENTS.length, unresolved: [] };
-  const issueType = await issueTypeFor(requester, projectKey);
+  const issueType = await issueTypeFor(requester, projectKey, INCIDENT_TYPES);
   const created: string[] = [];
   const unresolved: string[] = [];
   for (const demo of missing) {
@@ -256,6 +270,30 @@ export async function createDemoIncidents(
     if (!(await resolve(requester, issue.id))) unresolved.push(issue.key);
   }
   return { created, existing: DEMO_INCIDENTS.length - missing.length, unresolved };
+}
+
+/** Remediation tickets (ARCHITECTURE §7.3), created as the user so Jira enforces the project's permissions. */
+export function remediationJira(requester: JiraRequester): RemediationJira {
+  return {
+    issueTypeFor: (projectKey) => issueTypeFor(requester, projectKey, REMEDIATION_TYPES),
+    async createIssue(issue) {
+      const res = await post(requester, route`/rest/api/3/issue`, {
+        fields: {
+          project: { key: issue.projectKey },
+          issuetype: { id: issue.issueTypeId },
+          summary: issue.summary,
+          description: issue.description,
+          labels: issue.labels,
+        },
+      });
+      if (!res.ok) await failed(res, 'create remediation');
+      return json(res, CreatedSchema);
+    },
+    async findByLabel(label) {
+      const found = (await search(requester, `labels = "${label}"`, 'summary')).issues[0];
+      return found?.id ? { id: found.id, key: found.key } : undefined;
+    },
+  };
 }
 
 /** The signed-in user's Jira access. */

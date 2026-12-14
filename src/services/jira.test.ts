@@ -6,7 +6,7 @@ vi.mock('@forge/api', () => ({
   route: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values),
 }));
 
-const { createDemoIncidents, listResolvedIncidents, readIncident } = await import('./jira');
+const { createDemoIncidents, listResolvedIncidents, readIncident, remediationJira } = await import('./jira');
 const { ServiceError } = await import('./errors');
 
 type Handler = (body: unknown) => { status: number; body?: unknown };
@@ -214,5 +214,65 @@ describe('createDemoIncidents', () => {
       false,
     );
     expect(await createDemoIncidents(noDone.requester, 'BLK')).toMatchObject({ unresolved: ['BLK-101'] });
+  });
+});
+
+describe('remediationJira', () => {
+  test('creates the ticket as a task with its labels, and finds it again by label', async () => {
+    let sent: { fields: Record<string, unknown> } | undefined;
+    const jira = fakeJira({
+      'GET /rest/api/3/issue/createmeta/OPS/issuetypes': () => ({
+        status: 200,
+        body: {
+          issueTypes: [
+            { id: '1', name: 'Bug' },
+            { id: '2', name: 'Task' },
+          ],
+        },
+      }),
+      'POST /rest/api/3/issue': (body) => {
+        sent = body as typeof sent;
+        return { status: 201, body: { id: '20001', key: 'OPS-1' } };
+      },
+      'GET /rest/api/3/search/jql': () => ({
+        status: 200,
+        body: { issues: [{ id: '20001', key: 'OPS-1', fields: { summary: 'Runbook regression' } }] },
+      }),
+    });
+    const remediation = remediationJira(jira.requester);
+    const type = await remediation.issueTypeFor('OPS');
+    expect(type).toBe('2');
+    const description = { type: 'doc', version: 1, content: [] };
+    const created = await remediation.createIssue({
+      projectKey: 'OPS',
+      issueTypeId: type,
+      summary: 'Runbook regression: Drain the queue',
+      description,
+      labels: ['blackout-remediation', 'blackout-0123456789ab'],
+    });
+    expect(created).toEqual({ id: '20001', key: 'OPS-1' });
+    expect(sent?.fields).toMatchObject({
+      project: { key: 'OPS' },
+      issuetype: { id: '2' },
+      labels: ['blackout-remediation', 'blackout-0123456789ab'],
+      description,
+    });
+    expect(await remediation.findByLabel('blackout-0123456789ab')).toEqual({ id: '20001', key: 'OPS-1' });
+    expect(jira.calls.at(-1)).toContain('labels = "blackout-0123456789ab"');
+  });
+
+  test('a project without creatable issue types, or one Jira hides, is refused as forbidden', async () => {
+    const empty = fakeJira({
+      'GET /rest/api/3/issue/createmeta/OPS/issuetypes': () => ({ status: 200, body: { issueTypes: [] } }),
+    });
+    await expect(remediationJira(empty.requester).issueTypeFor('OPS')).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const hidden = fakeJira({});
+    await expect(remediationJira(hidden.requester).issueTypeFor('OPS')).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    warn.mockRestore();
   });
 });

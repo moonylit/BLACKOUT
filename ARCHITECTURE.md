@@ -62,7 +62,7 @@ Scopes verified with `get-api-required-scopes`:
 | Forge storage | `storage:app` |
 | To confirm at S2 with `get-api-required-scopes`: list spaces and projects for demo selection, page labels for the demo label | — |
 
-Declared today: `read:confluence-content.summary` (page events), `storage:app` and `read:page:confluence` (run service), `read:confluence-content.permission` (authoring), `read:jira-work` (incident reader, source checks) and `write:jira-work` (demo incidents; later remediation). Each other scope is added with the first feature that calls it: `write:page:confluence` with demo setup, `delete:page:confluence` with demo cleanup.
+Declared today: `read:confluence-content.summary` (page events), `storage:app` and `read:page:confluence` (run service), `read:confluence-content.permission` (authoring), `read:jira-work` (incident reader, source checks, remediation label search) and `write:jira-work` (demo incidents, remediation tickets). Each other scope is added with the first feature that calls it: `write:page:confluence` with demo setup, `delete:page:confluence` with demo cleanup.
 
 Final list is produced by `forge lint` plus `get-api-required-scopes` for every REST call. Adding a scope after release forces admin re-consent, so the list is fixed before the first shared install.
 
@@ -104,7 +104,7 @@ interface Runbook {            // entity "runbook", key = pageId
   epoch: number;               // +1 when the page's version history was rewritten (D-029)
   statusAt?: string;           // when `status` was observed; older observations never win
   updatedAt: string;           // strictly increasing; every write is conditional on it (D-029)
-  remediation: { projectKey: string; issueTypeId: string; auto: boolean }; // auto defaults false
+  remediation: { projectKey: string; issueTypeId: string; auto: boolean }; // not built: the project is chosen per ticket and there is no auto mode yet (D-031)
   status: 'ACTIVE' | 'ORPHANED' | 'INACCESSIBLE' | 'UNSUPPORTED_LIVE_DOC';
 }
 
@@ -156,14 +156,15 @@ interface BlockRef { blockId: string; section: string; snippet: string } // snip
 
 interface Remediation {        // entity "remediation", key = dedupeKey
   dedupeKey: string;           // sha256(pageId, testId, lastPassingVersion ?? 'never'): one key per regression episode (D-022)
-  pageId: string; testId: string; issueKey?: string;
-  status: 'CLAIMED' | 'OPEN' | 'DONE' | 'FAILED'; claimedAt: string;
+  pageId: string; testId: string; projectKey: string; issueId?: string; issueKey?: string;
+  status: 'CLAIMED' | 'OPEN' | 'DONE' | 'FAILED'; claimedAt: string; updatedAt: string; // writes conditional on updatedAt
+  pageVersion: number; lastPassingVersion: number; resolvedVersion?: number; // failing, last passing and passing-again versions
 }
 
 interface IncidentLink { issueId: string; testId: string; pageId: string; createdAt: string } // entity "incident_link", key `${issueId}:${testId}`, for the Jira panel; written in the same transaction as the draft
 ```
 
-Indexes: `test_case` by `pageId` (+ status), `test_run` partitioned by `pageId` ranged on `runOrder` ("latest run" = highest `runOrder`), `remediation` by `pageId` and `testId`, `incident_link` by `issueId`. Storage holds no full documents: only short snippets, hashes and identifiers. A run stays under 240 KiB because the suite is capped at 100 tests, assertions per test at 10 and stored refs per assertion at 3, and evidence is trimmed in steps when a run would exceed 200 KB. Index reads (`list*`) may lag, so nothing that decides correctness uses them: the suite and the published run are read directly from the runbook.
+Indexes: `test_case` by `pageId` (+ status), `test_run` partitioned by `pageId` ranged on `runOrder` ("latest run" = highest `runOrder`), `remediation` by `pageId`, `incident_link` by `issueId`. Storage holds no full documents: only short snippets, hashes and identifiers. A run stays under 240 KiB because the suite is capped at 100 tests, assertions per test at 10 and stored refs per assertion at 3, and evidence is trimmed in steps when a run would exceed 200 KB. Index reads (`list*`) may lag, so nothing that decides correctness uses them: the suite and the published run are read directly from the runbook.
 
 **Audience of stored content (D-019).** Page-audience fields (test title, procedure, assertions, run results) are shown to page viewers only after approval with explicit publication. Restricted fields (incident excerpts, incident summaries, unapproved drafts) are returned only to users who can browse every source incident, checked at read time.
 
@@ -245,7 +246,7 @@ For a regression, the stored `matched` block refs of the last passing run name t
 3. Consumer fetches the **current** version as the app; a version below the one the event announced is retried. If the published run's version no longer exists, or the same version now has different content, the history was rewritten and a new epoch starts (D-029). The run key is computed from (epoch, current version, suite sequence and revision, evaluator version). If that run already exists, it is published again (step 5) and the consumer stops. This lets suite and evaluator changes rerun the same page version (D-017).
 4. Load the suite's revisions directly (a missing one is retried, never skipped), evaluate, classify, attribute regressions (§6.5), write the run.
 5. Publish: replace the runbook conditionally on its `updatedAt`, moving `latestRunOrder`, `latestRunKey` and health only forward, so an older run never overwrites a newer one and a crash between storing and publishing a run is repaired by any retry.
-6. If auto-remediation is on, claim and create tasks for confirmed FAIL results only (§7.3).
+6. Mark remediations of tests that pass again as resolved (§7.3, step 7). Automatic remediation is not built.
 7. Transient errors and HTTP 429 return `InvocationError` with `retryAfter` (at most 4 retries within 24 h, *verified*). A 404 or trashed status marks the runbook ORPHANED; a 403 marks it INACCESSIBLE.
 
 Trigger delivery can take up to 3 minutes (*verified*). **Run now** covers the wait, and an hourly scheduled job (`reconcile-runbooks`) queues a run for every runbook with tests (at most 400 a sweep), covering dropped events, runs never queued after an approval, interrupted publications and restored access; a run with nothing new costs one page read and no write. Live docs: if F2 shows they lack usable version numbers, such pages are marked UNSUPPORTED_LIVE_DOC and demo setup creates a classic page.
@@ -254,12 +255,15 @@ Trigger delivery can take up to 3 minutes (*verified*). **Run now** covers the w
 Resolver, as the user: check the user can view the page, fetch the current version, then the same service path as 7.1 steps 3–5. It does not go through the queue, so correctness relies on the run key and the conditional update, not on serialisation. Seven tests on one page are expected to finish in well under 25 s (to be measured in F2).
 
 ### 7.3 Remediation (deduplicated)
-One-click as the user by default; automatic creation as the app is a per-runbook setting, **off by default** (D-010). Only results with outcome FAIL qualify; REVIEW REQUIRED never creates a ticket (D-022).
-1. `dedupeKey = sha256(pageId, testId, lastPassingVersion ?? 'never')`: one key per regression episode, unchanged by test revision edits.
-2. Conditional create of a `remediation` record with status CLAIMED (create-if-absent, *spike F5*); if it exists and is OPEN, return the existing issue.
-3. Create the Jira task as the user (one-click) or as the app (automatic) with the label `blackout-<first 12 hex of dedupeKey>`. The ticket contains only the test title (published content, D-019), reason code, a link to the page version and the source incident keys; never excerpts or page snippets. An editor or version is named only if attribution is VERIFIED.
-4. Record `issueKey`, status OPEN. A claim older than 15 minutes may be taken over only after a JQL search for the dedupe label finds no issue (JQL lags writes, so the takeover waits for the label search to be stable for one retry).
-5. A regression that comes back after a fix has a new `lastPassingVersion`, so it gets a new task.
+One click as the user, from the page view (D-010, D-031); automatic creation is not built. Only a confirmed regression qualifies: FAIL after having passed. REVIEW REQUIRED never creates a ticket (D-022).
+1. Revalidate on the server, as the user: edit permission on the page; the runbook is ACTIVE; the published run is for the version the user is viewing, in the current epoch, suite and evaluator; the test is a suite member whose result there is FAIL with a `lastPassingVersion`.
+2. `dedupeKey = sha256(pageId, testId, lastPassingVersion ?? 'never')`: one key per regression episode, unchanged by test revision edits. An OPEN or DONE record returns its issue; a CLAIMED one younger than 15 minutes is reported as pending.
+3. Read the destination project's create metadata as the user: Jira lists only the issue types the user may create, so a project without any is refused before anything is recorded.
+4. Conditional create of a `remediation` record with status CLAIMED (create-if-absent); a lost race is reported as pending.
+5. Create the Jira issue as the user (Task, else Bug, else the first standard type) with the labels `blackout-remediation` and `blackout-<first 12 hex of dedupeKey>`. The ticket carries only the approved test's title, procedure and failed checks, reason codes, the checked and last passing versions, VERIFIED attribution as a version number, a link to the page version and a recommended correction per failed check; never page snippets, assertion details, explanations, incident keys or excerpts, or an editor. The user confirms sharing the test with the project's audience.
+6. Record `issueKey` and status OPEN. A failed creation marks the record FAILED. A FAILED record, or a claim older than 15 minutes, is taken over only after a JQL search for the episode label finds no issue; a found issue is recorded instead.
+7. Every published run (including reconciliation) marks OPEN records DONE when their test passes on a later page version. The Jira issue is not changed. A regression that comes back has a new `lastPassingVersion`, so it gets a new ticket.
+8. The page view shows each result's ticket: the current episode's for a failing test (read directly), the last resolved one for a passing test. The issue key is shown only to users who can browse the issue.
 
 ### 7.4 Test authoring (Jira issue panel)
 1. Load the incident as the user. Extract candidate steps deterministically: resolution field, sections such as "Resolution", "Recovery", "Mitigation", "Steps taken", code blocks and commands from description and comments.
