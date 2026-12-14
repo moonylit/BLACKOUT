@@ -18,6 +18,8 @@ const MAX_UNEVALUATED = 100;
 export interface Unevaluated {
   readonly sectionPath: readonly string[];
   readonly reason: DocWarning;
+  /** Past the tracking limit the section is not recorded: the entry applies to every section. */
+  readonly anywhere?: true;
 }
 
 export interface Block {
@@ -126,6 +128,9 @@ export function normalise(adf: unknown): NormalisedDoc {
   function skip(reason: DocWarning): void {
     warnings.add(reason);
     if (unevaluated.length < MAX_UNEVALUATED) unevaluated.push({ sectionPath: sectionPath(), reason });
+    else if (!unevaluated.some((u) => u.anywhere && u.reason === reason)) {
+      unevaluated.push({ sectionPath: [], reason, anywhere: true });
+    }
   }
 
   function inline(nodes: readonly AdfNode[]): Inline {

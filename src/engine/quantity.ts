@@ -157,13 +157,17 @@ const STRAY_NEGATION = /(?:\b(?:not|never|no)|n't)\s+(?:be\s+|is\s+|are\s+)?$/;
 const LOOK_BEHIND = 40;
 const LOOK_AHEAD = 20;
 
+/** Comparative wording right before a number that none of the phrases above covers. */
+const UNKNOWN_COMPARATIVE =
+  /(?:\b[\p{L}]+er\s+than|\b(?:smaller|larger|bigger|lesser|within|past|beneath|exceeds?\s+or))\s*$/u;
+
 function comparatorBefore(text: string, q: Quantity): StatedComparator | null {
   const before = text.slice(Math.max(0, q.start - LOOK_BEHIND), q.start);
   for (const [re, c] of BEFORE) {
     const m = re.exec(before);
     if (m) return STRAY_NEGATION.test(before.slice(0, m.index)) ? 'UNRESOLVED' : c;
   }
-  return null;
+  return UNKNOWN_COMPARATIVE.test(before) ? 'UNRESOLVED' : null;
 }
 
 /** The comparator stated next to a quantity, null if none is stated, UNRESOLVED if it is unclear. */

@@ -200,11 +200,14 @@ export const BlockRefSchema = z.object({
 });
 export type BlockRef = z.infer<typeof BlockRefSchema>;
 
+export const MAX_DETAIL_CHARS = 200;
+export const MAX_EXPLANATION_CHARS = 4000;
+
 export const AssertionResultSchema = z.object({
   id: AssertionIdSchema,
   outcome: OutcomeSchema,
   reason: ReasonCodeSchema,
-  detail: z.string().max(200).optional(),
+  detail: z.string().max(MAX_DETAIL_CHARS).optional(),
   matched: z.array(BlockRefSchema).max(MAX_REFS_PER_ASSERTION),
   negated: z.array(BlockRefSchema).max(MAX_REFS_PER_ASSERTION),
   matchCount: z.number().int().nonnegative(),
@@ -232,7 +235,7 @@ export const TestResultSchema = z.object({
   transition: TransitionSchema,
   method: z.enum(['DETERMINISTIC', 'SEMANTIC_CACHED']),
   assertions: z.array(AssertionResultSchema).max(MAX_ASSERTIONS_PER_TEST),
-  explanation: z.string().max(4000),
+  explanation: z.string().max(MAX_EXPLANATION_CHARS),
   lastPassingVersion: z.number().int().positive().optional(),
   attribution: AttributionSchema.optional(),
 });

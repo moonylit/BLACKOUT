@@ -38,15 +38,17 @@ const INSTEAD_OF = /\b(?:instead of|rather than)\s+(?:[\p{L}']+\s+){0,2}$/u;
 const SUFFIX_PROHIBITION =
   /\b(?:is|are|be) (?:not (?:allowed|permitted|recommended|advised|safe)|no longer (?:required|needed|necessary|allowed|permitted|recommended|used|supported)|prohibited|forbidden|discouraged|unsafe)\b/;
 const HEDGE_PHRASE =
-  /\b(?:optionally|(?<!\bnot )optional|if (?:needed|necessary|required|desired|applicable|appropriate)|if you (?:want|like|wish|prefer|choose)|as (?:needed|required|necessary)|when (?:needed|necessary)|at your discretion|up to you|feel free to|consider(?:ing)?|you might want to|not (?:strictly )?(?:required|needed|necessary))\b/;
+  /\b(?:optionally|(?<!\bnot )optional|if (?:needed|necessary|required|desired|applicable|appropriate|possible|feasible|practical|time permits)|(?:where|when|whenever) (?:possible|feasible|practical)|ideally|preferably|if you (?:want|like|wish|prefer|choose)|as (?:needed|required|necessary)|when (?:needed|necessary)|at your discretion|up to you|feel free to|consider(?:ing)?|you might want to|not (?:strictly )?(?:required|needed|necessary))\b/;
 const MODAL_HEDGE = /\b(?:may|might|could|can(?!'t))\b/;
 const WORD = /[\p{L}\p{N}']+/gu;
 
 // Withdrawn instructions: "ignore the old instruction to …", "… (removed)", "Removed: …".
 const REMOVAL_PREFIX =
-  /\b(?:ignore|disregard|stop|cease|discontinue)\s+(?:(?:the|any|all|old|previous|former|earlier|outdated)\s+)*(?:(?:instructions?|steps?|advice|guidance|procedure)\s+(?:to|about)\s+)?$/;
+  /\b(?:ignore|disregard|stop|cease|discontinue)\s+(?:(?:the|any|all|old|previous|former|earlier|outdated)\s+)*(?:(?:instructions?|steps?|advice|guidance|procedure)\s*(?:(?:to|about)\s+|[:"'‘“]\s*))?["'‘“]?\s*$/;
 const REMOVAL_SUFFIX =
   /^\s*(?:\((?:removed|deprecated|obsolete|withdrawn|no longer (?:used|needed|required))\)|(?:has|have) been (?:removed|deleted|dropped|retired|deprecated|withdrawn)\b|(?:is|are|was|were) (?:now )?(?:removed|deprecated|obsolete|retired|withdrawn)\b)/;
+const PROHIBITION_LABEL =
+  /\b(?:do not|don't|never|must not|mustn't|should not|shouldn't|shall not|avoid|prohibited|forbidden|not allowed)\s*:\s*$/;
 const REMOVAL_LABEL =
   /\b(?:removed|deprecated|obsolete|retired|withdrawn|old)(?:\s+(?:steps?|instructions?|procedure))?\s*:\s*$/;
 
@@ -152,7 +154,8 @@ function clausePolarity(scan: string, start: number, end: number, pastReport = f
   const nextComma = scan.indexOf(',', end);
   const suffix = scan.slice(end, nextComma >= 0 && nextComma < clauseEnd ? nextComma : clauseEnd);
   if (INSTEAD_OF.test(prefix) || REMOVAL_SUFFIX.test(suffix)) return 'PROHIBITED';
-  if (REMOVAL_LABEL.test(scan.slice(Math.max(0, clauseStart - 60), clauseStart))) return 'PROHIBITED';
+  const label = scan.slice(Math.max(0, clauseStart - 60), clauseStart);
+  if (REMOVAL_LABEL.test(label) || PROHIBITION_LABEL.test(label)) return 'PROHIBITED';
   if (negationParity(prefix) === 'PROHIBITED' || SUFFIX_PROHIBITION.test(suffix)) return 'PROHIBITED';
   if (HEDGE_PHRASE.test(clause) || MODAL_HEDGE.test(prefix)) return 'HEDGED';
   return 'AFFIRMATIVE';
@@ -255,6 +258,9 @@ function prosePolarity(
   options: PolarityOptions,
 ): Polarity {
   if (options.step && inCondition(block, start, end)) return 'NON_INSTRUCTIONAL';
+  // Inline code that comments the match out ("`# kubectl …`") is not an instruction.
+  const span = block.codeSpans.find((s) => s.start <= start && start < s.end);
+  if (span && commentStart(block.prose.slice(span.start, start)) >= 0) return 'NON_INSTRUCTIONAL';
   const scan = masked(block);
   const local = clausePolarity(scan, start, end, isPastReport(block.prose, start, options.head));
   if (local === 'NON_INSTRUCTIONAL') return local;

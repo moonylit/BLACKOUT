@@ -1,4 +1,6 @@
 import {
+  MAX_DETAIL_CHARS,
+  MAX_EXPLANATION_CHARS,
   MAX_REFS_PER_ASSERTION,
   MAX_SNIPPET_CHARS,
   type Assertion,
@@ -150,6 +152,9 @@ function distinct<T>(values: readonly T[], same: (a: T, b: T) => boolean): T[] {
   return out;
 }
 
+/** Conflicting values listed in a detail; the rest are counted. */
+const MAX_LISTED_VALUES = 5;
+
 function thresholdVerdict(assertion: ThresholdAssertion, hits: readonly ThresholdHit[]): Verdict {
   const affirmative = by(hits, 'AFFIRMATIVE');
   if (affirmative.length === 0) return polarityVerdict(hits);
@@ -165,7 +170,9 @@ function thresholdVerdict(assertion: ThresholdAssertion, hits: readonly Threshol
   );
   const format = UNIT_FORMAT[assertion.unit];
   if (values.length > 1) {
-    const detail = `found ${values.map((v) => format(String(v))).join(', ')}`;
+    const shown = values.slice(0, MAX_LISTED_VALUES).map((v) => format(String(v)));
+    const more = values.length - shown.length;
+    const detail = `found ${shown.join(', ')}${more > 0 ? ` and ${String(more)} more` : ''}`;
     return { outcome: 'REVIEW_REQUIRED', reason: 'THRESHOLD_CONFLICT', detail, matched: valued, negated };
   }
   const [value = Number.NaN] = values;
@@ -253,6 +260,10 @@ function orderVerdict(
       reason: 'ORDER_STEP_UNCERTAIN',
       detail: `step "${uncertain.id}" needs review`,
     };
+  }
+  if (assertion.scope?.condition) {
+    const detail = 'an order limited to a condition cannot be checked';
+    return { outcome: 'REVIEW_REQUIRED', reason: 'ORDER_STEP_UNCERTAIN', detail };
   }
   const scoped = stepsInScope(
     steps.map((s) => s.evidence?.steps ?? []),
@@ -391,7 +402,7 @@ function toEvidence(id: string, verdict: Verdict): Evidence {
       id,
       outcome: verdict.outcome,
       reason: verdict.reason,
-      ...(verdict.detail ? { detail: verdict.detail } : {}),
+      ...(verdict.detail ? { detail: clip(verdict.detail, MAX_DETAIL_CHARS) } : {}),
       matched: refs(matched),
       negated: refs(negated),
       matchCount: verdict.count ?? matched.length + negated.length,
@@ -403,7 +414,9 @@ function toEvidence(id: string, verdict: Verdict): Evidence {
 /** Why content that could hold the evidence was not evaluated, or null when all of it was. */
 function unevaluatedDetail(doc: NormalisedDoc, scope: Scope | undefined): string | null {
   const headings = scope?.headings;
-  const relevant = doc.unevaluated.filter((u) => !headings || sectionMatches(u.sectionPath, headings));
+  const relevant = doc.unevaluated.filter(
+    (u) => !headings || u.anywhere === true || sectionMatches(u.sectionPath, headings),
+  );
   if (relevant.length === 0) return null;
   return relevant.some((u) => u.reason === 'UNEVALUATED_INCLUDED_CONTENT')
     ? INCLUDED_DETAIL
@@ -509,7 +522,7 @@ export function evaluateTest(doc: NormalisedDoc, test: TestRevision): TestEvalua
     outcome: combine(assertions),
     method: 'DETERMINISTIC',
     assertions,
-    explanation: explain(assertions),
+    explanation: clip(explain(assertions), MAX_EXPLANATION_CHARS),
   };
 }
 

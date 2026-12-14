@@ -32,6 +32,8 @@ const MARKER_AT_START =
   /^\s*(?:and\s+|then\s+)?(?:only\s+)?(if|when|whenever|unless|in case|as soon as|once)\b/;
 const MARKER_ANYWHERE = /\b(?:only if|if|when|whenever|unless|in case|as soon as)\b/g;
 const OTHERWISE = /^\s*(?:otherwise|else|if not)\b/;
+/** "If X, do A, otherwise do B": B is under the opposite of X. */
+const OTHERWISE_INSIDE = /\b(?:otherwise|or else|else|if not)\b/;
 const SENTENCE_RE = /(?<!\b(?:rs|e\.g|i\.e|approx|vs|etc))[.;!?](?=\s|$)|\n/gi;
 const COMPOUND = /\b(?:and|or)\b/;
 const NEGATION = /\b(?:not|never|no)\b|n't\b/;
@@ -190,7 +192,10 @@ export function governingConditions(block: Block, start: number, end: number): G
     const leadEnd = lead ? leadingConditionEnd(sentence, lead[0].length) : null;
     const leading = lead && leadEnd !== null ? parseCondition(sentence.slice(lead.index, leadEnd)) : null;
     if (start >= s.start && end <= s.end) {
+      const beforeMatch = sentence.slice(leadEnd ?? 0, Math.max(leadEnd ?? 0, start - s.start));
       if (OTHERWISE.test(sentence)) found.push(previous ? negate(previous) : UNKNOWN_CONDITION);
+      else if (lead && OTHERWISE_INSIDE.test(beforeMatch))
+        found.push(leading ? negate(leading) : UNKNOWN_CONDITION);
       else if (lead) found.push(leading && s.start + (leadEnd ?? 0) <= start ? leading : UNKNOWN_CONDITION);
       for (const m of sentence.matchAll(MARKER_ANYWHERE)) {
         if (s.start + m.index < end) continue;
