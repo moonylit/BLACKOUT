@@ -73,3 +73,6 @@ P0 editor: one simple form per assertion kind, alias list, check against the cur
 
 ## D-024 No trashed/deleted page triggers; hourly reconciliation — Accepted 2026-12-13
 Those events require `write:confluence-content`. Trashed or deleted pages are detected on the next read. An hourly scheduled job reruns active runbooks whose current version has no run, covering dropped or late events.
+
+## D-028 Page events are not filtered by `selfGenerated` — Accepted 2026-12-14
+Feasibility testing showed app-made edits arriving with `selfGenerated: false`, and the app's own demo edits must be tested anyway. Events are therefore handled the same whatever the flag says. Loops cannot occur because runs only write Forge storage, never page content; duplicates are harmless because the run key (page version, suite revision, evaluator version) makes a repeat a no-op.

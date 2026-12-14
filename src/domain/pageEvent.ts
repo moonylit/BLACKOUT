@@ -26,7 +26,12 @@ export const PageJobSchema = z.object({
 
 export type PageJob = z.infer<typeof PageJobSchema>;
 
-/** Reduces a Confluence page event to the identifiers a run needs, or null if it is not one. */
+/**
+ * Reduces a Confluence page event to the identifiers a run needs, or null if it is not one.
+ * `selfGenerated` is deliberately ignored (D-028): app edits can arrive with it set to false,
+ * and the app's own demo edits must be tested. Runs never write page content, so they cannot
+ * cause events, and the run key makes repeated events for one version a no-op.
+ */
 export function toPageJob(payload: unknown): PageJob | null {
   const parsed = PageEventSchema.safeParse(payload);
   if (!parsed.success) return null;
