@@ -2,6 +2,10 @@
 
 Disposable Forge app that proves the platform assumptions behind F1, F2, F4 and F5 (see [TASKS.md](../../TASKS.md)). It is not part of BLACKOUT. Its entities can never be deleted once deployed, which is why they live here and not in the real app (D-021). It records metadata only: IDs, versions, status codes, counts and timings, never page or issue text.
 
+## Current state (2026-12-14)
+
+The web trigger, queue, Jira trigger and all write operations were removed after their checks completed, and `SPIKE_TOKEN` and the web trigger URL were revoked. The `op=` steps below are historical. What remains serves the open real-user checks: the byline and issue panel (F1 as user) and a page-event logger for editor-created live docs (F2; read results with `forge logs`). Scopes are read-only plus app storage.
+
 ## Setup (owner-authorized steps marked ★)
 
 1. ★ `forge login`
