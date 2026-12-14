@@ -155,8 +155,16 @@ interface Break {
 const BREAK_RE =
   /(?<!\b(?:rs|e\.g|i\.e|approx|vs|etc))\.(?=\s|$)|[;!?](?=\s|$)|\n|:(?=\s|$)|,\s+(?:but|then|and then|however|instead|otherwise|so)\b|\s+(?:but|then)\s+/gi;
 
-function clauseBreaks(text: string): Break[] {
-  return Array.from(text.matchAll(BREAK_RE), (m) => ({ start: m.index, end: m.index + m[0].length }));
+// Matchers ask about many matches in the same text in a row; remembering the last text keeps that linear.
+let lastText: string | null = null;
+let lastBreaks: readonly Break[] = [];
+
+function clauseBreaks(text: string): readonly Break[] {
+  if (text !== lastText) {
+    lastBreaks = Array.from(text.matchAll(BREAK_RE), (m) => ({ start: m.index, end: m.index + m[0].length }));
+    lastText = text;
+  }
+  return lastBreaks;
 }
 
 /** Start and end offsets of the clause that contains [start, end). */

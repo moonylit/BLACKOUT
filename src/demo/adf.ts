@@ -11,6 +11,7 @@ export interface Node {
 export const doc = (...content: Node[]): Node => ({ type: 'doc', attrs: { version: 1 }, content });
 export const text = (value: string): Node => ({ type: 'text', text: value });
 export const code = (value: string): Node => ({ type: 'text', text: value, marks: [{ type: 'code' }] });
+export const strike = (value: string): Node => ({ type: 'text', text: value, marks: [{ type: 'strike' }] });
 export const p = (...parts: (string | Node)[]): Node => ({
   type: 'paragraph',
   content: parts.map((x) => (typeof x === 'string' ? text(x) : x)),

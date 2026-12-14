@@ -49,3 +49,28 @@ describe('comparatorAt', () => {
     expect(comparator('refund approval needs ₹10,000')).toBeNull();
   });
 });
+
+describe('comparator phrases', () => {
+  const comparator = (text: string) => {
+    const [q] = parseQuantities(text);
+    if (!q) throw new Error('no quantity');
+    return comparatorAt(text, q);
+  };
+
+  test('reads negated and inclusive phrases as the inclusive comparator', () => {
+    expect(comparator('does not exceed ₹10,000')).toBe('<=');
+    expect(comparator('is not over ₹10,000')).toBe('<=');
+    expect(comparator('less than or equal to ₹10,000')).toBe('<=');
+    expect(comparator('greater than or equal to ₹10,000')).toBe('>=');
+    expect(comparator('no fewer than 3 pods')).toBe('>=');
+  });
+
+  test('flips a comparison written with the number first', () => {
+    expect(comparator('when ₹10,000 < the amount')).toBe('>');
+    expect(comparator('when ₹10,000 <= the amount')).toBe('>=');
+  });
+
+  test('a negation the phrase does not include leaves the comparison unresolved', () => {
+    expect(comparator('must not be more than ₹10,000')).toBe('UNRESOLVED');
+  });
+});

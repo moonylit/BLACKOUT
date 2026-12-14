@@ -43,6 +43,9 @@ export const ReasonCodeSchema = z.enum([
   'ABSENT_OK',
   'FORBIDDEN_PRESENT',
   'FORBIDDEN_HEDGED',
+  'WORDING_DIFFERS',
+  'CONDITION_MISMATCH',
+  'CONDITION_UNCERTAIN',
 ]);
 export type ReasonCode = z.infer<typeof ReasonCodeSchema>;
 

@@ -115,16 +115,23 @@ export function parseQuantities(text: string): Quantity[] {
   return out;
 }
 
+/** A comparator stated next to a quantity, or UNRESOLVED when the wording cannot be read reliably. */
+export type StatedComparator = Comparator | 'UNRESOLVED';
+
 const AFTER: ReadonlyArray<[RegExp, Comparator]> = [
   [/^\s*\+/, '>='],
   [/^\s*(or|and)\s+(more|above|over|higher|greater)\b/, '>='],
   [/^\s*(or|and)\s+(less|below|under|lower|fewer)\b/, '<='],
 ];
 
+// Order matters: inclusive and negated phrases are tried before the strict words they contain.
 const BEFORE: ReadonlyArray<[RegExp, Comparator]> = [
-  [/(≥|>=|=>|at least|minimum(?: of)?|min\.?|no less than|not less than|not below)\s*$/, '>='],
   [
-    /(≤|<=|=<|at most|maximum(?: of)?|max\.?|up to|no more than|not more than|not above|not exceeding)\s*$/,
+    /(≥|>=|=>|at least|minimum(?: of)?|min\.?|no less than|not less than|no fewer than|not fewer than|no lower than|not lower than|not below|not under|(?:greater|more|higher) than or equal to)\s*$/,
+    '>=',
+  ],
+  [
+    /(≤|<=|=<|at most|maximum(?: of)?|max\.?|up to|no more than|not more than|no greater than|not greater than|no higher than|not higher than|not above|not over|not exceeding|(?:does|do|must|should|shall|will|may) not exceed|(?:doesn't|don't|mustn't|shouldn't|won't) exceed|(?:less|lower|fewer) than or equal to)\s*$/,
     '<=',
   ],
   [/(>|above|over|more than|greater than|exceeds?|exceeding|higher than|beyond)\s*$/, '>'],
@@ -132,14 +139,40 @@ const BEFORE: ReadonlyArray<[RegExp, Comparator]> = [
   [/(=|equal to|equals|exactly)\s*$/, '='],
 ];
 
-const LOOK_BEHIND = 30;
+/** A symbol right after the number ("₹10,000 < amount"): the number is the left operand. */
+const REVERSED_AFTER = /^\s*(<=|≤|=<|>=|≥|=>|<|>)(?!\s*\d)/;
+const FLIPPED: Readonly<Record<string, Comparator>> = {
+  '<': '>',
+  '<=': '>=',
+  '≤': '>=',
+  '=<': '>=',
+  '>': '<',
+  '>=': '<=',
+  '≥': '<=',
+  '=>': '<=',
+};
+/** A negation left in front of a comparator phrase that does not include it ("must not be more than"). */
+const STRAY_NEGATION = /(?:\b(?:not|never|no)|n't)\s+(?:be\s+|is\s+|are\s+)?$/;
+
+const LOOK_BEHIND = 40;
 const LOOK_AHEAD = 20;
 
-/** The comparator stated next to a quantity, or null if none is stated. */
-export function comparatorAt(text: string, q: Quantity): Comparator | null {
+function comparatorBefore(text: string, q: Quantity): StatedComparator | null {
+  const before = text.slice(Math.max(0, q.start - LOOK_BEHIND), q.start);
+  for (const [re, c] of BEFORE) {
+    const m = re.exec(before);
+    if (m) return STRAY_NEGATION.test(before.slice(0, m.index)) ? 'UNRESOLVED' : c;
+  }
+  return null;
+}
+
+/** The comparator stated next to a quantity, null if none is stated, UNRESOLVED if it is unclear. */
+export function comparatorAt(text: string, q: Quantity): StatedComparator | null {
   const after = text.slice(q.end, q.end + LOOK_AHEAD);
   for (const [re, c] of AFTER) if (re.test(after)) return c;
-  const before = text.slice(Math.max(0, q.start - LOOK_BEHIND), q.start);
-  for (const [re, c] of BEFORE) if (re.test(before)) return c;
-  return null;
+  const before = comparatorBefore(text, q);
+  const symbol = REVERSED_AFTER.exec(after)?.[1];
+  const reversed = symbol ? (FLIPPED[symbol] ?? null) : null;
+  if (reversed && before && before !== reversed) return 'UNRESOLVED';
+  return reversed ?? before;
 }

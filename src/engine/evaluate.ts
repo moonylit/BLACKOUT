@@ -8,11 +8,19 @@ import {
   type OrderAssertion,
   type Outcome,
   type ReasonCode,
+  type Scope,
   type TestRevision,
   type ThresholdAssertion,
   type Unit,
 } from '../domain/schemas';
 import type { Block, NormalisedDoc } from './adf';
+import {
+  bindEvidence,
+  conditionMentioned,
+  governingConditions,
+  parseCondition,
+  type Condition,
+} from './condition';
 import {
   findAction,
   findCommand,
@@ -21,6 +29,7 @@ import {
   happensBefore,
   inScope,
   sameConfigValue,
+  sectionMatches,
   type ConfigHit,
   type Hit,
   type ThresholdHit,
@@ -49,11 +58,12 @@ interface Verdict {
 
 interface Evidence {
   readonly result: AssertionResult;
-  /** First affirmative hit, used by order assertions. */
-  readonly first?: Hit;
+  /** Affirmative hits of a passing step, in page order, used by order assertions. */
+  readonly steps: readonly Hit[];
 }
 
 const INCLUDED_DETAIL = 'the page includes content that was not evaluated';
+const TRUNCATED_DETAIL = 'part of the page was too large or too deeply nested to evaluate';
 const SECTION_SEPARATOR = ' › ';
 const SNIPPET_LEAD = 80;
 
@@ -108,6 +118,19 @@ function polarityVerdict(hits: readonly Hit[]): Verdict {
   return { outcome: 'FAIL', reason: 'NOT_FOUND' };
 }
 
+const live = <H extends Hit>(hits: readonly H[]): H[] =>
+  hits.filter((h) => h.polarity === 'AFFIRMATIVE' || h.polarity === 'HEDGED');
+
+/** Evidence with different wording never passes: it needs review when nothing exact was found. */
+function worded(hits: readonly Hit[], verdict: (exact: readonly Hit[]) => Verdict): Verdict {
+  const result = verdict(hits.filter((h) => !h.approximate));
+  if (result.reason !== 'NOT_FOUND') return result;
+  const differing = live(hits.filter((h) => h.approximate));
+  return differing.length > 0
+    ? { outcome: 'REVIEW_REQUIRED', reason: 'WORDING_DIFFERS', matched: differing }
+    : result;
+}
+
 // ---------- values: thresholds and config keys ----------
 
 const UNIT_FORMAT: Readonly<Record<Unit, (n: string) => string>> = {
@@ -152,7 +175,10 @@ function thresholdVerdict(assertion: ThresholdAssertion, hits: readonly Threshol
   }
   const stated = readings.map((r) => r.comparator).find((c) => c !== null && c !== assertion.comparator);
   if (stated) {
-    const detail = `found ${stated} ${format(String(value))}, expected ${assertion.comparator}`;
+    const detail =
+      stated === 'UNRESOLVED'
+        ? 'the comparison could not be read reliably'
+        : `found ${stated} ${format(String(value))}, expected ${assertion.comparator}`;
     return { outcome: 'REVIEW_REQUIRED', reason: 'COMPARATOR_MISMATCH', detail, matched: valued, negated };
   }
   if (negated.length > 0)
@@ -188,14 +214,32 @@ function configVerdict(assertion: ConfigKeyAssertion, hits: readonly ConfigHit[]
 // ---------- absent and order ----------
 
 function absentVerdict(hits: readonly Hit[]): Verdict {
-  const affirmative = by(hits, 'AFFIRMATIVE');
+  const exact = hits.filter((h) => !h.approximate);
+  const affirmative = by(exact, 'AFFIRMATIVE');
   if (affirmative.length > 0) return { outcome: 'FAIL', reason: 'FORBIDDEN_PRESENT', matched: affirmative };
-  const hedged = by(hits, 'HEDGED');
+  const hedged = by(exact, 'HEDGED');
   if (hedged.length > 0) return { outcome: 'REVIEW_REQUIRED', reason: 'FORBIDDEN_HEDGED', matched: hedged };
-  return { outcome: 'PASS', reason: 'ABSENT_OK', negated: by(hits, 'PROHIBITED') };
+  const differing = live(hits.filter((h) => h.approximate));
+  if (differing.length > 0)
+    return { outcome: 'REVIEW_REQUIRED', reason: 'WORDING_DIFFERS', matched: differing };
+  return { outcome: 'PASS', reason: 'ABSENT_OK', negated: by(exact, 'PROHIBITED') };
 }
 
-function orderVerdict(assertion: OrderAssertion, earlier: ReadonlyMap<string, Evidence>): Verdict {
+const sameSpan = (a: Hit, b: Hit): boolean => a.block === b.block && a.start < b.end && b.start < a.end;
+
+/** The steps' evidence inside the order assertion's own scope; null when the scope is missing. */
+function stepsInScope(steps: readonly (readonly Hit[])[], doc: NormalisedDoc, scope: Scope | undefined) {
+  const blocks = inScope(doc.blocks, scope);
+  if (!blocks) return null;
+  const inside = new Set(blocks);
+  return steps.map((hits) => hits.filter((h) => inside.has(h.block)));
+}
+
+function orderVerdict(
+  assertion: OrderAssertion,
+  earlier: ReadonlyMap<string, Evidence>,
+  doc: NormalisedDoc,
+): Verdict {
   const steps = [assertion.before, assertion.after].map((id) => ({ id, evidence: earlier.get(id) }));
   const failed = steps.find(
     (s) => s.evidence?.result.outcome !== 'PASS' && s.evidence?.result.outcome !== 'REVIEW_REQUIRED',
@@ -210,8 +254,24 @@ function orderVerdict(assertion: OrderAssertion, earlier: ReadonlyMap<string, Ev
       detail: `step "${uncertain.id}" needs review`,
     };
   }
-  const [a, b] = steps.map((s) => s.evidence?.first);
+  const scoped = stepsInScope(
+    steps.map((s) => s.evidence?.steps ?? []),
+    doc,
+    assertion.scope,
+  );
+  if (!scoped) return { outcome: 'REVIEW_REQUIRED', reason: 'SCOPE_NOT_FOUND' };
+  const [a, b] = scoped.map((hits) => hits[0]);
+  const outside = steps.find((_, i) => scoped[i]?.length === 0);
+  if (outside) {
+    const detail = `step "${outside.id}" is not in the section the order is limited to`;
+    return { outcome: 'REVIEW_REQUIRED', reason: 'ORDER_STEP_UNCERTAIN', detail };
+  }
   if (!a || !b) return { outcome: 'FAIL', reason: 'ORDER_STEP_MISSING' };
+  // One piece of text cannot be both steps.
+  if (sameSpan(a, b)) {
+    const detail = 'both steps match the same text';
+    return { outcome: 'REVIEW_REQUIRED', reason: 'ORDER_STEP_UNCERTAIN', detail, matched: [a] };
+  }
   return happensBefore(a, b)
     ? { outcome: 'PASS', reason: 'ORDER_OK', matched: [a, b] }
     : {
@@ -224,29 +284,95 @@ function orderVerdict(assertion: OrderAssertion, earlier: ReadonlyMap<string, Ev
 
 // ---------- assertions and tests ----------
 
-function verdictFor(assertion: Exclude<Assertion, OrderAssertion>, blocks: readonly Block[]): Verdict {
+// ---------- condition scopes ----------
+
+interface Bound<H extends Hit> {
+  readonly kept: H[];
+  readonly uncertain: H[];
+  readonly mismatched: H[];
+}
+
+/**
+ * Sorts evidence by whether its governing condition is the scope's condition. For an absent
+ * assertion an unconditional instruction also applies under the condition.
+ */
+function bind<H extends Hit>(hits: readonly H[], wanted: Condition, absent: boolean): Bound<H> {
+  const out: Bound<H> = { kept: [], uncertain: [], mismatched: [] };
+  for (const h of hits) {
+    const governing = governingConditions(h.block, h.start, h.end);
+    const binding = governing.length === 0 ? 'NONE' : bindEvidence(wanted, governing);
+    if (binding === 'MATCH' || (binding === 'NONE' && absent)) out.kept.push(h);
+    else if (binding === 'UNCERTAIN') out.uncertain.push(h);
+    else out.mismatched.push(h);
+  }
+  return out;
+}
+
+function conditioned<H extends Hit>(
+  hits: readonly H[],
+  wanted: Condition | null,
+  absent: boolean,
+  verdict: (hits: readonly H[]) => Verdict,
+): Verdict {
+  if (!wanted) return verdict(hits);
+  const { kept, uncertain, mismatched } = bind(hits, wanted, absent);
+  const result = verdict(kept);
+  const unsure = live(uncertain);
+  if (absent) {
+    if (result.outcome !== 'PASS' || unsure.length === 0) return result;
+    return { outcome: 'REVIEW_REQUIRED', reason: 'CONDITION_UNCERTAIN', matched: unsure };
+  }
+  if (result.outcome === 'PASS' || (result.outcome === 'FAIL' && result.reason !== 'NOT_FOUND'))
+    return result;
+  if (unsure.length > 0)
+    return { outcome: 'REVIEW_REQUIRED', reason: 'CONDITION_UNCERTAIN', matched: unsure };
+  const elsewhere = live(mismatched);
+  if (result.reason === 'NOT_FOUND' && elsewhere.length > 0) {
+    const detail = 'found only outside the condition it is limited to';
+    return { outcome: 'FAIL', reason: 'CONDITION_MISMATCH', detail, matched: elsewhere };
+  }
+  return result;
+}
+
+function verdictFor(
+  assertion: Exclude<Assertion, OrderAssertion>,
+  blocks: readonly Block[],
+  wanted: Condition | null,
+): Verdict {
   const counted = (verdict: Verdict, hits: readonly Hit[]): Verdict => ({ ...verdict, count: hits.length });
   switch (assertion.kind) {
     case 'command': {
       const hits = findCommand(blocks, assertion);
-      return counted(polarityVerdict(hits), hits);
+      return counted(
+        conditioned(hits, wanted, false, (h) => worded(h, polarityVerdict)),
+        hits,
+      );
     }
     case 'action': {
       const hits = findAction(blocks, assertion);
-      return counted(polarityVerdict(hits), hits);
+      return counted(
+        conditioned(hits, wanted, false, (h) => worded(h, polarityVerdict)),
+        hits,
+      );
     }
     case 'configKey': {
       const hits = findConfig(blocks, assertion.key);
-      return counted(configVerdict(assertion, hits), hits);
+      return counted(
+        conditioned(hits, wanted, false, (h) => configVerdict(assertion, h)),
+        hits,
+      );
     }
     case 'threshold': {
       const hits = findThreshold(blocks, assertion);
-      return counted(thresholdVerdict(assertion, hits), hits);
+      return counted(
+        conditioned(hits, wanted, false, (h) => thresholdVerdict(assertion, h)),
+        hits,
+      );
     }
     case 'absent': {
       const { match } = assertion;
       const hits = match.kind === 'command' ? findCommand(blocks, match) : findAction(blocks, match);
-      return counted(absentVerdict(hits), hits);
+      return counted(conditioned(hits, wanted, true, absentVerdict), hits);
     }
   }
 }
@@ -254,7 +380,12 @@ function verdictFor(assertion: Exclude<Assertion, OrderAssertion>, blocks: reado
 function toEvidence(id: string, verdict: Verdict): Evidence {
   const matched = verdict.matched ?? [];
   const negated = verdict.negated ?? [];
-  const first = verdict.outcome === 'PASS' ? matched.find((h) => h.polarity === 'AFFIRMATIVE') : undefined;
+  const steps =
+    verdict.outcome === 'PASS'
+      ? matched
+          .filter((h) => h.polarity === 'AFFIRMATIVE')
+          .sort((a, b) => a.block.order - b.block.order || a.start - b.start)
+      : [];
   return {
     result: {
       id,
@@ -265,19 +396,42 @@ function toEvidence(id: string, verdict: Verdict): Evidence {
       negated: refs(negated),
       matchCount: verdict.count ?? matched.length + negated.length,
     },
-    ...(first ? { first } : {}),
+    steps,
   };
 }
 
+/** Why content that could hold the evidence was not evaluated, or null when all of it was. */
+function unevaluatedDetail(doc: NormalisedDoc, scope: Scope | undefined): string | null {
+  const headings = scope?.headings;
+  const relevant = doc.unevaluated.filter((u) => !headings || sectionMatches(u.sectionPath, headings));
+  if (relevant.length === 0) return null;
+  return relevant.some((u) => u.reason === 'UNEVALUATED_INCLUDED_CONTENT')
+    ? INCLUDED_DETAIL
+    : TRUNCATED_DETAIL;
+}
+
 function evaluateAssertion(assertion: Exclude<Assertion, OrderAssertion>, doc: NormalisedDoc): Evidence {
+  const unread = unevaluatedDetail(doc, assertion.scope);
   // An emptied runbook has lost every step; unreadable ADF is rejected before evaluation.
-  if (doc.blocks.length === 0) return toEvidence(assertion.id, { outcome: 'FAIL', reason: 'NO_CONTENT' });
+  if (doc.blocks.length === 0) {
+    const verdict: Verdict = unread
+      ? { outcome: 'REVIEW_REQUIRED', reason: 'NO_CONTENT', detail: unread }
+      : { outcome: 'FAIL', reason: 'NO_CONTENT' };
+    return toEvidence(assertion.id, verdict);
+  }
   const blocks = inScope(doc.blocks, assertion.scope);
   if (!blocks) return toEvidence(assertion.id, { outcome: 'REVIEW_REQUIRED', reason: 'SCOPE_NOT_FOUND' });
-  const verdict = verdictFor(assertion, blocks);
-  // Content from include macros is not evaluated, so "not found" may be wrong: never fail on it.
-  if (verdict.reason === 'NOT_FOUND' && doc.warnings.includes('UNEVALUATED_INCLUDED_CONTENT')) {
-    return toEvidence(assertion.id, { ...verdict, outcome: 'REVIEW_REQUIRED', detail: INCLUDED_DETAIL });
+  const condition = assertion.scope?.condition;
+  const wanted = condition ? parseCondition(condition) : null;
+  if (wanted && !conditionMentioned(wanted, blocks)) {
+    return toEvidence(assertion.id, { outcome: 'REVIEW_REQUIRED', reason: 'SCOPE_NOT_FOUND' });
+  }
+  const verdict = verdictFor(assertion, blocks, wanted);
+  // Unevaluated content (includes, truncated parts) may hold the step or the forbidden instruction:
+  // neither "not found" nor "absent" can be confirmed while relevant content is unread.
+  const unconfirmed = verdict.reason === 'NOT_FOUND' || verdict.reason === 'ABSENT_OK';
+  if (unread && unconfirmed) {
+    return toEvidence(assertion.id, { ...verdict, outcome: 'REVIEW_REQUIRED', detail: unread });
   }
   return toEvidence(assertion.id, verdict);
 }
@@ -305,6 +459,9 @@ const REASON_TEXT: Readonly<Record<ReasonCode, string>> = {
   ABSENT_OK: 'not instructed',
   FORBIDDEN_PRESENT: 'the page instructs something it must not',
   FORBIDDEN_HEDGED: 'the page suggests something it must not',
+  WORDING_DIFFERS: 'found only with different wording, such as an extra word, object or argument',
+  CONDITION_MISMATCH: 'found, but not under the condition it is limited to',
+  CONDITION_UNCERTAIN: 'found, but its condition could not be confirmed',
 };
 
 function explain(results: readonly AssertionResult[]): string {
@@ -340,7 +497,7 @@ export function evaluateTest(doc: NormalisedDoc, test: TestRevision): TestEvalua
   }
   for (const assertion of test.assertions) {
     if (assertion.kind === 'order')
-      evidence.set(assertion.id, toEvidence(assertion.id, orderVerdict(assertion, evidence)));
+      evidence.set(assertion.id, toEvidence(assertion.id, orderVerdict(assertion, evidence, doc)));
   }
   const assertions = test.assertions.flatMap((a) => {
     const e = evidence.get(a.id);

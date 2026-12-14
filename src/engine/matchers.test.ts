@@ -66,13 +66,25 @@ describe('findCommand', () => {
     ]);
   });
 
-  test('extra or changed arguments do not match unless allowed', () => {
+  test('extra arguments make an approximate match unless allowed; changed ones do not match', () => {
     const page = blocks(
       codeBlock('kubectl -n prod rollout restart deploy/payments'),
       codeBlock('kubectl rollout restart deploy/orders'),
     );
-    expect(findCommand(page, restart)).toHaveLength(0);
-    expect(findCommand(page, { ...restart, allowExtraArgs: true })).toHaveLength(1);
+    expect(findCommand(page, restart).map((x) => x.approximate)).toEqual([true]);
+    expect(findCommand(page, { ...restart, allowExtraArgs: true }).map((x) => x.approximate)).toEqual([
+      false,
+    ]);
+  });
+
+  test('extra positional words stay approximate even when extra arguments are allowed', () => {
+    const page = blocks(codeBlock('kubectl delete rollout restart deploy/payments'));
+    expect(findCommand(page, { ...restart, allowExtraArgs: true }).map((x) => x.approximate)).toEqual([true]);
+  });
+
+  test('separators and comments inside quotes do not split a command', () => {
+    const page = blocks(codeBlock('echo "done; kubectl rollout restart deploy/payments # later"'));
+    expect(findCommand(page, { ...restart, allowExtraArgs: true })).toHaveLength(0);
   });
 
   test('plain prose only counts when allowed', () => {
@@ -180,11 +192,13 @@ describe('inScope', () => {
     expect(inScope(page, { headings: ['Payments', 'Recovery'] })).toBeNull();
   });
 
-  test('condition scope matches the block, its lead-in or its headings', () => {
-    expect(inScope(page, { condition: 'if replication lag > 30 s' })?.map((b) => b.text)).toEqual([
-      'If replication lag > 30 s:',
-      'Promote the replica',
-    ]);
+  test('a condition scope does not filter blocks: the evaluator binds each match to its condition', () => {
+    expect(inScope(page, { condition: 'if replication lag > 30 s' })).toBe(page);
+  });
+
+  test('heading scope matches whole headings, ignoring numbering', () => {
+    const numbered = blocks(h(2, '2. Recovery'), p('Drain the queue.'), h(2, 'Recovery checks'), p('Check.'));
+    expect(inScope(numbered, { headings: ['Recovery'] })?.map((b) => b.text)).toEqual(['Drain the queue.']);
   });
 
   test('no scope keeps every block', () => {

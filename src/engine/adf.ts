@@ -1,10 +1,24 @@
 import { createHash } from 'node:crypto';
 import { collapseWhitespace, normalizeChars, type Span } from './text';
 
-// ADF → ordered, normalised blocks (ARCHITECTURE §6.1). Never throws on malformed input.
+// ADF → ordered, normalised blocks (ARCHITECTURE §6.1). Never throws on malformed input, and
+// bounds the work it does: content beyond the limits is not read and is reported as truncated.
 
 export type BlockKind = 'paragraph' | 'listItem' | 'codeBlock' | 'panel' | 'tableCell' | 'heading';
-export type DocWarning = 'UNEVALUATED_INCLUDED_CONTENT';
+export type DocWarning = 'UNEVALUATED_INCLUDED_CONTENT' | 'CONTENT_TRUNCATED';
+
+/** Nesting deeper than this is not read. */
+export const MAX_DEPTH = 64;
+export const MAX_BLOCKS = 50_000;
+export const MAX_BLOCK_CHARS = 20_000;
+export const MAX_TOTAL_CHARS = 2_000_000;
+const MAX_UNEVALUATED = 100;
+
+/** Content the evaluator could not read, and the section it sits in. */
+export interface Unevaluated {
+  readonly sectionPath: readonly string[];
+  readonly reason: DocWarning;
+}
 
 export interface Block {
   readonly blockId: string;
@@ -27,6 +41,7 @@ export interface Block {
 export interface NormalisedDoc {
   readonly blocks: readonly Block[];
   readonly warnings: readonly DocWarning[];
+  readonly unevaluated: readonly Unevaluated[];
   readonly contentHash: string;
 }
 
@@ -44,6 +59,7 @@ interface Context {
   readonly quoted: boolean;
   readonly listOrdinal?: readonly number[];
   readonly leadIn: readonly string[];
+  readonly depth: number;
 }
 
 interface Inline {
@@ -75,8 +91,22 @@ const attrString = (node: AdfNode, key: string): string | undefined => {
   return typeof v === 'string' ? v : undefined;
 };
 
-const hasCodeMark = (node: AdfNode): boolean =>
-  Array.isArray(node.marks) && node.marks.some((m) => asNode(m)?.type === 'code');
+const hasMark = (node: AdfNode, type: string): boolean =>
+  Array.isArray(node.marks) && node.marks.some((m) => asNode(m)?.type === type);
+
+/** A paragraph that introduces what follows it: "…:" or "Do not run the command below." */
+const FORWARD_REFERENCE =
+  /\b(?:below|as follows|the following|following (?:command|commands|steps?|lines?|snippet|block))\s*[.!]?$/;
+export const isLeadIn = (prose: string): boolean => {
+  const text = prose.trimEnd();
+  return text.endsWith(':') || FORWARD_REFERENCE.test(text);
+};
+
+function headingLevel(node: AdfNode): number {
+  const level = attr(node, 'level');
+  if (typeof level !== 'number' || !Number.isFinite(level)) return 1;
+  return Math.min(6, Math.max(1, Math.round(level)));
+}
 
 const isInclude = (node: AdfNode): boolean => INCLUDE_KEYS.has(attrString(node, 'extensionKey') ?? '');
 
@@ -88,22 +118,35 @@ export function normalise(adf: unknown): NormalisedDoc {
   const headings: { level: number; text: string }[] = [];
   const expands: string[] = [];
   const occurrences = new Map<string, number>();
+  const unevaluated: Unevaluated[] = [];
+  let totalChars = 0;
 
   const sectionPath = (): string[] => [...headings.map((x) => x.text), ...expands];
+
+  function skip(reason: DocWarning): void {
+    warnings.add(reason);
+    if (unevaluated.length < MAX_UNEVALUATED) unevaluated.push({ sectionPath: sectionPath(), reason });
+  }
 
   function inline(nodes: readonly AdfNode[]): Inline {
     let raw = '';
     const spans: Span[] = [];
     for (const n of nodes) {
+      if (raw.length > MAX_BLOCK_CHARS * 2) {
+        skip('CONTENT_TRUNCATED');
+        break;
+      }
       let piece = '';
-      if (n.type === 'text') piece = normalizeChars(typeof n.text === 'string' ? n.text : '');
-      else if (n.type === 'hardBreak') piece = '\n';
+      // Struck-through text has been withdrawn from the page; it is not read.
+      if (n.type === 'text' && !hasMark(n, 'strike')) {
+        piece = normalizeChars(typeof n.text === 'string' ? n.text.slice(0, MAX_BLOCK_CHARS * 2) : '');
+      } else if (n.type === 'hardBreak') piece = '\n';
       else if (n.type === 'mention') piece = attrString(n, 'text') ?? '@user';
       else if (n.type === 'emoji') piece = attrString(n, 'text') ?? attrString(n, 'shortName') ?? '';
       else if (n.type === 'status') piece = attrString(n, 'text') ?? '';
       else if (n.type === 'inlineCard') piece = attrString(n, 'url') ?? '';
-      else if (n.type === 'inlineExtension' && isInclude(n)) warnings.add('UNEVALUATED_INCLUDED_CONTENT');
-      if (n.type === 'text' && hasCodeMark(n) && piece.length > 0) {
+      else if (n.type === 'inlineExtension' && isInclude(n)) skip('UNEVALUATED_INCLUDED_CONTENT');
+      if (n.type === 'text' && hasMark(n, 'code') && piece.length > 0) {
         spans.push({ start: raw.length, end: raw.length + piece.length });
       }
       raw += piece;
@@ -117,14 +160,28 @@ export function normalise(adf: unknown): NormalisedDoc {
     ctx: Context,
     extra: { language?: string } = {},
   ): string | null {
-    const { text, map } = collapseWhitespace(content.raw);
+    if (blocks.length >= MAX_BLOCKS || totalChars >= MAX_TOTAL_CHARS) {
+      skip('CONTENT_TRUNCATED');
+      return null;
+    }
+    const collapsed = collapseWhitespace(content.raw);
+    const { map } = collapsed;
+    let { text } = collapsed;
+    if (text.length > MAX_BLOCK_CHARS) {
+      skip('CONTENT_TRUNCATED');
+      text = text.slice(0, MAX_BLOCK_CHARS);
+    }
     if (text.length === 0) return null;
+    totalChars += text.length;
     const path = sectionPath();
     const identity = `${path.join('\u001f')}\u001e${kind}\u001e${text}`;
     const occurrence = occurrences.get(identity) ?? 0;
     occurrences.set(identity, occurrence + 1);
     const codeSpans = content.spans
-      .map((s) => ({ start: map[s.start] ?? text.length, end: (map[s.end - 1] ?? text.length - 1) + 1 }))
+      .map((s) => ({
+        start: Math.min(map[s.start] ?? text.length, text.length),
+        end: Math.min((map[s.end - 1] ?? text.length - 1) + 1, text.length),
+      }))
       .filter((s) => s.end > s.start);
     const prose = text.toLowerCase();
     blocks.push({
@@ -149,7 +206,7 @@ export function normalise(adf: unknown): NormalisedDoc {
     for (const node of nodes) {
       const leadIn = pendingLeadIn ? [...ctx.leadIn, pendingLeadIn] : ctx.leadIn;
       const produced = walk(node, { ...ctx, leadIn });
-      pendingLeadIn = node.type === 'paragraph' && produced?.trimEnd().endsWith(':') ? produced : null;
+      pendingLeadIn = node.type === 'paragraph' && produced !== null && isLeadIn(produced) ? produced : null;
     }
   }
 
@@ -161,29 +218,38 @@ export function normalise(adf: unknown): NormalisedDoc {
     });
   }
 
+  /** The item's text up to its first nested block; anything after that keeps its place in the order. */
   function walkListItem(node: AdfNode, ctx: Context): string | null {
     const kids = children(node);
-    const inlineKids = kids
-      .filter((k) => k.type === 'paragraph')
-      .flatMap((k) => [...children(k), { type: 'hardBreak' }]);
-    const directInline = kids.filter((k) => k.type !== 'paragraph' && !isBlockNode(k));
-    const produced = emit('listItem', inline([...directInline, ...inlineKids]), ctx);
-    const nested = kids.filter((k) => k.type !== 'paragraph' && isBlockNode(k));
-    walkChildren(nested, { ...ctx, leadIn: produced ? [...ctx.leadIn, produced] : ctx.leadIn });
+    const firstBlock = kids.findIndex((k) => k.type !== 'paragraph' && isBlockNode(k));
+    const leading = firstBlock < 0 ? kids : kids.slice(0, firstBlock);
+    const rest = firstBlock < 0 ? [] : kids.slice(firstBlock);
+    const inlineKids = leading.flatMap((k): AdfNode[] => {
+      if (k.type === 'paragraph') return [...children(k), { type: 'hardBreak' }];
+      return isBlockNode(k) ? [] : [k];
+    });
+    const produced = emit('listItem', inline(inlineKids), ctx);
+    walkChildren(rest, { ...ctx, leadIn: produced ? [...ctx.leadIn, produced] : ctx.leadIn });
     return produced;
   }
 
-  function walk(node: AdfNode, ctx: Context): string | null {
+  function walk(node: AdfNode, parent: Context): string | null {
+    if (parent.depth >= MAX_DEPTH) {
+      skip('CONTENT_TRUNCATED');
+      return null;
+    }
+    const ctx: Context = { ...parent, depth: parent.depth + 1 };
     switch (node.type) {
       case 'paragraph':
         return emit(ctx.kind, inline(children(node)), ctx);
       case 'heading': {
-        const level = typeof attr(node, 'level') === 'number' ? (attr(node, 'level') as number) : 1;
-        while ((headings.at(-1)?.level ?? 0) >= level) headings.pop();
+        const level = headingLevel(node);
+        while (headings.length > 0 && (headings.at(-1)?.level ?? 0) >= level) headings.pop();
         const produced = emit('heading', inline(children(node)), {
           kind: 'heading',
           quoted: ctx.quoted,
           leadIn: [],
+          depth: ctx.depth,
         });
         const last = blocks.at(-1);
         if (produced && last) headings.push({ level, text: last.text });
@@ -235,7 +301,7 @@ export function normalise(adf: unknown): NormalisedDoc {
       case 'inlineExtension':
       case 'bodiedExtension':
         if (isInclude(node)) {
-          warnings.add('UNEVALUATED_INCLUDED_CONTENT');
+          skip('UNEVALUATED_INCLUDED_CONTENT');
           return null;
         }
         walkChildren(children(node), ctx);
@@ -247,12 +313,13 @@ export function normalise(adf: unknown): NormalisedDoc {
   }
 
   const root = asNode(adf);
-  if (root) walkChildren(children(root), { kind: 'paragraph', quoted: false, leadIn: [] });
+  if (root) walkChildren(children(root), { kind: 'paragraph', quoted: false, leadIn: [], depth: 0 });
 
   const warningList = [...warnings].sort();
   return {
     blocks,
     warnings: warningList,
+    unevaluated,
     contentHash: sha(`${blocks.map((b) => b.blockId).join(',')}|${warningList.join(',')}`),
   };
 }

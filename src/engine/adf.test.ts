@@ -12,6 +12,8 @@ import {
   panel,
   quote,
   status,
+  strike,
+  text,
   table,
   ul,
 } from '../../test/fixtures/adf';
@@ -99,6 +101,45 @@ describe('normalise', () => {
   test('reports include macros instead of silently ignoring them', () => {
     expect(normalise(doc(p('see below'), include())).warnings).toEqual(['UNEVALUATED_INCLUDED_CONTENT']);
     expect(normalise(doc(p('plain'))).warnings).toEqual([]);
+  });
+
+  test('records where unevaluated content sits', () => {
+    const result = normalise(doc(h(2, 'Recovery'), include(), h(2, 'Appendix'), p('notes')));
+    expect(result.unevaluated).toEqual([
+      { sectionPath: ['Recovery'], reason: 'UNEVALUATED_INCLUDED_CONTENT' },
+    ]);
+  });
+
+  test('drops struck-through text', () => {
+    const [block] = normalise(doc(p(text('Do '), strike('not '), text('drain the queue.')))).blocks;
+    expect(block?.text).toBe('Do drain the queue.');
+  });
+
+  test('treats malformed heading levels as valid levels', () => {
+    for (const level of [0, -3, Number.NEGATIVE_INFINITY, Number.NaN, 99, 'x']) {
+      const heading = { ...h(1, 'Procedure'), attrs: { level } };
+      const result = normalise(doc(heading, p('step')));
+      expect(result.blocks.at(-1)?.sectionPath).toEqual(['Procedure']);
+    }
+  });
+
+  test('keeps list-item text that follows a nested list after it', () => {
+    const result = normalise(doc(ol(li(p('Prepare:'), ol(li('drain')), p('restart')))));
+    expect(result.blocks.map((b) => b.text)).toEqual(['Prepare:', 'drain', 'restart']);
+  });
+
+  test('stops at the nesting limit and reports the content as truncated', () => {
+    let node = p('deep');
+    for (let i = 0; i < 200; i += 1) node = quote(node);
+    const result = normalise(doc(node));
+    expect(result.blocks).toEqual([]);
+    expect(result.warnings).toEqual(['CONTENT_TRUNCATED']);
+  });
+
+  test('truncates oversized blocks', () => {
+    const result = normalise(doc(p('x'.repeat(50_000))));
+    expect(result.blocks[0]?.text).toHaveLength(20_000);
+    expect(result.warnings).toEqual(['CONTENT_TRUNCATED']);
   });
 
   test('returns no blocks for empty or malformed input', () => {

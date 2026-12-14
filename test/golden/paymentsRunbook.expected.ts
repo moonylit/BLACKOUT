@@ -1,7 +1,7 @@
 // Golden results for the payments runbook, reviewed by hand. If the engine's output changes,
 // review the difference, update this file and bump EVALUATOR_VERSION together.
 
-export const EXPECTED_EVALUATOR_VERSION = '1.0.0';
+export const EXPECTED_EVALUATOR_VERSION = '2.0.0';
 
 type Row = readonly [testId: string, outcome: string, transition: string, reasons: string];
 
