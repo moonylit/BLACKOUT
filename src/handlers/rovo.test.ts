@@ -9,7 +9,7 @@ import type { Incident } from '../services/jira';
 
 vi.mock('../services/runtime', () => ({ authoringDeps: {} }));
 
-const { proposeTestsAction, readIncidentAction } = await import('./rovo');
+const { proposeTestsAction, readIncidentAction, runbookStatusAction } = await import('./rovo');
 
 const PAGE = '4096002';
 const ISSUE = '10031';
@@ -78,7 +78,13 @@ describe('Rovo actions', () => {
       user,
       deps,
     );
-    expect(saved).toMatchObject({ ok: true, status: 'DRAFT' });
+    expect(saved).toMatchObject({
+      ok: true,
+      status: 'DRAFT',
+      pageId: PAGE,
+      // How the checks evaluate on the page now: outcomes and reasons only, never page text.
+      currentRunbook: { pageVersion: 1, outcome: 'PASS', checks: [{ outcome: 'PASS', reason: 'MATCHED' }] },
+    });
     const stored = [...store.testCases.values()];
     expect(stored).toHaveLength(1);
     expect(stored[0]).toMatchObject({ status: 'DRAFT', revision: 0 });
@@ -116,5 +122,70 @@ describe('Rovo actions', () => {
     const { deps } = setup();
     const result = await readIncidentAction({ ...inJira, accountId: 'alice' }, {}, deps);
     expect(result).toMatchObject({ ok: false, reason: 'Sign in to use BLACKOUT.' });
+  });
+
+  test('runbook status uses the page Rovo is open on and reports it unmonitored', async () => {
+    const { deps } = setup();
+    const status = await runbookStatusAction({ context: { confluence: { contentId: PAGE } } }, user, deps);
+    expect(status).toMatchObject({ ok: true, runbook: { pageId: PAGE }, freshness: 'NOT_MONITORED' });
+    expect(status.coverageNote).toBeTruthy();
+  });
+
+  test('runbook status refuses a model-supplied page the user cannot view', async () => {
+    const { deps } = setup();
+    const denied = { ...deps, access: (accountId: string) => fakeAccess(accountId, { view: false }) };
+    const status = await runbookStatusAction({ runbook: PAGE }, user, denied);
+    expect(status).toEqual({ ok: false, reason: 'You cannot view this page.' });
+  });
+
+  test('runbook status asks which runbook when none can be identified', async () => {
+    const { deps } = setup();
+    const status = await runbookStatusAction({ runbook: 'payments' }, user, deps);
+    expect(status).toEqual({ ok: false, reason: 'You cannot view any runbook that BLACKOUT checks.' });
+  });
+
+  test('a proposal must use the source wording and order only actions or commands', async () => {
+    const { deps, store } = setup();
+    const refunds: Incident = {
+      ...incident,
+      description: doc(
+        h(2, 'Resolution'),
+        ol(li('Refund approval is required for refunds of ₹10,000 or more.')),
+      ),
+    };
+    const withRefunds = { ...deps, source: () => Promise.resolve({ ok: true as const, incident: refunds }) };
+    const ids = await stepIds(withRefunds);
+    const propose = (checks: unknown[]) =>
+      proposeTestsAction(
+        {
+          ...inJira,
+          page: PAGE,
+          title: 'Refund approval threshold',
+          procedure: 'Large refunds need approval.',
+          checks: JSON.stringify(checks),
+          stepIds: ids.join(','),
+        },
+        user,
+        withRefunds,
+      );
+    const threshold = { id: 'limit', kind: 'threshold', comparator: '>=', value: 10000, unit: 'INR' };
+
+    expect(await propose([{ ...threshold, subject: 'refund amount' }])).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/"refund amount".*words used in the quoted/) as unknown,
+    });
+    expect(await propose([{ id: 'max', kind: 'configKey', key: 'REFUND_LIMIT' }])).toMatchObject({
+      ok: false,
+    });
+    expect(
+      await propose([
+        { id: 'approve', kind: 'action', phrase: 'approval is required' },
+        { ...threshold, subject: 'refunds' },
+        { id: 'seq', kind: 'order', before: 'approve', after: 'limit' },
+      ]),
+    ).toMatchObject({ ok: false, reason: expect.stringMatching(/only actions and commands/) as unknown });
+    expect(store.testCases.size).toBe(0);
+
+    expect(await propose([{ ...threshold, subject: 'refunds' }])).toMatchObject({ ok: true });
   });
 });

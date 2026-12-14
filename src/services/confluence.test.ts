@@ -133,6 +133,16 @@ describe('userAccess (M8)', () => {
     await expect(userAccess('u', wait).viewedVersion('7')).rejects.toMatchObject({ status: 502 });
   });
 
+  test('the site link comes from the same read, https only, and only for a page the user can view', async () => {
+    const base = (url: string) => ({ ...viewed('7'), _links: { base: url } });
+    userResponses.push({ status: 200, body: base('https://example.atlassian.net/wiki') });
+    expect(await userAccess('u', wait).siteUrl?.('7')).toBe('https://example.atlassian.net');
+    userResponses.push({ status: 200, body: base('http://example.atlassian.net/wiki') });
+    expect(await userAccess('u', wait).siteUrl?.('7')).toBeUndefined();
+    userResponses.push({ status: 404 });
+    expect(await userAccess('u', wait).siteUrl?.('7')).toBeUndefined();
+  });
+
   test('incident sources need browse access to every issue, checked once per issue', async () => {
     const access = userAccess('u', wait);
     expect(await access.canBrowseIssues([])).toBe(true);

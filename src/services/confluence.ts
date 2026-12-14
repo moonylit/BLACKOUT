@@ -120,6 +120,8 @@ export interface PageAccess {
   canEdit(pageId: string): Promise<boolean>;
   /** Whether the user can browse every listed Jira issue (source-level access to incident drafts). */
   canBrowseIssues(issueIds: readonly string[]): Promise<boolean>;
+  /** The site's https origin, as Confluence reports it with a page the user can view; for links. */
+  siteUrl?(pageId: string): Promise<string | undefined>;
 }
 
 const PermissionSchema = z.object({ hasPermission: z.boolean() });
@@ -129,7 +131,19 @@ const ISSUE_CHECK_CONCURRENCY = 5;
 const ViewedPageSchema = z.object({
   id: z.string(),
   version: z.object({ number: z.number().int().positive() }),
+  _links: z.object({ base: z.string().optional() }).optional(),
 });
+
+/** The https origin of a site base URL, or undefined. */
+function httpsOrigin(base: string | undefined): string | undefined {
+  if (!base) return undefined;
+  try {
+    const url = new URL(base);
+    return url.protocol === 'https:' ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Statuses that mean the user lacks access (or the page is hidden from them): a real denial. */
 const DENIED = new Set([401, 403, 404]);
@@ -198,6 +212,7 @@ export function userAccess(accountId: string, wait: Wait = realWait): PageAccess
     return pending;
   };
   const views = new Map<string, Promise<number | undefined>>();
+  const sites = new Map<string, string>();
   const viewed = (pageId: string): Promise<number | undefined> => {
     const hit = views.get(pageId);
     if (hit) return hit;
@@ -208,6 +223,8 @@ export function userAccess(accountId: string, wait: Wait = realWait): PageAccess
         const parsed = ViewedPageSchema.safeParse(await res.json().catch(() => null));
         if (!parsed.success || parsed.data.id !== pageId) throw new TransientError(BAD_RESPONSE);
         version = parsed.data.version.number;
+        const site = httpsOrigin(parsed.data._links?.base);
+        if (site) sites.set(pageId, site);
         return true;
       },
       wait,
@@ -220,6 +237,7 @@ export function userAccess(accountId: string, wait: Wait = realWait): PageAccess
     accountId,
     viewedVersion: (pageId) => viewed(pageId),
     canView: async (pageId) => (await viewed(pageId)) !== undefined,
+    siteUrl: async (pageId) => ((await viewed(pageId)) === undefined ? undefined : sites.get(pageId)),
     canEdit: (pageId) =>
       cached(`edit:${pageId}`, () =>
         checkPermission(

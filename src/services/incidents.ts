@@ -13,6 +13,7 @@ import { mapLimit, type PageAccess } from './confluence';
 import { isTransientStatus, ServiceError, TransientError } from './errors';
 import { extractCandidates } from './extraction';
 import type { Incident, IncidentRead } from './jira';
+import { checkProposal } from './proposalCheck';
 
 // Incident → draft tests (ARCHITECTURE §7.4). The incident is read as the user every time, so
 // Jira decides who may use it; sources are recomputed here from that read, never taken from the
@@ -106,6 +107,12 @@ export async function createIncidentDraft(
     throw new ServiceError(
       'CONFLICT',
       'The incident changed. Reload it and choose its recovery steps again.',
+    );
+  }
+  if (origin === 'ROVO') {
+    checkProposal(
+      parsed.data.assertions,
+      chosen.map((c) => c.excerpt),
     );
   }
   const sources: SourceRef[] = chosen.map((c) => ({
