@@ -1,4 +1,4 @@
-// Small ADF builders for tests. Shapes follow the Atlassian Document Format.
+// Small ADF builders for fixtures and demo pages. Shapes follow the Atlassian Document Format.
 
 export interface Node {
   type: string;
