@@ -4,6 +4,7 @@ import { describeAssertion } from '../../../src/domain/assertionText';
 import type { TestResult } from '../../../src/domain/schemas';
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
+import { Remediation } from './Remediation';
 
 // Byline view: latest run, Run now, the page's tests, drafts and approval.
 
@@ -22,6 +23,9 @@ const RUN_NOTICE: Readonly<Record<string, string>> = {
     'BLACKOUT could not read this page as the app. Check that the app can view this space and page.',
 };
 
+/** The project of an issue key such as BLK-2, or empty. */
+const projectOf = (keys: readonly string[] | undefined): string => keys?.[0]?.split('-')[0] ?? '';
+
 function attributionText(result: ResultView): string | null {
   const a = result.attribution;
   if (!a) return null;
@@ -30,7 +34,15 @@ function attributionText(result: ResultView): string | null {
     : `Changed after version ${String(a.afterVersion)}, by version ${String(a.byVersion)} (not verified).`;
 }
 
-function ResultItem({ result, title }: { result: ResultView; title: string }) {
+interface ResultProps {
+  readonly result: ResultView;
+  readonly title: string;
+  readonly canRemediate: boolean;
+  readonly suggestedProject: string;
+  readonly onChange: () => void;
+}
+
+function ResultItem({ result, title, canRemediate, suggestedProject, onChange }: ResultProps) {
   const attribution = attributionText(result);
   return (
     <li>
@@ -38,7 +50,14 @@ function ResultItem({ result, title }: { result: ResultView; title: string }) {
         <summary>
           <strong>{OUTCOME_LABEL[result.outcome]}</strong> {title}{' '}
           <small>({result.transition.replace('_', ' ')})</small>
+          {result.remediation?.issueKey && <small> · Jira {result.remediation.issueKey}</small>}
         </summary>
+        <Remediation
+          result={result}
+          canCreate={canRemediate}
+          suggestedProject={suggestedProject}
+          onCreated={onChange}
+        />
         <p>{result.explanation}</p>
         {attribution && <p>{attribution}</p>}
         {result.lastPassingVersion !== undefined && (
@@ -192,6 +211,7 @@ export function PageView() {
 
   if (!state) return error ? <p role="alert">{error}</p> : <p>Loading…</p>;
   const titles = new Map(state.tests.map((t) => [t.testId, t.title]));
+  const sources = new Map(state.tests.map((t) => [t.testId, t.sources]));
   const run = state.latestRun;
   return (
     <main>
@@ -221,7 +241,14 @@ export function PageView() {
           )}
           <ul>
             {run.results.map((r) => (
-              <ResultItem key={r.testId} result={r} title={titles.get(r.testId) ?? 'Retired test'} />
+              <ResultItem
+                key={r.testId}
+                result={r}
+                title={titles.get(r.testId) ?? 'Retired test'}
+                canRemediate={state.canEdit && run.current}
+                suggestedProject={projectOf(sources.get(r.testId))}
+                onChange={load}
+              />
             ))}
           </ul>
         </section>
