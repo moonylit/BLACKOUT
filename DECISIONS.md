@@ -64,6 +64,7 @@ Every page ID taken from input and every runbook listing is checked per page as 
 
 ## D-021 Disposable schemas in an isolated Forge app — Accepted 2026-12-13
 Feasibility checks that declare custom entities run in a separate, disposable Forge app. Entities reach the BLACKOUT app only in their final form, because deployed entities and attributes cannot be deleted.
+Note 2026-12-14: the conditional-write and index mechanics were proven in the feasibility app (F5); the BLACKOUT entities (`runbook`, `test_case`, `test_revision`, `test_run`) follow §5 of the architecture and were not separately trialled.
 
 ## D-022 Remediation for confirmed FAIL only, one ticket per episode — Accepted 2026-12-13
 Supersedes the deduplication key in D-010. Key = `sha256(pageId, testId, lastPassingVersion ?? 'never')`, so test edits do not create new tickets. Tickets carry a dedupe label that is searched before a stale claim is taken over. REVIEW REQUIRED never creates a ticket.
@@ -73,3 +74,12 @@ P0 editor: one simple form per assertion kind, alias list, check against the cur
 
 ## D-024 No trashed/deleted page triggers; hourly reconciliation — Accepted 2026-12-13
 Those events require `write:confluence-content`. Trashed or deleted pages are detected on the next read. An hourly scheduled job reruns active runbooks whose current version has no run, covering dropped or late events.
+
+## D-025 Development harness webtrigger — Proposed 2026-12-14
+A webtrigger lets the end-to-end check run without a browser: create a demo page, switch it between fixture versions, seed and approve the payments tests, run, and read sanitised status. It answers 404 unless the `x-blackout-dev-token` header matches the encrypted `BLACKOUT_DEV_TOKEN` variable, which is set only in the development environment. It edits only pages whose title starts with "BLACKOUT demo:" and returns no page text or account IDs. Remove it, or leave the variable unset, before production.
+
+## D-026 Attribution only for page edits — Accepted 2026-12-14
+Refines D-018. Only a REGRESSED result whose previous result used the same test revision at an earlier page version is attributed. New revisions, same-version reruns and unrelated edits are never attributed, and the last passing version is re-evaluated before blame is assigned, so test or evaluator changes cannot be reported as document edits.
+
+## D-027 Empty page fails every assertion — Accepted 2026-12-14
+A page with no evaluable blocks fails every assertion with `NO_CONTENT`, including `absent`, because a wiped runbook must not pass.

@@ -44,7 +44,7 @@ Commands are added with the scaffold (S1). Planned: `npm test`, `npm run typeche
 21. Unicode, NBSP and smart quotes normalised.
 22. Nested lists keep ordinal order.
 23. Tables and expand macros are searched.
-24. Empty page → all tests FAIL with `NO_CONTENT`.
+24. Empty page → all tests FAIL with `NO_CONTENT`, `absent` assertions included.
 
 **Determinism and versions (E5–E6, R1)**
 25. Identical inputs → identical result hash across 100 runs.
@@ -118,3 +118,4 @@ Record each milestone's real results here: date, command, passed / failed / skip
 | Date | Milestone | Result |
 | --- | --- | --- |
 | 2026-12-14 | Engine core (E1–E6) | `npm run check`: lint, format and typecheck clean; Vitest 164 passed, 0 failed, 0 skipped; usage-tool tests 12 passed. Engine coverage (v8, `src/engine`): 95.8 % statements, 86.6 % branches, 97.6 % lines |
+| 2026-12-14 | Goldens, storage, run service, UI | `npm run check`: lint, format and typecheck clean; Vitest 192 passed, 0 failed, 0 skipped (golden payments v1–v4: 5; run service: 9; authoring and permissions: 7); usage-tool tests passed. UI build passed. Coverage not measured (`@vitest/coverage-v8` not installed). Not yet verified on the site |

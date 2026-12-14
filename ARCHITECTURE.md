@@ -39,7 +39,7 @@ Jira                                  Confluence
 | `rovo:agent` + `action` modules | Explain failures, propose tests, create remediations | verified (docs); spike F6 |
 | `llm` | **Not used** (D-006) | — |
 
-Not used: `webtrigger` (no external callers), `remotes`, `providers`, external `fetch` permissions, Forge SQL, Object Store, and the trashed/deleted page triggers (they require the broad `write:confluence-content` scope; trashed or deleted pages are detected on the next read instead, D-024).
+Not used: `webtrigger` for product features. One token-gated development harness webtrigger exists for end-to-end checks; it is inert unless `BLACKOUT_DEV_TOKEN` is set in the environment (D-025). Also not used: `remotes`, `providers`, external `fetch` permissions, Forge SQL, Object Store, and the trashed/deleted page triggers (they require the broad `write:confluence-content` scope; trashed or deleted pages are detected on the next read instead, D-024).
 
 The manifest is validated with `forge lint` against the current reference; this table is the contract it must satisfy. Custom entities are added to the BLACKOUT app only after the schema is proven in the isolated feasibility app (D-021), because deployed entities and attributes cannot be deleted.
 
@@ -198,6 +198,8 @@ For every match the engine classifies its clause as `AFFIRMATIVE`, `PROHIBITED` 
 
 Test outcome: any FAIL → FAIL, else any REVIEW → REVIEW, else PASS.
 
+An empty page (no evaluable blocks) fails every assertion, `absent` included, with `NO_CONTENT`: a wiped runbook never passes (D-027).
+
 ### 6.4 Determinism and versioning
 `evaluate(normalisedDoc, testRevision, EVALUATOR_VERSION)` is a pure function. The run key includes page version, suite revision and evaluator version, so re-running identical inputs is a no-op that returns the stored run. `EVALUATOR_VERSION` (semver) is bumped on any behaviour change; golden fixtures guard it.
 
@@ -216,6 +218,8 @@ Compare each result with the same test's result in the latest earlier run for th
 A new test revision makes the transition NEW but keeps `lastPassingVersion`, so editing a failing test does not start a new regression episode. `lastPassingVersion` is carried through REVIEW and FAIL until the next PASS.
 
 **Attribution (D-018).** On REGRESSED, the engine evaluates every page version between `lastPassingVersion` and the current one, as the app, using the same test revisions. If all reads succeed, the first failing version and its author are recorded as VERIFIED. If any version cannot be read, attribution is UNVERIFIED and the UI shows only "after v*N*, by v*M*", naming no editor. No UI, ticket or Rovo answer names a version or editor that is not VERIFIED.
+
+Attribution applies only to a REGRESSED result whose previous result used the same test revision at an earlier page version (D-026). A new revision is NEW and never attributed; a rerun of the same page version (suite or evaluator change) is not attributed; STILL_FAILING keeps the previous attribution only for the same revision. The last passing version is re-evaluated with the current revision and evaluator; if it no longer passes, nothing is attributed. At most 10 versions are read per regression; beyond that the result is UNVERIFIED.
 
 For a regression, the stored `matched` block refs of the last passing run name the removed or changed instruction. Before-and-after text is fetched live, as the viewing user, from both page versions and diffed in the browser with `diff` (jsdiff), so page content is not stored.
 
