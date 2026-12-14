@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { PAYMENTS_TESTS, PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
 import { approveTest, createDraft } from '../services/authoring';
 import type { PageAccess } from '../services/confluence';
-import { createDemoPage, isDemoPage, spaceIdForKey, updateDemoPage } from '../services/demoPages';
+import { createDemoPage, isDemoPage, spaceIdOfPage, updateDemoPage } from '../services/demoPages';
 import { ServiceError } from '../services/errors';
 import { runPage } from '../services/runs';
 import { authoringDeps, enqueueRun, runDeps } from '../services/runtime';
@@ -65,13 +65,8 @@ async function requireDemoPage(pageId: string): Promise<void> {
 }
 
 async function createPage(request: WebRequest): Promise<WebResponse> {
-  const key = z
-    .string()
-    .regex(/^[A-Z][A-Z0-9]{1,20}$/)
-    .safeParse(param(request, 'spaceKey'));
-  if (!key.success) return json(400, { error: 'spaceKey required' });
-  const spaceId = await spaceIdForKey(key.data);
-  if (!spaceId) return json(404, { error: 'space not found' });
+  const spaceId = await spaceIdOfPage(pageParam(request));
+  if (!spaceId) return json(404, { error: 'page not found' });
   const variant = VariantSchema.parse(param(request, 'variant') ?? 'v1');
   return json(
     200,

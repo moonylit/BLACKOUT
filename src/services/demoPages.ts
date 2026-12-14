@@ -8,15 +8,15 @@ export const DEMO_TITLE_PREFIX = 'BLACKOUT demo:';
 
 const CreatedSchema = z.object({ id: z.string(), version: z.object({ number: z.number() }) });
 const CurrentSchema = z.object({ title: z.string(), version: z.object({ number: z.number() }) });
-const SpacesSchema = z.object({ results: z.array(z.object({ id: z.string() })) });
 
 const JSON_HEADERS = { 'Content-Type': 'application/json', Accept: 'application/json' };
 
-export async function spaceIdForKey(key: string): Promise<string | null> {
-  const res = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?keys=${key}`);
+/** Space of an existing page; looking a space up by key would need one more scope. */
+export async function spaceIdOfPage(pageId: string): Promise<string | null> {
+  const res = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${pageId}`);
   if (!res.ok) return null;
-  const parsed = SpacesSchema.safeParse(await res.json());
-  return parsed.success ? (parsed.data.results[0]?.id ?? null) : null;
+  const parsed = z.object({ spaceId: z.string() }).safeParse(await res.json());
+  return parsed.success ? parsed.data.spaceId : null;
 }
 
 export async function createDemoPage(
