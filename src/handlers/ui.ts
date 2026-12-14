@@ -5,9 +5,10 @@ import { ProjectInputSchema } from '../domain/incidents';
 import type { RunbookListItem } from '../domain/records';
 import { EVALUATOR_VERSION } from '../engine/version';
 import { approveTest, createDraft, pageState, retireTest } from '../services/authoring';
-import { appSpaceProbe, mapLimit, userAccess } from '../services/confluence';
+import { appSpaceProbe, userAccess } from '../services/confluence';
 import { ServiceError, TransientError } from '../services/errors';
 import { createIncidentDraft, incidentView, type IncidentSource } from '../services/incidents';
+import { visibleRunbooks } from '../services/insight';
 import {
   createDemoIncidents,
   listResolvedIncidents,
@@ -40,12 +41,6 @@ interface Request {
   readonly payload?: unknown;
   readonly context: unknown;
 }
-
-const MAX_LISTED_RUNBOOKS = 50;
-/** Index pages read for the overview, so one request stays bounded. */
-const MAX_LISTED_PAGES = 5;
-/** Permission checks in flight at once for the overview (M8). */
-const PERMISSION_CONCURRENCY = 5;
 
 function identify(request: Request): { accountId: string; pageId?: string } {
   const parsed = ContextSchema.safeParse(request.context);
@@ -222,24 +217,9 @@ resolver.define('createDemoIncidents', (request: Request) =>
 );
 
 resolver.define('listRunbooks', (request: Request) =>
-  handle('listRunbooks', async (): Promise<RunbookListItem[]> => {
+  handle('listRunbooks', (): Promise<RunbookListItem[]> => {
     const { accountId } = identify(request);
-    const access = userAccess(accountId);
-    const listed: RunbookListItem[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < MAX_LISTED_PAGES && listed.length < MAX_LISTED_RUNBOOKS; page += 1) {
-      const result = await authoringDeps.store.listRunbooks(cursor);
-      const visible = await mapLimit(result.runbooks, PERMISSION_CONCURRENCY, (r) =>
-        access.canView(r.pageId),
-      );
-      // Pages the user cannot view are omitted, not shown as restricted (D-020).
-      for (const [i, { pageId, title, status, health }] of result.runbooks.entries()) {
-        if (visible[i] && listed.length < MAX_LISTED_RUNBOOKS) listed.push({ pageId, title, status, health });
-      }
-      cursor = result.cursor;
-      if (!cursor) break;
-    }
-    return listed;
+    return visibleRunbooks(authoringDeps.store, userAccess(accountId));
   }),
 );
 

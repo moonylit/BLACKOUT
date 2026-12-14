@@ -4,6 +4,7 @@ import type { AuthoringDeps } from '../services/authoring';
 import { userAccess, type PageAccess } from '../services/confluence';
 import { ServiceError, TransientError } from '../services/errors';
 import { createIncidentDraft, incidentView, type IncidentSource } from '../services/incidents';
+import { findRunbook, previewDraft, runbookReport } from '../services/insight';
 import { readIncident, userJira } from '../services/jira';
 import { authoringDeps } from '../services/runtime';
 
@@ -17,8 +18,16 @@ const IdSchema = z.union([z.string(), z.number()]).transform(String);
 const PayloadSchema = z.object({
   issueKey: z.string().optional(),
   context: z
-    .object({ jira: z.object({ issueId: IdSchema.optional(), issueKey: IdSchema.optional() }).optional() })
+    .object({
+      jira: z.object({ issueId: IdSchema.optional(), issueKey: IdSchema.optional() }).optional(),
+      confluence: z.object({ contentId: IdSchema.optional() }).optional(),
+    })
     .optional(),
+});
+
+const StatusSchema = z.object({
+  runbook: z.string().max(300).optional(),
+  test: z.string().max(200).optional(),
 });
 
 const ProposalSchema = z.object({
@@ -135,12 +144,60 @@ export function proposeTestsAction(
       input,
       'ROVO',
     );
+    const preview = await previewDraft(deps.authoring.pages, draft);
     return {
       ok: true,
       testId: draft.testId,
+      pageId: draft.pageId,
       status: 'DRAFT',
       next: 'Saved as a draft. It does not run until an editor of the runbook reviews and approves it in BLACKOUT on that page.',
+      ...(preview
+        ? {
+            currentRunbook: {
+              ...preview,
+              note: 'A preview of how these checks evaluate on the current page version. It is not a run and is not recorded.',
+            },
+          }
+        : {}),
     };
+  });
+}
+
+/** The runbook: one the user named (ID, link or title words), else the page Rovo is open on. */
+function runbookQueryOf(payload: unknown, named: string | undefined): string | undefined {
+  if (named?.trim()) return named.trim();
+  const parsed = PayloadSchema.safeParse(payload);
+  const contentId = parsed.success ? parsed.data.context?.confluence?.contentId : undefined;
+  return contentId && /^\d{1,20}$/.test(contentId) ? contentId : undefined;
+}
+
+/**
+ * The runbook's health, regressions with their failed checks and corrections, and remediation
+ * state, exactly as the user may see them on the page. Never runs or changes anything.
+ */
+export function runbookStatusAction(
+  payload: unknown,
+  context: unknown,
+  deps: RovoDeps = live,
+): Promise<Result> {
+  return answer(async () => {
+    const access = deps.access(accountOf(context));
+    const parsed = StatusSchema.safeParse(payload);
+    if (!parsed.success)
+      throw new ServiceError('INVALID', 'Name the runbook: its title, page link or page ID.');
+    const query = runbookQueryOf(payload, parsed.data.runbook);
+    const match = await findRunbook(deps.authoring.store, access, query ?? '');
+    if ('candidates' in match) {
+      if (match.candidates.length === 0) {
+        throw new ServiceError('NOT_FOUND', 'You cannot view any runbook that BLACKOUT checks.');
+      }
+      return {
+        ok: true,
+        chooseRunbook: match.candidates.map(({ pageId, title, status }) => ({ pageId, title, status })),
+        note: 'Ask the user which runbook they mean, then call again with its page ID.',
+      };
+    }
+    return runbookReport(deps.authoring, access, match.pageId, parsed.data.test?.trim() || undefined);
   });
 }
 
@@ -148,3 +205,5 @@ export const readIncidentHandler = (payload: unknown, context: unknown) =>
   readIncidentAction(payload, context);
 export const proposeTestsHandler = (payload: unknown, context: unknown) =>
   proposeTestsAction(payload, context);
+export const runbookStatusHandler = (payload: unknown, context: unknown) =>
+  runbookStatusAction(payload, context);
