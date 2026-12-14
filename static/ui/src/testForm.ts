@@ -2,6 +2,8 @@
 // check keeps pointing at the same step when other rows are added or removed. The server
 // validates everything again; this only rejects input that would otherwise be misread.
 
+import type { Assertion } from '../../../src/domain/schemas';
+
 export type Kind = 'action' | 'command' | 'configKey' | 'threshold' | 'absent' | 'order';
 
 export interface Row {
@@ -59,6 +61,25 @@ export function parseNumber(raw: string): number | undefined {
   if (!/^-?\d+(\.\d+)?$/.test(s)) return undefined;
   const value = Number(s);
   return Number.isFinite(value) ? value : undefined;
+}
+
+/** A proposed check as an editable row: the incident panel prefills the editor with these. */
+export function rowFromProposal(proposal: Assertion, sequence: number): Row {
+  const row = newRow(sequence);
+  switch (proposal.kind) {
+    case 'command':
+      return { ...row, kind: 'command', text: proposal.command };
+    case 'absent':
+      return {
+        ...row,
+        kind: 'absent',
+        text: proposal.match.kind === 'action' ? proposal.match.phrase : proposal.match.command,
+      };
+    case 'action':
+      return { ...row, kind: 'action', text: proposal.phrase, extra: proposal.aliases.join(', ') };
+    default:
+      return row;
+  }
 }
 
 type Built = { ok: true; assertions: Record<string, unknown>[] } | { ok: false; error: string };

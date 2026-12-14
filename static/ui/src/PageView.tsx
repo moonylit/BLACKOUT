@@ -102,6 +102,7 @@ function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolea
     <li>
       <strong>{test.title}</strong>{' '}
       <small>{test.status === 'APPROVED' ? `approved, revision ${String(test.revision)}` : 'draft'}</small>
+      {test.sources && <small> · from incident {test.sources.join(', ')}</small>}
       {test.procedure && <p>{test.procedure}</p>}
       {test.draft && canEdit && (
         <div>

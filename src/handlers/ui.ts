@@ -1,11 +1,14 @@
 import Resolver from '@forge/resolver';
 import { z } from 'zod';
 import type { AppInfo } from '../domain/appInfo';
+import { ProjectInputSchema } from '../domain/incidents';
 import type { RunbookListItem } from '../domain/records';
 import { EVALUATOR_VERSION } from '../engine/version';
 import { approveTest, createDraft, pageState, retireTest } from '../services/authoring';
 import { appSpaceProbe, mapLimit, userAccess } from '../services/confluence';
 import { ServiceError, TransientError } from '../services/errors';
+import { createIncidentDraft, incidentView, type IncidentSource } from '../services/incidents';
+import { createDemoIncidents, listResolvedIncidents, readIncident, userJira } from '../services/jira';
 import { runPage } from '../services/runs';
 import { authoringDeps, enqueueRun, runDeps } from '../services/runtime';
 
@@ -14,10 +17,12 @@ import { authoringDeps, enqueueRun, runDeps } from '../services/runtime';
 
 const resolver = new Resolver();
 
+const IdSchema = z.union([z.string(), z.number()]).transform(String);
 const ContextSchema = z.object({
   accountId: z.string().min(1),
   extension: z.object({
-    content: z.object({ id: z.union([z.string(), z.number()]).transform(String) }).optional(),
+    content: z.object({ id: IdSchema }).optional(),
+    issue: z.object({ id: IdSchema }).optional(),
   }),
 });
 
@@ -39,6 +44,24 @@ function identify(request: Request): { accountId: string; pageId?: string } {
   if (!parsed.success) throw new ServiceError('FORBIDDEN', 'Sign in to use BLACKOUT.');
   const pageId = parsed.data.extension.content?.id;
   return { accountId: parsed.data.accountId, ...(pageId && /^\d+$/.test(pageId) ? { pageId } : {}) };
+}
+
+/** The incident is the issue the panel is open on: taken from the Forge context, never the payload. */
+function requireIssue(request: Request): { accountId: string; issueId: string } {
+  const parsed = ContextSchema.safeParse(request.context);
+  if (!parsed.success) throw new ServiceError('FORBIDDEN', 'Sign in to use BLACKOUT.');
+  const issueId = parsed.data.extension.issue?.id;
+  if (!issueId || !/^\d+$/.test(issueId))
+    throw new ServiceError('INVALID', 'Open BLACKOUT from a Jira incident.');
+  return { accountId: parsed.data.accountId, issueId };
+}
+
+const asUser: IncidentSource = (issueIdOrKey) => readIncident(userJira(), issueIdOrKey);
+
+function projectOf(request: Request): string {
+  const parsed = ProjectInputSchema.safeParse(request.payload);
+  if (!parsed.success) throw new ServiceError('INVALID', 'Enter a Jira project key, such as BLK.');
+  return parsed.data.projectKey;
 }
 
 function requirePage(request: Request): { accountId: string; pageId: string } {
@@ -124,6 +147,42 @@ resolver.define('runNow', (request: Request) =>
       console.warn('runNow: page unavailable', JSON.stringify({ pageId, observed: outcome.observed, space }));
     }
     return { kind: outcome.kind };
+  }),
+);
+
+resolver.define('getIncident', (request: Request) =>
+  handle('getIncident', () => {
+    const { accountId, issueId } = requireIssue(request);
+    return incidentView(authoringDeps, userAccess(accountId), asUser, issueId);
+  }),
+);
+
+resolver.define('createIncidentTest', (request: Request) =>
+  handle('createIncidentTest', async () => {
+    const { accountId, issueId } = requireIssue(request);
+    const created = await createIncidentDraft(
+      authoringDeps,
+      userAccess(accountId),
+      asUser,
+      issueId,
+      request.payload,
+      'EXTRACTED',
+    );
+    return { testId: created.testId, pageId: created.pageId };
+  }),
+);
+
+resolver.define('listIncidents', (request: Request) =>
+  handle('listIncidents', () => {
+    identify(request);
+    return listResolvedIncidents(userJira(), projectOf(request));
+  }),
+);
+
+resolver.define('createDemoIncidents', (request: Request) =>
+  handle('createDemoIncidents', () => {
+    identify(request);
+    return createDemoIncidents(userJira(), projectOf(request));
   }),
 );
 

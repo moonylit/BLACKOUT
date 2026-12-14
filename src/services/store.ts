@@ -1,3 +1,4 @@
+import type { IncidentLink } from '../domain/incidents';
 import type { Runbook, StoredRevision, TestCase, TestRun } from '../domain/records';
 
 // Repository contract for BLACKOUT's records. Conditional methods return false when their
@@ -36,11 +37,18 @@ export interface Store {
   setReconcilePosition(after: string | undefined): Promise<void>;
 
   getTestCase(testId: string): Promise<TestCase | undefined>;
-  createTestCase(testCase: TestCase): Promise<boolean>;
+  /**
+   * Create-if-absent; false when the test ID exists. Incident links, if any, are written in the
+   * same transaction, so an incident-derived draft never exists without its trace.
+   */
+  createTestCase(testCase: TestCase, links?: readonly IncidentLink[]): Promise<boolean>;
   /** Replaces a test case only if its stored `updatedAt` is still `expectedUpdatedAt`. */
   replaceTestCase(testCase: TestCase, expectedUpdatedAt: string): Promise<boolean>;
   /** Every test case of a page, from an index (may lag behind recent writes). */
   listTestCases(pageId: string): Promise<TestCase[]>;
+
+  /** Tests derived from an incident, from an index (may lag behind recent writes). */
+  listIncidentLinks(issueId: string): Promise<IncidentLink[]>;
 
   getRevision(testId: string, revision: number): Promise<StoredRevision | undefined>;
   /**

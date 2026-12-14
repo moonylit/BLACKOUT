@@ -123,6 +123,9 @@ export interface PageAccess {
 }
 
 const PermissionSchema = z.object({ hasPermission: z.boolean() });
+const IssueIdentitySchema = z.object({ id: z.string() });
+/** Jira issue checks in flight at once for one request. */
+const ISSUE_CHECK_CONCURRENCY = 5;
 const ViewedPageSchema = z.object({
   id: z.string(),
   version: z.object({ number: z.number().int().positive() }),
@@ -234,9 +237,24 @@ export function userAccess(accountId: string, wait: Wait = realWait): PageAccess
           wait,
         ),
       ),
-    // The app has no Jira scope until incident ingestion exists, so incident sources cannot be
-    // checked yet: fail closed (D-019).
-    canBrowseIssues: (issueIds) => Promise.resolve(issueIds.length === 0),
+    // Browse permission on every source incident (D-009, D-019): Jira answers 404 for an issue the
+    // user cannot see, so reading it as the user is the check.
+    canBrowseIssues: async (issueIds) => {
+      const granted = await mapLimit([...new Set(issueIds)], ISSUE_CHECK_CONCURRENCY, (issueId) =>
+        cached(`issue:${issueId}`, () =>
+          checkPermission(
+            () => api.asUser().requestJira(route`/rest/api/3/issue/${issueId}?fields=summary`),
+            async (res) => {
+              const parsed = IssueIdentitySchema.safeParse(await res.json().catch(() => null));
+              if (!parsed.success || parsed.data.id !== issueId) throw new TransientError(BAD_RESPONSE);
+              return true;
+            },
+            wait,
+          ),
+        ),
+      );
+      return granted.every(Boolean);
+    },
   };
 }
 

@@ -8,22 +8,23 @@ const responses: { body: unknown; status?: number }[] = [];
 const userResponses: ({ status: number; body?: unknown; retryAfter?: string } | 'network')[] = [];
 let userCalls = 0;
 
+/** Answers the next queued user response, Confluence or Jira alike. */
+const userRequest = () => {
+  userCalls += 1;
+  const next = userResponses.shift() ?? { status: 500 };
+  if (next === 'network') return Promise.reject(new Error('socket hang up'));
+  const headers: Record<string, string> = next.retryAfter ? { 'Retry-After': next.retryAfter } : {};
+  return Promise.resolve(
+    new Response(next.body === undefined ? null : JSON.stringify(next.body), {
+      status: next.status,
+      headers,
+    }),
+  );
+};
+
 vi.mock('@forge/api', () => ({
   default: {
-    asUser: () => ({
-      requestConfluence: () => {
-        userCalls += 1;
-        const next = userResponses.shift() ?? { status: 500 };
-        if (next === 'network') return Promise.reject(new Error('socket hang up'));
-        const headers: Record<string, string> = next.retryAfter ? { 'Retry-After': next.retryAfter } : {};
-        return Promise.resolve(
-          new Response(next.body === undefined ? null : JSON.stringify(next.body), {
-            status: next.status,
-            headers,
-          }),
-        );
-      },
-    }),
+    asUser: () => ({ requestConfluence: userRequest, requestJira: userRequest }),
     asApp: () => ({
       requestConfluence: () => {
         const next = responses.shift() ?? { body: {}, status: 500 };
@@ -132,10 +133,21 @@ describe('userAccess (M8)', () => {
     await expect(userAccess('u', wait).viewedVersion('7')).rejects.toMatchObject({ status: 502 });
   });
 
-  test('incident sources cannot be checked yet, so they are refused', async () => {
+  test('incident sources need browse access to every issue, checked once per issue', async () => {
     const access = userAccess('u', wait);
     expect(await access.canBrowseIssues([])).toBe(true);
-    expect(await access.canBrowseIssues(['10007'])).toBe(false);
+    userResponses.push({ status: 200, body: { id: '10007' } }, { status: 404 });
+    expect(await access.canBrowseIssues(['10007', '10008', '10007'])).toBe(false);
+    expect(userCalls).toBe(2);
+    expect(await access.canBrowseIssues(['10007'])).toBe(true);
+    expect(userCalls).toBe(2);
+  });
+
+  test('an issue answer about another issue, or Jira failing, never grants access', async () => {
+    userResponses.push({ status: 200, body: { id: '999' } });
+    await expect(userAccess('u', wait).canBrowseIssues(['10007'])).rejects.toMatchObject({ status: 502 });
+    userResponses.push({ status: 503 }, { status: 503 }, { status: 503 });
+    await expect(userAccess('u', wait).canBrowseIssues(['10007'])).rejects.toBeInstanceOf(TransientError);
   });
 });
 

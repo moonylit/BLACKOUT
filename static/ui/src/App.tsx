@@ -1,6 +1,7 @@
 import { invoke, view } from '@forge/bridge';
 import { useEffect, useState } from 'react';
 import { AppInfoSchema, type AppInfo } from '../../../src/domain/appInfo';
+import { IncidentPanel } from './IncidentPanel';
 import { Overview } from './Overview';
 import { PageView } from './PageView';
 
@@ -29,10 +30,6 @@ export function App() {
     return <p role="alert">BLACKOUT could not load. Reload the page to try again.</p>;
   if (state.moduleType === 'confluence:contentBylineItem') return <PageView />;
   if (state.moduleType === 'confluence:globalPage') return <Overview />;
-  return (
-    <main>
-      <h1>Incident tests</h1>
-      <p>Evaluator {state.info.evaluatorVersion}</p>
-    </main>
-  );
+  if (state.moduleType === 'jira:issuePanel') return <IncidentPanel />;
+  return <p role="alert">BLACKOUT does not support this location.</p>;
 }
