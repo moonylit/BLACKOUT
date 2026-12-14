@@ -5,6 +5,7 @@ import type { TestResult } from '../../../src/domain/schemas';
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
 import { Remediation } from './Remediation';
+import { askRovo, useRovoEnabled } from './rovoAgent';
 
 // Byline view: latest run, Run now, the page's tests, drafts and approval.
 
@@ -180,6 +181,7 @@ export function PageView() {
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const rovoEnabled = useRovoEnabled();
 
   const load = useCallback(() => {
     call<PageState>('getPageState')
@@ -258,6 +260,19 @@ export function PageView() {
       <button type="button" onClick={() => void runNow()} disabled={running}>
         {running ? 'Running…' : 'Run now'}
       </button>
+      {rovoEnabled && run && (
+        <>
+          {' '}
+          <button
+            type="button"
+            onClick={() => {
+              askRovo(`Explain the BLACKOUT results for runbook ${state.pageId}.`);
+            }}
+          >
+            Ask Rovo
+          </button>
+        </>
+      )}
       {notice && <p role="status">{notice}</p>}
       <section aria-label="Tests">
         <h2>Tests</h2>

@@ -1,16 +1,16 @@
-import { router, rovo } from '@forge/bridge';
+import { router } from '@forge/bridge';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { describeAssertion } from '../../../src/domain/assertionText';
 import type { Candidate, IncidentView } from '../../../src/domain/incidents';
 import type { RunbookListItem } from '../../../src/domain/records';
 import { call, messageOf } from './api';
 import { CreateTestForm, type TestFields } from './CreateTestForm';
+import { askRovo, useRovoEnabled } from './rovoAgent';
 import { rowFromProposal } from './testForm';
 
 // Jira issue panel (ARCHITECTURE §7.4): the incident's recovery steps become draft tests for a
 // runbook. Drafts are approved on the runbook page with the existing approval flow.
 
-const AGENT = { type: 'forge', agentKey: 'blackout-agent', agentName: 'BLACKOUT' } as const;
 const MAX_TITLE = 120;
 const MAX_PROCEDURE = 1000;
 
@@ -126,7 +126,7 @@ export function IncidentPanel() {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [pageId, setPageId] = useState('');
   const [saved, setSaved] = useState<string | null>(null);
-  const [rovoEnabled, setRovoEnabled] = useState(false);
+  const rovoEnabled = useRovoEnabled();
 
   const load = useCallback(() => {
     call<IncidentView>('getIncident')
@@ -141,12 +141,6 @@ export function IncidentPanel() {
 
   useEffect(() => {
     load();
-    rovo
-      .isEnabled()
-      .then(setRovoEnabled)
-      .catch(() => {
-        setRovoEnabled(false);
-      });
   }, [load]);
 
   const selected = useMemo(() => view?.candidates.filter((c) => chosen.has(c.id)) ?? [], [view, chosen]);
@@ -200,12 +194,11 @@ export function IncidentPanel() {
             <p>
               <button
                 type="button"
-                onClick={() =>
-                  void rovo.open({
-                    ...AGENT,
-                    prompt: `Propose regression tests from incident ${view.issueKey}${pageId ? ` for the runbook ${pageId}` : ''}.`,
-                  })
-                }
+                onClick={() => {
+                  askRovo(
+                    `Analyze incident ${view.issueKey} and propose regression tests${pageId ? ` for the runbook ${pageId}` : ''}.`,
+                  );
+                }}
               >
                 Propose with Rovo
               </button>{' '}
