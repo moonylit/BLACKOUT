@@ -320,6 +320,8 @@ Atlassian app data access rules (`appAccessRuleCovered`) may block the app on so
 
 Custom UI (React 19, Vite 8, TypeScript) in one bundle; the module type picks the screen. `view.theme.enable()` runs before the first render, and every colour, space, radius, shadow and font is an Atlassian design token (`var(--ds-*)`, checked by a test); `@atlaskit/css-reset` is the base and JetBrains Mono is bundled for commands, versions, keys and test IDs. One `PanelShell` frames the byline dialog (~360px), the issue panel (~600px) and the global page (fluid, up to 1320px); inner layouts respond to the frame's width with container queries, and nothing scrolls the frame sideways. Information design follows CI tools: status is never colour alone, history is a version timeline, and evidence is shown only where the page view returns it (D-033).
 
+A local preview harness (`npm run preview -w static/ui`) renders every screen from fixtures typed with the resolvers' view types, with `@forge/bridge` replaced by a mock; `?screen=&fixture=&theme=` pick the state and `preview/frames.html` shows the three widths side by side. It is never part of the deployed bundle.
+
 ## 11. Technology stack
 
 Latest versions checked on npm on 2026-12-13. Exact versions are pinned in the lockfile at scaffold time (S1).

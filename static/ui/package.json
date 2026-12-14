@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "preview": "vite --config vite.preview.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
