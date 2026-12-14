@@ -3,7 +3,7 @@ import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../te
 import { PAYMENTS_TESTS, PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
 import type { PageState, TestRun } from '../domain/records';
 import { approveTest, createDraft, pageState, type AuthoringDeps } from './authoring';
-import { ServiceError } from './errors';
+import { ServiceError, TransientError } from './errors';
 import {
   createRemediation,
   remediationKey,
@@ -217,6 +217,7 @@ describe('createRemediation', () => {
       pageVersion: 2,
       lastPassingVersion: 1,
       claimedAt,
+      claimedBy: 'erin',
       updatedAt: claimedAt,
     });
     const { jira, created } = fakeJira();
@@ -234,6 +235,45 @@ describe('createRemediation', () => {
     expect(await createRemediation(later, editor, jira, PAGE, input, SITE)).toMatchObject({
       status: 'OPEN',
       created: true,
+    });
+    expect(created).toHaveLength(1);
+  });
+
+  test('an unfinished attempt blocks other editors, even those who cannot see its ticket', async () => {
+    const { store, deps, editor, input, testId, authoring } = await regressed();
+    const key = remediationKey(PAGE, testId, 1);
+    const { jira, created } = fakeJira();
+    // Jira creates the ticket but the answer never arrives: nobody knows whether it exists.
+    const lost: RemediationJira = {
+      ...jira,
+      createIssue: async (issue) => {
+        await jira.createIssue(issue);
+        throw new TransientError(502);
+      },
+    };
+    await expect(createRemediation(deps, editor, lost, PAGE, input, SITE)).rejects.toBeInstanceOf(
+      TransientError,
+    );
+    expect(store.remediations.get(key)).toMatchObject({ status: 'CLAIMED', claimedBy: 'erin' });
+
+    const later = {
+      ...deps,
+      now: () => new Date(Date.parse(deps.now()) + STALE_CLAIM_MS).toISOString(),
+    };
+    const blind = fakeAccess('eve', { version: 2 });
+    const cannotSee: RemediationJira = { ...jira, findByLabel: () => Promise.resolve(undefined) };
+    expect(await createRemediation(later, blind, cannotSee, PAGE, input, SITE)).toEqual({
+      status: 'UNCONFIRMED',
+      created: false,
+    });
+    const view = await withRemediations(later, blind, await pageState(authoring, blind, PAGE));
+    expect(view.latestRun?.results[0]?.remediation).toEqual({ status: 'UNCONFIRMED' });
+
+    // The person who started it finds the ticket.
+    expect(await createRemediation(later, editor, jira, PAGE, input, SITE)).toEqual({
+      status: 'OPEN',
+      issueKey: 'OPS-1',
+      created: false,
     });
     expect(created).toHaveLength(1);
   });

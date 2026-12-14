@@ -157,7 +157,7 @@ interface BlockRef { blockId: string; section: string; snippet: string } // snip
 interface Remediation {        // entity "remediation", key = dedupeKey
   dedupeKey: string;           // sha256(pageId, testId, lastPassingVersion ?? 'never'): one key per regression episode (D-022)
   pageId: string; testId: string; projectKey: string; issueId?: string; issueKey?: string;
-  status: 'CLAIMED' | 'OPEN' | 'DONE' | 'FAILED'; claimedAt: string; updatedAt: string; // writes conditional on updatedAt
+  status: 'CLAIMED' | 'OPEN' | 'DONE' | 'FAILED'; claimedAt: string; claimedBy?: string; updatedAt: string; // writes conditional on updatedAt
   pageVersion: number; lastPassingVersion: number; resolvedVersion?: number; // failing, last passing and passing-again versions
 }
 
@@ -261,7 +261,7 @@ One click as the user, from the page view (D-010, D-031); automatic creation is 
 3. Read the destination project's create metadata as the user: Jira lists only the issue types the user may create, so a project without any is refused before anything is recorded.
 4. Conditional create of a `remediation` record with status CLAIMED (create-if-absent); a lost race is reported as pending.
 5. Create the Jira issue as the user (Task, else Bug, else the first standard type) with the labels `blackout-remediation` and `blackout-<first 12 hex of dedupeKey>`. The ticket carries only the approved test's title, procedure and failed checks, reason codes, the checked and last passing versions, VERIFIED attribution as a version number, a link to the page version and a recommended correction per failed check; never page snippets, assertion details, explanations, incident keys or excerpts, or an editor. The user confirms sharing the test with the project's audience.
-6. Record `issueKey` and status OPEN. A failed creation marks the record FAILED. A FAILED record, or a claim older than 15 minutes, is taken over only after a JQL search for the episode label finds no issue; a found issue is recorded instead.
+6. Record `issueKey` and status OPEN. A refusal by Jira (nothing created) marks the record FAILED; any other failure leaves it CLAIMED, because the issue may exist. A FAILED record may be retried by any editor. A claim older than 15 minutes may be retried only by the user who started it (`claimedBy`), whose label search can see the issue; others are told the attempt did not finish. Before a retry creates anything, a JQL search for the episode label must find no issue; a found issue is recorded instead.
 7. Every published run (including reconciliation) marks OPEN records DONE when their test passes on a later page version. The Jira issue is not changed. A regression that comes back has a new `lastPassingVersion`, so it gets a new ticket.
 8. The page view shows each result's ticket: the current episode's for a failing test (read directly), the last resolved one for a passing test. The issue key is shown only to users who can browse the issue.
 

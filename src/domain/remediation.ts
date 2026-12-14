@@ -20,6 +20,8 @@ export const RemediationSchema = z.object({
   pageVersion: VersionSchema,
   lastPassingVersion: VersionSchema,
   claimedAt: IsoSchema,
+  /** Who started the latest attempt; only they may retry one that never finished. */
+  claimedBy: z.string().min(1).max(128).optional(),
   /** Strictly increases on every write; every replacement is conditional on it. */
   updatedAt: IsoSchema,
   issueId: IssueIdSchema.optional(),

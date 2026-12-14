@@ -12,6 +12,8 @@ function statusText(view: RemediationView): string {
   switch (view.status) {
     case 'PENDING':
       return 'A Jira ticket is being created for this regression. Reload in a moment.';
+    case 'UNCONFIRMED':
+      return 'An earlier attempt to create the Jira ticket did not finish. Only the person who started it can retry, so that no duplicate is created.';
     case 'OPEN':
       return `${ticket} is open for this regression.`;
     case 'RESOLVED':

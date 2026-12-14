@@ -126,6 +126,10 @@ const opened = (record: Remediation, issue: IssueRef, now: string): Remediation 
 
 const TAKE_OVER = Symbol('take over');
 
+/** Jira refused the request (a rate limit included), so no ticket was created. */
+const createdNothing = (error: unknown): boolean =>
+  error instanceof ServiceError || (error instanceof TransientError && error.status === 429);
+
 const isStaleClaim = (record: Remediation, now: string): boolean =>
   record.status === 'CLAIMED' && Date.parse(now) - Date.parse(record.claimedAt) >= STALE_CLAIM_MS;
 
@@ -136,12 +140,9 @@ async function existingOutcome(
   jira: RemediationJira,
   record: Remediation,
 ): Promise<RemediationOutcome | typeof TAKE_OVER> {
-  const settled = record.status !== 'FAILED' && !isStaleClaim(record, deps.now());
-  if (settled) {
-    const view = await viewOf(access, record, deps.now());
-    if (view) return { ...view, created: false };
-  }
-  // An interrupted or failed attempt may still have created the ticket.
+  const view = await viewOf(access, record, deps.now());
+  if (view) return { ...view, created: false };
+  // Jira refused the last attempt, or this user's own attempt never finished.
   const found = await jira.findByLabel(remediationLabel(record.dedupeKey));
   if (!found) return TAKE_OVER;
   const adopted = opened(record, found, deps.now());
@@ -187,6 +188,7 @@ export async function createRemediation(
     pageVersion: regression.run.pageVersion,
     lastPassingVersion: regression.result.lastPassingVersion,
     claimedAt: now,
+    claimedBy: access.accountId,
     updatedAt: existing ? nextStamp(existing.updatedAt, now) : now,
   };
   const claimed = existing
@@ -214,8 +216,15 @@ export async function createRemediation(
       labels: [REMEDIATION_LABEL, remediationLabel(dedupeKey)],
     });
   } catch (error) {
-    const failed = { ...claim, status: 'FAILED' as const, updatedAt: nextStamp(claim.updatedAt, deps.now()) };
-    await deps.store.replaceRemediation(failed, claim.updatedAt).catch(() => false);
+    // Without a refusal from Jira the ticket may exist, so the claim stays with this user.
+    if (createdNothing(error)) {
+      const failed = {
+        ...claim,
+        status: 'FAILED' as const,
+        updatedAt: nextStamp(claim.updatedAt, deps.now()),
+      };
+      await deps.store.replaceRemediation(failed, claim.updatedAt).catch(() => false);
+    }
     throw error;
   }
   // If this write is lost, the next request finds the ticket by its label.
@@ -270,8 +279,9 @@ async function recordFor(
 }
 
 /**
- * A record as the user sees it. A failed attempt and a stale claim show nothing, so the button
- * comes back and the next click finds the ticket by its label or creates it.
+ * A record as the user sees it; nothing means the button is offered. An unfinished attempt is
+ * offered again only to the user who started it: their label search can see the ticket if Jira
+ * created it, which another user's may not.
  */
 async function viewOf(
   access: PageAccess,
@@ -279,7 +289,10 @@ async function viewOf(
   now: string,
 ): Promise<RemediationView | undefined> {
   const status = VIEW_STATUS[record.status];
-  if (!status || isStaleClaim(record, now)) return undefined;
+  if (!status) return undefined;
+  if (isStaleClaim(record, now)) {
+    return record.claimedBy === access.accountId ? undefined : { status: 'UNCONFIRMED' };
+  }
   // The key is shown only to users Jira lets see the ticket; a failed check hides it.
   const visible = record.issueId ? await access.canBrowseIssues([record.issueId]).catch(() => false) : false;
   return {

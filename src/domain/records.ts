@@ -160,7 +160,7 @@ export interface TestView {
 
 /** The Jira ticket of a regression, as the page view shows it. */
 export interface RemediationView {
-  readonly status: 'PENDING' | 'OPEN' | 'RESOLVED';
+  readonly status: 'PENDING' | 'UNCONFIRMED' | 'OPEN' | 'RESOLVED';
   /** Only when the user can browse the ticket in Jira. */
   readonly issueKey?: string;
   /** The page version on which the test passed again. */

@@ -65,7 +65,7 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 
 | ID | Task | Acceptance |
 | --- | --- | --- |
-| ☐ X1 · P0 | Deduplicated remediation | Confirmed FAIL only; episode key and dedupe label (D-022); auto mode off by default; tickets contain no excerpts or snippets and name an editor only if VERIFIED; ten clicks / reruns / test edits create exactly one task; stale-claim takeover checks the label first; recurrence after fix creates a new one. One-click built 2026-12-14 (D-031): revalidated on the server, destination permission checked first, no incident content, resolved by the next passing run; auto mode not built |
+| ☐ X1 · P0 | Deduplicated remediation | Confirmed FAIL only; episode key and dedupe label (D-022); auto mode off by default; tickets contain no excerpts or snippets and name an editor only if VERIFIED; ten clicks / reruns / test edits create exactly one task; stale-claim takeover checks the label first; recurrence after fix creates a new one. One-click built 2026-12-14 (D-031): revalidated on the server, destination permission checked first, no incident content, resolved by the next passing run; auto mode not built. Verified on the site 2026-12-14 (BLK-7) |
 | ☐ X2 · P0 | Remediation references in Jira panel and Confluence popup | Issue key and status shown. Confluence page view built 2026-12-14; Jira panel not yet |
 | ☐ V1 · P1 | Rovo agent + 4 actions (ARCHITECTURE §8, D-023) | Explains the demo regression citing incident key and page version; checks page view for any page ID input; names editors only if VERIFIED; refuses to claim guaranteed recovery |
 | ☐ V2 · P1 | `propose-tests` from incident | Stores DRAFT only; invalid proposal rejected with reason. Action unit-tested 2026-12-14; not yet run in Rovo Chat |

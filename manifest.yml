@@ -112,6 +112,7 @@ app:
           pageVersion: { type: integer }
           lastPassingVersion: { type: integer }
           claimedAt: { type: string }
+          claimedBy: { type: string }
           updatedAt: { type: string }
           issueId: { type: string }
           issueKey: { type: string }
