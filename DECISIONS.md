@@ -75,8 +75,8 @@ P0 editor: one simple form per assertion kind, alias list, check against the cur
 ## D-024 No trashed/deleted page triggers; hourly reconciliation — Accepted 2026-12-13
 Those events require `write:confluence-content`. Trashed or deleted pages are detected on the next read. An hourly scheduled job reruns active runbooks whose current version has no run, covering dropped or late events.
 
-## D-025 Development harness webtrigger — Proposed 2026-12-14
-A webtrigger lets the end-to-end check run without a browser: create a demo page, switch it between fixture versions, seed and approve the payments tests, run, and read sanitised status. It answers 404 unless the `x-blackout-dev-token` header matches the encrypted `BLACKOUT_DEV_TOKEN` variable, which is set only in the development environment. It edits only pages whose title starts with "BLACKOUT demo:" and returns no page text or account IDs. Remove it, or leave the variable unset, before production.
+## D-025 Development harness webtrigger — Accepted 2026-12-14 (temporary)
+Approved for development testing only; it is removed completely before submission (task H5). A webtrigger lets the end-to-end check run without a browser: create a demo page, switch it between fixture versions, seed and approve the payments tests, run, and read sanitised status. It answers 404 unless the `x-blackout-dev-token` header matches the encrypted `BLACKOUT_DEV_TOKEN` variable, which is set only in the development environment. It edits only pages whose title starts with "BLACKOUT demo:" and returns no page text or account IDs. Removal covers the manifest module and function, `src/handlers/devHarness.ts`, `src/services/demoPages.ts` if nothing else uses it, and the environment variable.
 
 ## D-026 Attribution only for page edits — Accepted 2026-12-14
 Refines D-018. Only a REGRESSED result whose previous result used the same test revision at an earlier page version is attributed. New revisions, same-version reruns and unrelated edits are never attributed, and the last passing version is re-evaluated before blame is assigned, so test or evaluator changes cannot be reported as document edits.

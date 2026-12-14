@@ -118,7 +118,7 @@ modules:
   # Development only (D-025): disabled unless BLACKOUT_DEV_TOKEN is set in the environment.
   webtrigger:
     - key: dev-harness
-      function: dev-harness
+      function: dev-harness-handler
       urlFormat: v2
       response:
         type: dynamic
@@ -133,7 +133,7 @@ modules:
       handler: handlers/pageEvents.handler
     - key: page-runs
       handler: handlers/pageRuns.handler
-    - key: dev-harness
+    - key: dev-harness-handler
       handler: handlers/devHarness.handler
 
 resources:
