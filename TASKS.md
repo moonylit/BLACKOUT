@@ -43,7 +43,7 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 | ☐ A1 | Incident reader | Reads resolved incidents (JQL bounded by project), description, resolution, comments, as user; handles missing and restricted issues |
 | ☐ A2 | Deterministic step extraction | Finds recovery sections and commands in 5 demo incidents plus 3 differently formatted ones; each candidate carries a source excerpt |
 | ☐ A3 | Jira issue panel: candidates → minimal assertion editor → draft | One form per kind, alias list, check against current runbook (D-023); keyboard accessible; drafts visible only to users who can browse all source incidents |
-| ☐ A4 | Manual test creation | Test with no incident source can be created and approved. Service, resolvers and form done 2026-12-14 and unit-tested; not yet verified on the site |
+| ☐ A4 | Manual test creation | Test with no incident source can be created and approved. Service, resolvers and form done 2026-12-14 and unit-tested; browser flow not yet verified |
 | ☐ A5 | Approval workflow | Server-side: page edit, browse on every source incident, and explicit publication confirmation (D-009, D-019); without confirmation the test stays restricted; approval creates immutable revision and bumps suite revision and sequence |
 | ☐ A6 | Approved aliases editing | Alias added → previously failing paraphrase passes on rerun |
 
@@ -51,7 +51,7 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 
 | ID | Task | Acceptance |
 | --- | --- | --- |
-| ☐ R1 | Run service (shared by event, Run now, test change) | Idempotent run key; approving a test reruns the same page version; older runs never move the latest pointer back (D-017). Done 2026-12-14 and unit-tested; not yet verified on the site |
+| ☑ R1 | Run service (shared by event, Run now, test change) | Idempotent run key; approving a test reruns the same page version; older runs never move the latest pointer back (D-017). Done 2026-12-14; event and test-change runs verified on the site, stale-write guard unit-tested |
 | ☐ R2 | Page triggers → queue → consumer + hourly reconciliation | Edit page → new run within event latency; duplicate and out-of-order events do not overwrite newer results; a dropped event is recovered by the hourly job |
 | ☐ R3 | Run now | Completes < 10 s for 7 tests (measured) |
 | ☐ R4 | Deleted, trashed, restricted pages and live docs | Detected on read (no trashed/deleted triggers, D-024); ORPHANED / INACCESSIBLE / UNSUPPORTED_LIVE_DOC with clear UI state |
