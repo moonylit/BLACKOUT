@@ -102,6 +102,27 @@ app:
               - issueId
             range:
               - createdAt
+      - name: remediation
+        attributes:
+          dedupeKey: { type: string }
+          pageId: { type: string }
+          testId: { type: string }
+          status: { type: string }
+          projectKey: { type: string }
+          pageVersion: { type: integer }
+          lastPassingVersion: { type: integer }
+          claimedAt: { type: string }
+          claimedBy: { type: string }
+          updatedAt: { type: string }
+          issueId: { type: string }
+          issueKey: { type: string }
+          resolvedVersion: { type: integer }
+        indexes:
+          - name: by-page
+            partition:
+              - pageId
+            range:
+              - claimedAt
 
 modules:
   confluence:contentBylineItem:

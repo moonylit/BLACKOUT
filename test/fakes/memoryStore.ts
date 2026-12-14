@@ -1,5 +1,6 @@
 import { incidentLinkKey, type IncidentLink } from '../../src/domain/incidents';
 import type { Runbook, StoredRevision, TestCase, TestRun } from '../../src/domain/records';
+import type { Remediation } from '../../src/domain/remediation';
 import type { PageAccess, PageRead, PageReader } from '../../src/services/confluence';
 import { revisionKey, type Store, type TestChange } from '../../src/services/store';
 
@@ -108,6 +109,26 @@ export class MemoryStore implements Store {
     if (this.runs.has(run.runKey)) return Promise.resolve(false);
     this.runs.set(run.runKey, clone(run));
     return Promise.resolve(true);
+  }
+
+  readonly remediations = new Map<string, Remediation>();
+  getRemediation(dedupeKey: string) {
+    const value = this.remediations.get(dedupeKey);
+    return Promise.resolve(value && clone(value));
+  }
+  createRemediation(remediation: Remediation) {
+    if (this.remediations.has(remediation.dedupeKey)) return Promise.resolve(false);
+    this.remediations.set(remediation.dedupeKey, clone(remediation));
+    return Promise.resolve(true);
+  }
+  replaceRemediation(remediation: Remediation, expectedUpdatedAt: string) {
+    if (this.remediations.get(remediation.dedupeKey)?.updatedAt !== expectedUpdatedAt)
+      return Promise.resolve(false);
+    this.remediations.set(remediation.dedupeKey, clone(remediation));
+    return Promise.resolve(true);
+  }
+  listRemediations(pageId: string) {
+    return Promise.resolve([...this.remediations.values()].filter((r) => r.pageId === pageId).map(clone));
   }
 }
 

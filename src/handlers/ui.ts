@@ -8,7 +8,14 @@ import { approveTest, createDraft, pageState, retireTest } from '../services/aut
 import { appSpaceProbe, mapLimit, userAccess } from '../services/confluence';
 import { ServiceError, TransientError } from '../services/errors';
 import { createIncidentDraft, incidentView, type IncidentSource } from '../services/incidents';
-import { createDemoIncidents, listResolvedIncidents, readIncident, userJira } from '../services/jira';
+import {
+  createDemoIncidents,
+  listResolvedIncidents,
+  readIncident,
+  remediationJira,
+  userJira,
+} from '../services/jira';
+import { createRemediation, withRemediations } from '../services/remediation';
 import { runPage } from '../services/runs';
 import { authoringDeps, enqueueRun, runDeps } from '../services/runtime';
 
@@ -20,6 +27,7 @@ const resolver = new Resolver();
 const IdSchema = z.union([z.string(), z.number()]).transform(String);
 const ContextSchema = z.object({
   accountId: z.string().min(1),
+  siteUrl: z.string().optional(),
   extension: z.object({
     content: z.object({ id: IdSchema }).optional(),
     issue: z.object({ id: IdSchema }).optional(),
@@ -87,9 +95,36 @@ async function handle<T>(operation: string, work: () => Promise<T>): Promise<Env
 resolver.define('getAppInfo', (): AppInfo => ({ evaluatorVersion: EVALUATOR_VERSION }));
 
 resolver.define('getPageState', (request: Request) =>
-  handle('getPageState', () => {
+  handle('getPageState', async () => {
     const { accountId, pageId } = requirePage(request);
-    return pageState(authoringDeps, userAccess(accountId), pageId);
+    const access = userAccess(accountId);
+    return withRemediations(authoringDeps, access, await pageState(authoringDeps, access, pageId));
+  }),
+);
+
+/** The site's base URL from the Forge context (https only), for links in Jira tickets. */
+function siteOf(request: Request): string | undefined {
+  const raw = ContextSchema.safeParse(request.context).data?.siteUrl;
+  if (!raw) return undefined;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+resolver.define('createRemediation', (request: Request) =>
+  handle('createRemediation', () => {
+    const { accountId, pageId } = requirePage(request);
+    return createRemediation(
+      authoringDeps,
+      userAccess(accountId),
+      remediationJira(userJira()),
+      pageId,
+      request.payload,
+      siteOf(request),
+    );
   }),
 );
 

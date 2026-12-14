@@ -158,11 +158,21 @@ export interface TestView {
   readonly sources?: readonly string[];
 }
 
+/** The Jira ticket of a regression, as the page view shows it. */
+export interface RemediationView {
+  readonly status: 'PENDING' | 'UNCONFIRMED' | 'OPEN' | 'RESOLVED';
+  /** Only when the user can browse the ticket in Jira. */
+  readonly issueKey?: string;
+  /** The page version on which the test passed again. */
+  readonly resolvedVersion?: number;
+}
+
 /** A result as the page view shows it: never the editor's identity (attribution is by version). */
 export type ResultView = Omit<TestRun['results'][number], 'attribution'> & {
   readonly attribution?:
     | { readonly status: 'VERIFIED'; readonly version: number }
     | { readonly status: 'UNVERIFIED'; readonly afterVersion: number; readonly byVersion: number };
+  readonly remediation?: RemediationView;
 };
 
 export interface PageState {
