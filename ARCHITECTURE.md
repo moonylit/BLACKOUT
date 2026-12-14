@@ -39,7 +39,7 @@ Jira                                  Confluence
 | `rovo:agent` + `action` modules | Explain failures, propose tests, create remediations | verified (docs); spike F6 |
 | `llm` | **Not used** (D-006) | — |
 
-Not used: `webtrigger` for product features. One token-gated development harness webtrigger exists for end-to-end checks; it is inert unless `BLACKOUT_DEV_TOKEN` is set in the environment (D-025). Also not used: `remotes`, `providers`, external `fetch` permissions, Forge SQL, Object Store, and the trashed/deleted page triggers (they require the broad `write:confluence-content` scope; trashed or deleted pages are detected on the next read instead, D-024).
+Not used: `webtrigger` (the temporary development harness, D-025, has been removed), `remotes`, `providers`, external `fetch` permissions, Forge SQL, Object Store, and the trashed/deleted page triggers (they require the broad `write:confluence-content` scope; trashed or deleted pages are detected on the next read instead, D-024).
 
 The manifest is validated with `forge lint` against the current reference; this table is the contract it must satisfy. Custom entities are added to the BLACKOUT app only after the schema is proven in the isolated feasibility app (D-021), because deployed entities and attributes cannot be deleted.
 
@@ -53,7 +53,7 @@ Scopes verified with `get-api-required-scopes`:
 | --- | --- |
 | `GET /wiki/api/v2/pages/{id}` (incl. `?version=N&body-format=atlas_doc_format`) | `read:page:confluence` |
 | `GET /wiki/api/v2/pages/{id}/versions` | `read:page:confluence` |
-| `POST /wiki/api/v2/pages` (demo setup only) | `write:page:confluence` |
+| `POST /wiki/api/v2/pages` (demo setup, not built yet) | `write:page:confluence` |
 | `DELETE /wiki/api/v2/pages/{id}` (demo cleanup only) | `delete:page:confluence` |
 | `POST /wiki/rest/api/content/{id}/permission/check` | `read:confluence-content.permission` |
 | Page events | `read:confluence-content.summary` |
@@ -62,7 +62,7 @@ Scopes verified with `get-api-required-scopes`:
 | Forge storage | `storage:app` |
 | To confirm at S2 with `get-api-required-scopes`: list spaces and projects for demo selection, page labels for the demo label | — |
 
-Declared today: `read:confluence-content.summary` (page events), `storage:app` and `read:page:confluence` (run service), `read:confluence-content.permission` (authoring), and `write:page:confluence` for the development harness only (D-025; it returns with demo setup). Each other scope is added with the first feature that calls it: `delete:page:confluence` with demo cleanup, `read:jira-work` with the incident reader, `write:jira-work` with remediation and demo incidents.
+Declared today: `read:confluence-content.summary` (page events), `storage:app` and `read:page:confluence` (run service), and `read:confluence-content.permission` (authoring). Each other scope is added with the first feature that calls it: `write:page:confluence` with demo setup, `delete:page:confluence` with demo cleanup, `read:jira-work` with the incident reader, `write:jira-work` with remediation and demo incidents.
 
 Final list is produced by `forge lint` plus `get-api-required-scopes` for every REST call. Adding a scope after release forces admin re-consent, so the list is fixed before the first shared install.
 

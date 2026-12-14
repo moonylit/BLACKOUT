@@ -120,13 +120,6 @@ modules:
         - avi:confluence:updated:page
         - avi:confluence:snapshotted:page
         - avi:confluence:published:page
-  # Development only (D-025): disabled unless BLACKOUT_DEV_TOKEN is set in the environment.
-  webtrigger:
-    - key: dev-harness
-      function: dev-harness-handler
-      urlFormat: v2
-      response:
-        type: dynamic
   scheduledTrigger:
     # Reconciliation of missed events and interrupted operations (ARCHITECTURE §7.1).
     - key: reconcile-runbooks
@@ -145,8 +138,6 @@ modules:
       handler: handlers/pageRuns.handler
     - key: reconcile
       handler: handlers/reconcile.handler
-    - key: dev-harness-handler
-      handler: handlers/devHarness.handler
 
 resources:
   - key: ui
@@ -159,5 +150,3 @@ permissions:
     - read:page:confluence
     - read:confluence-content.permission
     - read:confluence-content.summary
-    # Development harness only (D-025); removed with it.
-    - write:page:confluence
