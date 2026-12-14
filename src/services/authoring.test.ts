@@ -1,0 +1,143 @@
+import { describe, expect, test } from 'vitest';
+import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
+import { PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
+import { approveTest, createDraft, pageState, retireTest, type AuthoringDeps } from './authoring';
+import { ServiceError } from './errors';
+import { suiteRevisionOf } from './suite';
+
+const PAGE = '1001';
+const input = {
+  title: 'Drain the payment queue',
+  procedure: 'Drain the payment queue before recovery.',
+  assertions: [{ id: 'drain', kind: 'action', phrase: 'drain the payment queue' }],
+};
+
+function setup(): { deps: AuthoringDeps; store: MemoryStore } {
+  const store = new MemoryStore();
+  const pages = new FakePages(PAGE);
+  pages.publish(PAYMENTS_VERSIONS.v1, 'alice');
+  return { deps: { store, pages, now: fakeClock(), newTestId: fakeIds() }, store };
+}
+
+const code = async (promise: Promise<unknown>): Promise<string> => {
+  try {
+    await promise;
+    return 'OK';
+  } catch (error) {
+    return error instanceof ServiceError ? error.code : 'UNEXPECTED';
+  }
+};
+
+describe('createDraft', () => {
+  test('creates the runbook and a draft for page editors', async () => {
+    const { deps, store } = setup();
+    const draft = await createDraft(deps, fakeAccess('alice'), PAGE, input);
+    expect(draft).toMatchObject({ status: 'DRAFT', revision: 0, severity: 'HIGH', createdBy: 'alice' });
+    expect(draft.draft?.origin).toBe('MANUAL');
+    expect(store.runbooks.get(PAGE)).toMatchObject({ suiteSeq: 0, status: 'ACTIVE', latestRunOrder: '0' });
+  });
+
+  test('refuses users who cannot edit the page, and invalid tests', async () => {
+    const { deps, store } = setup();
+    expect(await code(createDraft(deps, fakeAccess('viewer', { edit: false }), PAGE, input))).toBe(
+      'FORBIDDEN',
+    );
+    expect(await code(createDraft(deps, fakeAccess('alice'), PAGE, { ...input, assertions: [] }))).toBe(
+      'INVALID',
+    );
+    expect(
+      await code(
+        createDraft(deps, fakeAccess('alice'), PAGE, {
+          ...input,
+          assertions: [{ id: 'o', kind: 'order', before: 'a', after: 'b' }],
+        }),
+      ),
+    ).toBe('INVALID');
+    expect(store.testCases.size).toBe(0);
+  });
+});
+
+describe('approveTest', () => {
+  test('creates an immutable revision, publishes it and changes the suite', async () => {
+    const { deps, store } = setup();
+    const { testId } = await createDraft(deps, fakeAccess('alice'), PAGE, input);
+    const approved = await approveTest(deps, fakeAccess('bob'), { testId, publishToPageAudience: true });
+    expect(approved).toEqual({ pageId: PAGE, testId, revision: 1 });
+    expect(await store.getRevision(testId, 1)).toMatchObject({
+      approvedBy: 'bob',
+      authoredBy: 'alice',
+      publishedToPageAudience: true,
+    });
+    expect(store.testCases.get(testId)).toMatchObject({ status: 'APPROVED', revision: 1 });
+    expect(store.testCases.get(testId)?.draft).toBeUndefined();
+    expect(store.runbooks.get(PAGE)).toMatchObject({
+      suiteSeq: 1,
+      suiteRevision: suiteRevisionOf([{ testId, revision: 1 }]),
+    });
+  });
+
+  test('requires explicit publication, edit permission and a pending draft', async () => {
+    const { deps } = setup();
+    const { testId } = await createDraft(deps, fakeAccess('alice'), PAGE, input);
+    expect(await code(approveTest(deps, fakeAccess('bob'), { testId }))).toBe('INVALID');
+    expect(await code(approveTest(deps, fakeAccess('bob'), { testId, publishToPageAudience: false }))).toBe(
+      'INVALID',
+    );
+    expect(
+      await code(
+        approveTest(deps, fakeAccess('eve', { edit: false }), { testId, publishToPageAudience: true }),
+      ),
+    ).toBe('FORBIDDEN');
+    await approveTest(deps, fakeAccess('bob'), { testId, publishToPageAudience: true });
+    expect(await code(approveTest(deps, fakeAccess('bob'), { testId, publishToPageAudience: true }))).toBe(
+      'CONFLICT',
+    );
+    expect(
+      await code(approveTest(deps, fakeAccess('bob'), { testId: 'tnope00', publishToPageAudience: true })),
+    ).toBe('NOT_FOUND');
+  });
+
+  test('a concurrent change to the test makes approval fail without writing a revision', async () => {
+    const { deps, store } = setup();
+    const { testId } = await createDraft(deps, fakeAccess('alice'), PAGE, input);
+    const stale = store.approveRevision.bind(store);
+    store.approveRevision = (revision, head) => stale(revision, head, 'someone-else-wrote-first');
+    expect(await code(approveTest(deps, fakeAccess('bob'), { testId, publishToPageAudience: true }))).toBe(
+      'CONFLICT',
+    );
+    expect(store.revisions.size).toBe(0);
+  });
+});
+
+describe('retireTest and pageState', () => {
+  test('retiring removes the test from the suite', async () => {
+    const { deps, store } = setup();
+    const { testId } = await createDraft(deps, fakeAccess('alice'), PAGE, input);
+    await approveTest(deps, fakeAccess('alice'), { testId, publishToPageAudience: true });
+    await retireTest(deps, fakeAccess('alice'), { testId });
+    expect(store.runbooks.get(PAGE)).toMatchObject({ suiteSeq: 2, suiteRevision: suiteRevisionOf([]) });
+    expect((await pageState(deps, fakeAccess('alice'), PAGE)).tests).toEqual([]);
+  });
+
+  test('drafts are shown only to editors; non-viewers are refused', async () => {
+    const { deps } = setup();
+    const { testId } = await createDraft(deps, fakeAccess('alice'), PAGE, input);
+    await createDraft(deps, fakeAccess('alice'), PAGE, { ...input, title: 'Second' });
+    await approveTest(deps, fakeAccess('alice'), { testId, publishToPageAudience: true });
+
+    const editor = await pageState(deps, fakeAccess('alice'), PAGE);
+    expect(editor.canEdit).toBe(true);
+    expect(editor.tests.map((t) => [t.title, t.status, Boolean(t.draft)])).toEqual([
+      ['Drain the payment queue', 'APPROVED', false],
+      ['Second', 'DRAFT', true],
+    ]);
+
+    const viewer = await pageState(deps, fakeAccess('vic', { edit: false }), PAGE);
+    expect(viewer.tests.map((t) => t.title)).toEqual(['Drain the payment queue']);
+    expect(viewer.tests[0]?.procedure).toBe(input.procedure);
+
+    expect(await code(pageState(deps, fakeAccess('x', { view: false, edit: false }), PAGE))).toBe(
+      'FORBIDDEN',
+    );
+  });
+});

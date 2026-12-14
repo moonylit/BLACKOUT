@@ -39,3 +39,13 @@ export function rejectionPaths(payload: unknown): string[] {
   const parsed = PageEventSchema.safeParse(payload);
   return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join('.'));
 }
+
+/** Queue message for one run. Messages queued before `trigger` existed are page events. */
+export const RunJobSchema = z.object({
+  pageId: z.string().regex(/^\d+$/),
+  trigger: z.enum(['EVENT', 'TEST_CHANGE']).default('EVENT'),
+  pageVersion: z.number().int().positive().optional(),
+  live: z.boolean().optional(),
+});
+
+export type RunJob = z.infer<typeof RunJobSchema>;

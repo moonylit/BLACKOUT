@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { rejectionPaths, toPageJob } from './pageEvent';
+import { RunJobSchema, rejectionPaths, toPageJob } from './pageEvent';
 
 const event = (overrides: Record<string, unknown> = {}, content: Record<string, unknown> = {}) => ({
   eventType: 'avi:confluence:updated:page',
@@ -55,5 +55,21 @@ describe('rejectionPaths', () => {
   test('names the failing fields without their values', () => {
     expect(rejectionPaths(event({}, { id: 'secret-value' }))).toEqual(['content.id']);
     expect(rejectionPaths(event())).toEqual([]);
+  });
+});
+
+describe('RunJobSchema', () => {
+  test('defaults older page-event messages to EVENT and accepts suite changes', () => {
+    expect(RunJobSchema.parse({ pageId: '1', pageVersion: 2, live: false })).toEqual({
+      pageId: '1',
+      pageVersion: 2,
+      live: false,
+      trigger: 'EVENT',
+    });
+    expect(RunJobSchema.parse({ pageId: '1', trigger: 'TEST_CHANGE' })).toEqual({
+      pageId: '1',
+      trigger: 'TEST_CHANGE',
+    });
+    expect(RunJobSchema.safeParse({ pageId: '1', trigger: 'RUN_NOW' }).success).toBe(false);
   });
 });

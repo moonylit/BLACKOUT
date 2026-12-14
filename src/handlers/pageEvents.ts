@@ -1,14 +1,15 @@
-import { Queue } from '@forge/events';
 import { rejectionPaths, toPageJob } from '../domain/pageEvent';
+import { kvsStore } from '../services/kvsStore';
+import { enqueueRun } from '../services/runtime';
 
-const queue = new Queue({ key: 'page-runs' });
-
-// Trigger: reduce the event to identifiers and queue one run per page at a time.
+// Trigger: reduce the event to identifiers and queue a run, only for pages with an active runbook.
 export async function handler(event: unknown): Promise<void> {
   const job = toPageJob(event);
   if (!job) {
     console.info('page-events: ignored', JSON.stringify(rejectionPaths(event)));
     return;
   }
-  await queue.push({ body: job, concurrency: { key: `page-${job.pageId}`, limit: 1 } });
+  const runbook = await kvsStore.getRunbook(job.pageId);
+  if (runbook?.status !== 'ACTIVE') return;
+  await enqueueRun({ ...job, trigger: 'EVENT' });
 }

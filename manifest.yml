@@ -7,6 +7,84 @@ app:
     jira:
       required: false
   id: ari:cloud:ecosystem::app/83928662-3151-4435-abdf-b4048e98be77
+  # Entities and attributes cannot be deleted once deployed (ARCHITECTURE §5).
+  storage:
+    entities:
+      - name: runbook
+        attributes:
+          pageId: { type: string }
+          spaceId: { type: string }
+          title: { type: string }
+          suiteRevision: { type: string }
+          suiteSeq: { type: integer }
+          latestRunOrder: { type: string }
+          health: { type: any }
+          status: { type: string }
+          createdAt: { type: string }
+          updatedAt: { type: string }
+        indexes:
+          - status
+      - name: test_case
+        attributes:
+          testId: { type: string }
+          pageId: { type: string }
+          title: { type: string }
+          severity: { type: string }
+          status: { type: string }
+          revision: { type: integer }
+          draft: { type: any }
+          createdBy: { type: string }
+          createdAt: { type: string }
+          updatedAt: { type: string }
+        indexes:
+          - name: by-page
+            partition:
+              - pageId
+            range:
+              - createdAt
+      - name: test_revision
+        attributes:
+          testId: { type: string }
+          revision: { type: integer }
+          pageId: { type: string }
+          procedure: { type: string }
+          assertions: { type: any }
+          sources: { type: any }
+          origin: { type: string }
+          approvedBy: { type: string }
+          approvedAt: { type: string }
+          authoredBy: { type: string }
+          publishedToPageAudience: { type: boolean }
+          createdAt: { type: string }
+        indexes:
+          - name: by-test
+            partition:
+              - testId
+            range:
+              - revision
+      - name: test_run
+        attributes:
+          runKey: { type: string }
+          pageId: { type: string }
+          pageVersion: { type: integer }
+          pageVersionAuthor: { type: string }
+          suiteRevision: { type: string }
+          suiteSeq: { type: integer }
+          evaluatorVersion: { type: string }
+          runOrder: { type: string }
+          trigger: { type: string }
+          startedAt: { type: string }
+          finishedAt: { type: string }
+          contentHash: { type: string }
+          warnings: { type: any }
+          results: { type: any }
+          summary: { type: any }
+        indexes:
+          - name: by-page-order
+            partition:
+              - pageId
+            range:
+              - runOrder
 
 modules:
   confluence:contentBylineItem:
