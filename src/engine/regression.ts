@@ -9,7 +9,10 @@ import type { TestEvaluation } from './evaluate';
 
 // Version-aware comparison with the previous run (ARCHITECTURE §6.5) and attribution (D-018).
 
-export type PreviousResult = Pick<TestResult, 'testId' | 'revision' | 'outcome' | 'lastPassingVersion'>;
+export type PreviousResult = Pick<
+  TestResult,
+  'testId' | 'revision' | 'outcome' | 'lastPassingVersion' | 'attribution'
+>;
 
 export interface Classification {
   readonly transition: Transition;
@@ -55,19 +58,25 @@ export interface VersionProbe {
 /**
  * Names a version and editor only when every version in the range was evaluated (VERIFIED).
  * Otherwise returns the range only, so no editor is blamed on incomplete evidence.
+ * The anchor (the version that last passed) is re-evaluated with the same test revision and
+ * evaluator: if it no longer passes, the change came from the test or the evaluator, not from
+ * an edit, and nothing is attributed (undefined).
  */
 export function attribute(
-  lastPassingVersion: number,
+  anchorVersion: number,
   currentVersion: number,
   probes: readonly VersionProbe[],
-): Attribution {
+): Attribution | undefined {
   const unverified: Attribution = {
     status: 'UNVERIFIED',
-    afterVersion: lastPassingVersion,
+    afterVersion: anchorVersion,
     byVersion: currentVersion,
   };
   const byVersion = new Map(probes.map((p) => [p.version, p]));
-  const ordered = attributionRange(lastPassingVersion, currentVersion).map((v) => byVersion.get(v));
+  const anchor = byVersion.get(anchorVersion);
+  if (anchor?.outcome == null) return unverified;
+  if (anchor.outcome !== 'PASS') return undefined;
+  const ordered = attributionRange(anchorVersion, currentVersion).map((v) => byVersion.get(v));
   if (ordered.some((p) => p?.outcome == null)) return unverified;
   let culprit: VersionProbe | undefined;
   for (const probe of ordered) {
@@ -76,6 +85,35 @@ export function attribute(
   }
   if (!culprit?.authorId) return unverified;
   return { status: 'VERIFIED', version: culprit.version, authorId: culprit.authorId };
+}
+
+export type AttributionPlan =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'carry'; readonly attribution: Attribution }
+  | { readonly kind: 'probe'; readonly anchorVersion: number; readonly currentVersion: number };
+
+/**
+ * Decides how a result may be attributed to a page edit (D-018). Only a REGRESSED result of the
+ * same test revision, after a page version change, is probed. A new test revision is NEW and is
+ * never attributed; a run at the same page version (suite or evaluator change) is not an edit.
+ * STILL_FAILING keeps the attribution of the episode, only for the same revision.
+ */
+export function planAttribution(
+  current: Pick<TestResult, 'testId' | 'revision' | 'outcome'>,
+  previous: PreviousResult | undefined,
+  previousPageVersion: number | undefined,
+  currentVersion: number,
+): AttributionPlan {
+  if (!previous || previous.testId !== current.testId || previous.revision !== current.revision) {
+    return { kind: 'none' };
+  }
+  const { transition } = classify(current, previous, currentVersion);
+  if (transition === 'STILL_FAILING' && previous.attribution) {
+    return { kind: 'carry', attribution: previous.attribution };
+  }
+  if (transition !== 'REGRESSED') return { kind: 'none' };
+  if (previousPageVersion === undefined || previousPageVersion >= currentVersion) return { kind: 'none' };
+  return { kind: 'probe', anchorVersion: previousPageVersion, currentVersion };
 }
 
 const ATTRIBUTED: ReadonlySet<Transition> = new Set(['REGRESSED', 'STILL_FAILING']);

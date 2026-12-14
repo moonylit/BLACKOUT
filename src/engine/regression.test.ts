@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import type { Outcome } from '../domain/schemas';
-import { attribute, attributionRange, classify, toTestResult, type PreviousResult } from './regression';
+import {
+  attribute,
+  attributionRange,
+  classify,
+  planAttribution,
+  toTestResult,
+  type PreviousResult,
+} from './regression';
 import type { TestEvaluation } from './evaluate';
 
 const previous = (outcome: Outcome, extra: Partial<PreviousResult> = {}): PreviousResult => ({
@@ -63,9 +70,13 @@ describe('attribution', () => {
     expect(attributionRange(7, 7)).toEqual([]);
   });
 
+  const anchor = { version: 4, authorId: 'z', outcome: 'PASS' } as const;
+  const unverified = { status: 'UNVERIFIED', afterVersion: 4, byVersion: 7 };
+
   test('verified when every version was read: first failing version after the last pass', () => {
     expect(
       attribute(4, 7, [
+        anchor,
         { version: 5, authorId: 'a', outcome: 'PASS' },
         { version: 6, authorId: 'b', outcome: 'FAIL' },
         { version: 7, authorId: 'c', outcome: 'FAIL' },
@@ -78,22 +89,24 @@ describe('attribution', () => {
       attribute(4, 7, [
         { version: 7, authorId: 'c', outcome: 'REVIEW_REQUIRED' },
         { version: 5, authorId: 'a', outcome: 'FAIL' },
+        anchor,
         { version: 6, authorId: 'b', outcome: 'PASS' },
       ]),
     ).toEqual({ status: 'VERIFIED', version: 7, authorId: 'c' });
   });
 
   test('unverified, naming no editor, when any version could not be read', () => {
-    const unverified = { status: 'UNVERIFIED', afterVersion: 4, byVersion: 7 };
     expect(
       attribute(4, 7, [
+        anchor,
         { version: 5, authorId: 'a', outcome: 'FAIL' },
         { version: 6, outcome: null },
         { version: 7, authorId: 'c', outcome: 'FAIL' },
       ]),
     ).toEqual(unverified);
+    expect(attribute(4, 7, [anchor, { version: 5, authorId: 'a', outcome: 'FAIL' }])).toEqual(unverified);
     expect(attribute(4, 7, [{ version: 5, authorId: 'a', outcome: 'FAIL' }])).toEqual(unverified);
-    expect(attribute(4, 5, [{ version: 5, outcome: 'FAIL' }])).toEqual({
+    expect(attribute(4, 5, [anchor, { version: 5, outcome: 'FAIL' }])).toEqual({
       status: 'UNVERIFIED',
       afterVersion: 4,
       byVersion: 5,
@@ -101,10 +114,61 @@ describe('attribution', () => {
   });
 
   test('unverified when no version in the range fails', () => {
-    expect(attribute(4, 5, [{ version: 5, authorId: 'a', outcome: 'PASS' }])).toEqual({
+    expect(attribute(4, 5, [anchor, { version: 5, authorId: 'a', outcome: 'PASS' }])).toEqual({
       status: 'UNVERIFIED',
       afterVersion: 4,
       byVersion: 5,
+    });
+  });
+
+  test('nothing is attributed when the last passing version no longer passes', () => {
+    expect(
+      attribute(4, 5, [
+        { version: 4, authorId: 'z', outcome: 'FAIL' },
+        { version: 5, authorId: 'a', outcome: 'FAIL' },
+      ]),
+    ).toBeUndefined();
+  });
+});
+
+describe('planAttribution', () => {
+  const attribution = { status: 'VERIFIED', version: 5, authorId: 'a' } as const;
+
+  test('probes a regression of the same revision after an edit', () => {
+    expect(planAttribution(current('FAIL'), previous('PASS'), 4, 6)).toEqual({
+      kind: 'probe',
+      anchorVersion: 4,
+      currentVersion: 6,
+    });
+  });
+
+  test('a new test revision is never attributed to an edit', () => {
+    expect(planAttribution(current('FAIL', 2), previous('PASS'), 4, 6)).toEqual({ kind: 'none' });
+    expect(planAttribution(current('FAIL', 2), previous('FAIL', { attribution }), 4, 6)).toEqual({
+      kind: 'none',
+    });
+  });
+
+  test('a run at the same page version (suite or evaluator change) is not an edit', () => {
+    expect(planAttribution(current('FAIL'), previous('PASS'), 6, 6)).toEqual({ kind: 'none' });
+    expect(planAttribution(current('FAIL'), previous('PASS'), undefined, 6)).toEqual({ kind: 'none' });
+  });
+
+  test('still failing keeps the episode attribution', () => {
+    expect(planAttribution(current('FAIL'), previous('FAIL', { attribution }), 5, 6)).toEqual({
+      kind: 'carry',
+      attribution,
+    });
+    expect(planAttribution(current('FAIL'), previous('FAIL'), 5, 6)).toEqual({ kind: 'none' });
+  });
+
+  test('no plan without a previous result, or for passes and reviews after failures', () => {
+    expect(planAttribution(current('FAIL'), undefined, undefined, 6)).toEqual({ kind: 'none' });
+    expect(planAttribution(current('PASS'), previous('FAIL', { attribution }), 5, 6)).toEqual({
+      kind: 'none',
+    });
+    expect(planAttribution(current('REVIEW_REQUIRED'), previous('FAIL', { attribution }), 5, 6)).toEqual({
+      kind: 'none',
     });
   });
 });
