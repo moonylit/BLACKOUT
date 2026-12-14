@@ -187,8 +187,18 @@ async function unavailable(
 ): Promise<RunOutcome> {
   if (isTransientStatus(read.status)) throw new TransientError(read.status, read.retryAfterSeconds);
   const status = read.status === 404 ? 'ORPHANED' : 'INACCESSIBLE';
-  await updateRunbook(deps.store, pageId, deps.now, (current) => withStatus(current, status, observedAt));
-  return { kind: 'UNAVAILABLE', status };
+  const written = await updateRunbook(deps.store, pageId, deps.now, (current) =>
+    withStatus(current, status, observedAt),
+  );
+  if (written?.status !== status || written.statusAt !== observedAt) return { kind: 'UNAVAILABLE', status };
+  // A successful run that changed nothing does not record when it read the page, so this older
+  // failure may have just replaced a newer success. Confirm with a fresh read (cheap: only on a
+  // status change); if the page is readable, record that and retry the job so it runs.
+  const confirmedAt = deps.now();
+  const again = await deps.pages.read(pageId);
+  if (!again.ok) return { kind: 'UNAVAILABLE', status };
+  await updateRunbook(deps.store, pageId, deps.now, (current) => withStatus(current, 'ACTIVE', confirmedAt));
+  throw new TransientError(CONFLICT_STATUS);
 }
 
 /**

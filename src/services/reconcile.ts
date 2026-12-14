@@ -14,19 +14,45 @@ const MAX_PAGES = 50;
 const needsRuns = (r: Runbook): boolean =>
   r.status !== 'UNSUPPORTED_LIVE_DOC' && ((r.suite?.length ?? 1) > 0 || r.latestRunKey !== undefined);
 
-/** One RECONCILE job per runbook that has tests or a published run, up to the sweep limit. */
+/**
+ * One RECONCILE job per runbook that has tests or a published run, up to the sweep limit. Sweeps
+ * walk the runbooks in page-ID order and continue where the previous sweep stopped, wrapping
+ * around, so every runbook is reached within ceil(n / limit) sweeps however many there are.
+ */
 export async function reconcileJobs(store: Store): Promise<RunJob[]> {
+  const start = await store.getReconcilePosition();
   const jobs: RunJob[] = [];
-  let cursor: string | undefined;
+  let examined: string | undefined;
   let pages = 0;
-  do {
-    const page = await store.listRunbooks(cursor);
-    pages += 1;
-    for (const runbook of page.runbooks.filter(needsRuns)) {
-      if (jobs.length >= MAX_RECONCILED_RUNBOOKS) return jobs;
-      jobs.push({ pageId: runbook.pageId, trigger: 'RECONCILE' });
-    }
-    cursor = page.cursor;
-  } while (cursor && pages < MAX_PAGES);
+  // First the runbooks after the stored position, then from the beginning up to it.
+  for (const after of start === undefined ? [undefined] : [start, undefined]) {
+    let cursor: string | undefined;
+    let wrapped = false;
+    do {
+      if (pages >= MAX_PAGES) {
+        await store.setReconcilePosition(examined ?? start);
+        return jobs;
+      }
+      const page = await store.listRunbooksAfter(after, cursor);
+      pages += 1;
+      for (const runbook of page.runbooks) {
+        if (after === undefined && start !== undefined && runbook.pageId > start) {
+          wrapped = true; // back where this sweep began
+          break;
+        }
+        if (needsRuns(runbook)) {
+          if (jobs.length >= MAX_RECONCILED_RUNBOOKS) {
+            await store.setReconcilePosition(examined ?? start);
+            return jobs;
+          }
+          jobs.push({ pageId: runbook.pageId, trigger: 'RECONCILE' });
+        }
+        examined = runbook.pageId;
+      }
+      cursor = page.cursor;
+    } while (cursor && !wrapped);
+  }
+  // A complete sweep: the next one starts from the beginning.
+  await store.setReconcilePosition(undefined);
   return jobs;
 }

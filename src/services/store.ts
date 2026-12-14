@@ -29,6 +29,11 @@ export interface Store {
   replaceRunbook(next: Runbook, expectedUpdatedAt: string): Promise<boolean>;
   /** One page of runbooks, from an index. */
   listRunbooks(cursor?: string): Promise<RunbookPage>;
+  /** One page of runbooks in page-ID order, starting after `after` (the key index). */
+  listRunbooksAfter(after: string | undefined, cursor?: string): Promise<RunbookPage>;
+  /** Where the next reconciliation sweep continues: the last page ID it examined, if any. */
+  getReconcilePosition(): Promise<string | undefined>;
+  setReconcilePosition(after: string | undefined): Promise<void>;
 
   getTestCase(testId: string): Promise<TestCase | undefined>;
   createTestCase(testCase: TestCase): Promise<boolean>;

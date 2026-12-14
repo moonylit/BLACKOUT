@@ -11,6 +11,9 @@ interface IndexDef {
   readonly range: string;
 }
 
+/** Forge's automatic key index on every entity (range = the key). */
+const BY_KEY = 'by-key';
+
 /** Indexes as declared in manifest.yml. */
 const INDEXES: Readonly<Record<string, Readonly<Record<string, IndexDef>>>> = {
   runbook: { status: { partition: [], range: 'status' } },
@@ -39,7 +42,7 @@ interface Failure {
   readonly afterApply: boolean;
 }
 
-export type KvsPath = 'entity/get' | 'entity/set' | 'entity/query' | 'transaction';
+export type KvsPath = 'get' | 'set' | 'entity/get' | 'entity/set' | 'entity/query' | 'transaction';
 
 export interface KvsRequestLog {
   readonly path: KvsPath;
@@ -105,6 +108,8 @@ function conditionsHold(stored: Value | undefined, conditions: unknown): boolean
 
 export class FakeKvs {
   private readonly tables: Tables = new Map();
+  /** Plain key-value storage (outside custom entities). */
+  private readonly plain = new Map<string, unknown>();
   private indexView: Tables = new Map();
   private lagging = false;
   private readonly hooks = new Map<string, (() => Promise<void>)[]>();
@@ -205,6 +210,7 @@ export class FakeKvs {
   }
 
   private entitiesOf(path: KvsPath, request: Value): string[] {
+    if (path === 'get' || path === 'set') return [];
     if (path !== 'transaction') return [String(request.entityName)];
     const ops = [
       ...((request.set as Value[] | undefined) ?? []),
@@ -219,6 +225,14 @@ export class FakeKvs {
 
   private apply(path: KvsPath, request: Value): unknown {
     switch (path) {
+      case 'get': {
+        const key = String(request.key);
+        if (!this.plain.has(key)) throw new KvsFailure(404, 'KEY_NOT_FOUND');
+        return { key, value: clone(this.plain.get(key)) };
+      }
+      case 'set':
+        this.plain.set(String(request.key), clone(request.value));
+        return undefined;
       case 'entity/get':
         return this.get(request);
       case 'entity/set':
@@ -271,16 +285,18 @@ export class FakeKvs {
 
   private query(request: Value): unknown {
     const entityName = String(request.entityName);
-    const index = INDEXES[entityName]?.[String(request.indexName)];
+    const byKey = request.indexName === BY_KEY;
+    const index = byKey ? { partition: [], range: '' } : INDEXES[entityName]?.[String(request.indexName)];
     if (!index) throw new KvsFailure(400, 'INDEX_NOT_FOUND');
     const partition = (request.partition as unknown[] | undefined) ?? [];
     const range = request.range as Condition | undefined;
     const limit = Math.min(Number(request.limit ?? DEFAULT_QUERY_LIMIT), MAX_QUERY_LIMIT);
+    const rangeOf = (key: string, v: Value): unknown => (byKey ? key : v[index.range]);
     const rows = [...this.table(this.lagging ? this.indexView : this.tables, entityName)]
       .filter(([, v]) => index.partition.every((attr, i) => v[attr] === partition[i]))
-      .filter(([, v]) => v[index.range] !== undefined)
-      .filter(([, v]) => !range || matches(v[index.range], range))
-      .sort(([ka, a], [kb, b]) => compare(a[index.range], b[index.range]) || compare(ka, kb));
+      .filter(([k, v]) => rangeOf(k, v) !== undefined)
+      .filter(([k, v]) => !range || matches(rangeOf(k, v), range))
+      .sort(([ka, a], [kb, b]) => compare(rangeOf(ka, a), rangeOf(kb, b)) || compare(ka, kb));
     if (request.sort === 'DESC') rows.reverse();
     const start = request.cursor === undefined ? 0 : Number(request.cursor);
     const page = rows.slice(start, start + limit);

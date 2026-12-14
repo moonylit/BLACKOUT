@@ -1,4 +1,5 @@
-import { Filter, FilterConditions, kvs } from '@forge/kvs';
+import { Filter, FilterConditions, kvs, WhereConditions } from '@forge/kvs';
+import { z } from 'zod';
 import {
   RunbookSchema,
   StoredRevisionSchema,
@@ -21,6 +22,11 @@ const TEST_REVISION = 'test_revision';
 const TEST_RUN = 'test_run';
 /** Largest page a query returns. */
 const QUERY_PAGE = 100;
+/** Forge's automatic index on each entity's key. */
+const BY_KEY = 'by-key';
+/** Plain KVS key holding where the next reconciliation sweep continues. */
+const RECONCILE_POSITION = 'reconcile-position';
+const ReconcilePositionSchema = z.object({ after: z.string().min(1).optional() });
 /** Pages read for one page's tests: covers MAX_OPEN_TESTS_PER_PAGE plus retired tests. */
 const MAX_TEST_QUERY_PAGES = 20;
 
@@ -77,6 +83,25 @@ export const kvsStore: Store = {
       runbooks: page.results.flatMap((r) => parsed<Runbook>(RunbookSchema, r.value) ?? []),
       ...(page.nextCursor ? { cursor: page.nextCursor } : {}),
     };
+  },
+
+  async listRunbooksAfter(after, cursor) {
+    let query = kvs.entity<Runbook>(RUNBOOK).query().index(BY_KEY).limit(QUERY_PAGE);
+    if (after !== undefined) query = query.where(WhereConditions.greaterThan(after));
+    if (cursor !== undefined) query = query.cursor(cursor);
+    const page = await query.getMany();
+    return {
+      runbooks: page.results.flatMap((r) => parsed<Runbook>(RunbookSchema, r.value) ?? []),
+      ...(page.nextCursor ? { cursor: page.nextCursor } : {}),
+    };
+  },
+
+  async getReconcilePosition() {
+    const stored = ReconcilePositionSchema.safeParse(await kvs.get(RECONCILE_POSITION));
+    return stored.success ? stored.data.after : undefined;
+  },
+  async setReconcilePosition(after) {
+    await kvs.set(RECONCILE_POSITION, after === undefined ? {} : { after });
   },
 
   async getTestCase(testId) {

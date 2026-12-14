@@ -6,7 +6,7 @@ import type { TestRun } from '../domain/records';
 import { normalise } from '../engine/adf';
 import { approveTest, createDraft, pageState, retireTest, type AuthoringDeps } from './authoring';
 import { ServiceError, TransientError } from './errors';
-import { reconcileJobs } from './reconcile';
+import { MAX_RECONCILED_RUNBOOKS, reconcileJobs } from './reconcile';
 import { runPage, type RunDeps, type RunOutcome } from './runs';
 import { EVIDENCE_TRIMMED, MAX_RUN_BYTES } from './runSize';
 
@@ -275,6 +275,35 @@ describe('availability (M6)', () => {
     expect(store.runbooks.get(PAGE)?.status).toBe('ACTIVE');
   });
 
+  test('a failed read does not override a later successful read that changed nothing', async () => {
+    const { store, pages, authoring, deps } = setup();
+    await addTest(authoring, 0);
+    ran(await runPage(deps, PAGE, 'EVENT'));
+    // Run A reads the page while access briefly fails; before A records that, run B reads it
+    // successfully, finds the same run and leaves the status as it was.
+    const read = pages.read.bind(pages);
+    const getRunbook = store.getRunbook.bind(store);
+    let armed = false;
+    let interleaved: RunOutcome | undefined;
+    pages.read = async (id, version) => {
+      const result = await read(id, version);
+      if (!result.ok && !interleaved) armed = true;
+      return result;
+    };
+    store.getRunbook = async (id) => {
+      if (armed) {
+        armed = false;
+        pages.currentStatus = null;
+        interleaved = await runPage(deps, PAGE, 'EVENT');
+      }
+      return getRunbook(id);
+    };
+    pages.currentStatus = 403;
+    await expect(runPage(deps, PAGE, 'EVENT')).rejects.toBeInstanceOf(TransientError);
+    expect(interleaved?.kind).toBe('EXISTING');
+    expect(store.runbooks.get(PAGE)?.status).toBe('ACTIVE');
+  });
+
   test('an event for a version the API does not show yet is retried', async () => {
     const { authoring, deps } = setup();
     await addTest(authoring, 0);
@@ -312,5 +341,56 @@ describe('availability (M6)', () => {
     };
     await expect(runPage(stale, PAGE, 'EVENT')).rejects.toBeInstanceOf(TransientError);
     expect(store.runbooks.get(PAGE)?.epoch).toBe(0);
+  });
+});
+
+describe('fair reconciliation', () => {
+  function seed(store: MemoryStore, count: number, needsRun: (i: number) => boolean = () => true): void {
+    for (let i = 0; i < count; i += 1) {
+      const pageId = String(100000 + i);
+      store.runbooks.set(pageId, {
+        pageId,
+        spaceId: '100',
+        title: `Runbook ${String(i)}`,
+        suiteRevision: 'r0',
+        suiteSeq: 1,
+        latestRunOrder: '0',
+        health: { pass: 0, fail: 0, review: 0, total: 0 },
+        status: 'ACTIVE',
+        createdAt: '2026-12-14T00:00:00.000Z',
+        updatedAt: '2026-12-14T00:00:00.000Z',
+        suite: needsRun(i) ? [{ testId: `t${String(i)}`, revision: 1 }] : [],
+        epoch: 0,
+      });
+    }
+  }
+
+  test('runbooks beyond one sweep are reached by the following sweeps', async () => {
+    const store = new MemoryStore();
+    const count = MAX_RECONCILED_RUNBOOKS * 2 + 37;
+    seed(store, count);
+    // Successive sweeps continue one rotation in page-ID order, so each runbook is reached
+    // once per ceil(count / sweep size) sweeps, however many runbooks there are.
+    const ids = [...store.runbooks.keys()].sort();
+    const visited: string[] = [];
+    let sweeps = 0;
+    while (visited.length < count + 50) {
+      const jobs = await reconcileJobs(store);
+      sweeps += 1;
+      expect(jobs.length).toBeGreaterThan(0);
+      expect(jobs.length).toBeLessThanOrEqual(MAX_RECONCILED_RUNBOOKS);
+      visited.push(...jobs.map((j) => j.pageId));
+    }
+    expect(visited).toEqual(visited.map((_, i) => ids[i % count]));
+    expect(sweeps).toBeGreaterThan(2);
+  });
+
+  test('a sweep wraps around once and skips runbooks without tests', async () => {
+    const store = new MemoryStore();
+    seed(store, 9, (i) => i % 3 !== 0);
+    store.reconcilePosition = '100004';
+    const jobs = (await reconcileJobs(store)).map((j) => j.pageId);
+    expect(jobs).toEqual(['100005', '100007', '100008', '100001', '100002', '100004']);
+    expect(store.reconcilePosition).toBeUndefined();
   });
 });

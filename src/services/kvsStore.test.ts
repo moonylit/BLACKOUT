@@ -180,3 +180,37 @@ describe('pagination (M5)', () => {
     expect(await kvsStore.listTestCases(PAGE)).toHaveLength(150);
   });
 });
+
+describe('reconciliation position (key index and plain storage)', () => {
+  test('lists runbooks after a page ID in key order and keeps the sweep position', async () => {
+    for (const pageId of ['3', '1', '2', '4']) {
+      const record: Runbook = {
+        pageId,
+        spaceId: '100',
+        title: 'Runbook',
+        suiteRevision: 'r0',
+        suiteSeq: 0,
+        latestRunOrder: '0',
+        health: { pass: 0, fail: 0, review: 0, total: 0 },
+        status: 'ACTIVE',
+        createdAt: '2026-12-14T00:00:00.000Z',
+        updatedAt: '2026-12-14T00:00:00.000Z',
+        epoch: 0,
+      };
+      kvs.put('runbook', pageId, record);
+    }
+    expect((await kvsStore.listRunbooksAfter('2')).runbooks.map((r) => r.pageId)).toEqual(['3', '4']);
+    expect((await kvsStore.listRunbooksAfter(undefined)).runbooks.map((r) => r.pageId)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+    ]);
+
+    expect(await kvsStore.getReconcilePosition()).toBeUndefined();
+    await kvsStore.setReconcilePosition('3');
+    expect(await kvsStore.getReconcilePosition()).toBe('3');
+    await kvsStore.setReconcilePosition(undefined);
+    expect(await kvsStore.getReconcilePosition()).toBeUndefined();
+  });
+});
