@@ -168,24 +168,24 @@ Input is the page's ADF (`body-format=atlas_doc_format`), parsed as JSON. No HTM
 
 `{ blockId, sectionPath[], kind: paragraph|listItem|codeBlock|panel|tableCell|heading, panelType?, listOrdinal?, text, codeSpans[], order }`
 
-`blockId` is a hash of `sectionPath + kind + text + occurrence` (the n-th identical block in that section), so identical content keeps its ID across versions and repeated steps stay distinct. Include and excerpt-include macros are not expanded; their presence adds the warning `UNEVALUATED_INCLUDED_CONTENT` to the run instead of silently failing. Text is NFC-normalised, whitespace-collapsed and lower-cased for prose matching; code spans and code blocks keep their exact case.
+`blockId` is a hash of `sectionPath + kind + text + occurrence` (the n-th identical block in that section), so identical content keeps its ID across versions and repeated steps stay distinct. Include and excerpt-include macros are not expanded; their presence adds the warning `UNEVALUATED_INCLUDED_CONTENT` to the run, with the section each one sits in, instead of silently failing. Struck-through text is dropped. Work is bounded: nesting deeper than 64 levels, blocks beyond 50,000, text beyond 20,000 characters per block or 2,000,000 per page are not read and add `CONTENT_TRUNCATED`; malformed heading levels are clamped to 1–6. List-item text after a nested list keeps its place after that list. Text is NFC-normalised, whitespace-collapsed and lower-cased for prose matching; code spans and code blocks keep their exact case.
 
 ### 6.2 Assertion types
 Each assertion is a Zod discriminated union:
 
 | Kind | Example | Rule |
 | --- | --- | --- |
-| `command` | `kubectl rollout restart deploy/payments` | Exact, case-sensitive match inside code or inline code; arguments are tokenised; a match inside a prohibition does not count |
-| `action` | verb *drain*, object *payment queue*, aliases *flush the payment queue* | Phrase match on light-stemmed tokens with approved aliases, within one block |
+| `command` | `kubectl rollout restart deploy/payments` | Exact, case-sensitive match inside code or inline code; arguments are tokenised with quotes kept whole, and separators or `#` inside quotes do not split a command. Extra arguments make the match approximate unless allowed, and even then only flags and their values may be added. In a transcript with `$` prompts, unprompted lines are output |
+| `action` | verb *drain*, object *payment queue*, aliases *flush the payment queue* | Phrase match on light-stemmed tokens with approved aliases, within one block. An extra content word inside the phrase or directly after it ("payment retry queue", "payment queue replica") makes the match approximate |
 | `configKey` | `PAYMENT_RETRY_LIMIT = 3` | Exact key; optional expected value |
 | `threshold` | refund approval ≥ ₹10,000 | Parses ₹/$/€, commas, `k`, `lakh`; the value must equal the approved one; a different value is FAIL with reason `THRESHOLD_MISMATCH` |
 | `order` | A before B | Both must PASS and A's block must come first (ordered-list index, then document order) |
 | `absent` | must not instruct "restart the primary database" | FAIL if an affirmative instruction is present |
 
-Any assertion may add `scope` (heading path or condition phrase such as "if replication lag > 30 s") that limits matching to blocks in that section or condition.
+Any assertion may add `scope`: a heading path, matched as whole headings ignoring numbering, and/or a condition such as "if replication lag > 30 s". A condition is parsed into a subject, comparator and quantity (units normalised, reversed operands and "unless" handled), and each match is bound to the conditions that actually govern it: a leading "If …," or trailing "… if …" in its sentence, "otherwise" after a previous condition, a "…:" lead-in or a heading. Only compound conditions, a different boundary (> vs ≥) or a missing value are uncertain; a different value, direction or subject, or no condition at all, is a mismatch (for `absent`, an unconditional instruction also applies under the condition).
 
 ### 6.3 Polarity and context
-For every match the engine classifies its clause as `AFFIRMATIVE`, `PROHIBITED` (never, do not, don't, must not, avoid, under no circumstances…), `HEDGED` (optionally, if needed, may) or `NON_INSTRUCTIONAL` (inside a quote, a sample log or a "what not to do" heading). Warning and error panels with a prohibitive cue count as `PROHIBITED`.
+For every match the engine classifies its clause as `AFFIRMATIVE`, `PROHIBITED` (never, do not, don't, must not, avoid, under no circumstances…, and withdrawn steps: "ignore the old instruction to", "(removed)", "has been removed", "Removed:"), `HEDGED` (optionally, if needed, if you want, not required, may) or `NON_INSTRUCTIONAL` (inside a quote, a sample log or a "what not to do" heading; a question; history such as "previously" or a past-tense report; a step that is only the premise of a condition). Repeated negations for emphasis ("never, never") count once; a genuine double negative ("do not skip") affirms. A paragraph that ends with ":" or refers forward ("the command below") colours what follows. In warning and error panels only prohibitions and imperatives instruct; descriptions are non-instructional.
 
 | Evidence | Outcome |
 | --- | --- |
@@ -197,6 +197,12 @@ For every match the engine classifies its clause as `AFFIRMATIVE`, `PROHIBITED` 
 | Threshold value equal but comparator different (> vs ≥) | REVIEW REQUIRED |
 | Several different values for one threshold | REVIEW REQUIRED |
 | `absent`: no affirmative match / affirmative match / only hedged match | PASS / FAIL / REVIEW REQUIRED |
+| Only approximate matches (`WORDING_DIFFERS`), for any assertion including `absent` | REVIEW REQUIRED |
+| Matches only under a different condition, or with no condition (`CONDITION_MISMATCH`) | FAIL |
+| Matches whose condition cannot be confirmed (`CONDITION_UNCERTAIN`) | REVIEW REQUIRED |
+| Reversed or unresolved comparison ("must not be more than") | REVIEW REQUIRED |
+| `order`: both steps match the same text, or a step lies outside the order's own scope | REVIEW REQUIRED |
+| "Not found" or `absent` PASS while included or truncated content in scope is unread | REVIEW REQUIRED |
 
 Test outcome: any FAIL → FAIL, else any REVIEW → REVIEW, else PASS.
 
