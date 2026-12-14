@@ -90,7 +90,7 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 | ☐ H2 | Security review | Forge security review + independent audit; no CRITICAL/HIGH open |
 | ☐ H3 | Release readiness | `forge-app-review` skill; scopes final; `forge eligibility` eligible |
 | ☐ H4 | Cost check | Usage for a full demo day is inside the free allowance |
-| ☐ H5 | Remove the development harness (D-025) | No webtrigger in the manifest, harness code and `BLACKOUT_DEV_TOKEN` removed; `forge eligibility` shows Runs on Atlassian again |
+| ☑ H5 | Remove the development harness (D-025) | No webtrigger in the manifest, harness code and `BLACKOUT_DEV_TOKEN` removed; `forge eligibility` shows Runs on Atlassian again |
 
 ## M7 — Submission (Dec 21; Dec 22 buffer)
 

@@ -58,6 +58,7 @@ On regression, every version between the last passing and the current one is eva
 
 ## D-019 Approval publishes; everything else stays restricted — Accepted 2026-12-13
 Approval requires explicit confirmation that the test's title, procedure and assertions will be shown to everyone who can view the runbook. Without it the test is not approved. Drafts, incident excerpts and summaries stay restricted to users who can browse every source incident. No fallback store (for example Jira issue properties) holds incident-derived content until its access control is verified.
+Implemented: an incident-derived draft (and a draft-only test's title) is shown only to page editors who can browse every source issue, and approving it needs a second confirmation that the incident-derived content is published. Until incident ingestion adds a Jira scope, the issue check refuses every source. Permission checks fail closed: 401, 403 and 404 deny; 429, 5xx and network failures are retried briefly and then reported as "busy", never as a denial.
 
 ## D-020 Page-level authorization on inputs and listings — Accepted 2026-12-13
 Every page ID taken from input and every runbook listing is checked per page as the user; pages the user cannot view are omitted.
@@ -75,7 +76,8 @@ P0 editor: one simple form per assertion kind, alias list, check against the cur
 ## D-024 No trashed/deleted page triggers; hourly reconciliation — Accepted 2026-12-13
 Those events require `write:confluence-content`. Trashed or deleted pages are detected on the next read. An hourly scheduled job reruns active runbooks whose current version has no run, covering dropped or late events.
 
-## D-025 Development harness webtrigger — Accepted 2026-12-14 (temporary)
+## D-025 Development harness webtrigger — Accepted 2026-12-14 (temporary); removed 2026-12-14
+Removed: the webtrigger, its function, its handler, the demo-page helper, its synthetic authorization and the `write:page:confluence` scope are deleted.
 Approved for development testing only; it is removed completely before submission (task H5). A webtrigger lets the end-to-end check run without a browser: create a demo page, switch it between fixture versions, seed and approve the payments tests, run, and read sanitised status. It answers 404 unless the `x-blackout-dev-token` header matches the encrypted `BLACKOUT_DEV_TOKEN` variable, which is set only in the development environment. It edits only pages whose title starts with "BLACKOUT demo:" and returns no page text or account IDs. Removal covers the manifest module and function, `src/handlers/devHarness.ts`, `src/services/demoPages.ts` if nothing else uses it, and the environment variable.
 
 ## D-026 Attribution only for page edits — Accepted 2026-12-14
