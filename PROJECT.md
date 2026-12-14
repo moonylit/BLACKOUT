@@ -85,8 +85,8 @@ Test outcomes are never hardcoded. Cleanup removes only objects created by the d
 1. Payments recovery runbook shows **7/7 passing**.
 2. An engineer edits the page and deletes a critical recovery instruction.
 3. BLACKOUT detects the new page version.
-4. A test derived from a historical incident fails.
-5. Status changes to **6/7**.
+4. Two tests fail: the drain step derived from a historical incident, and the order check that depends on it.
+5. Status changes to **5/7**.
 6. BLACKOUT shows the removed instruction, the version and editor, and the incident evidence.
 7. A Jira remediation task is created (no duplicates on rerun).
 8. The Rovo agent explains the failure and recommends a fix.

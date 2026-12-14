@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { runKey } from '../engine/runIdentity';
-import { rejectionPaths, toPageJob } from './pageEvent';
+import { RunJobSchema, rejectionPaths, toPageJob } from './pageEvent';
 
 const event = (overrides: Record<string, unknown> = {}, content: Record<string, unknown> = {}) => ({
   eventType: 'avi:confluence:updated:page',
@@ -60,7 +60,7 @@ describe('self-generated events (D-028)', () => {
     const key = (payload: unknown) => {
       const job = toPageJob(payload);
       if (!job) throw new Error('expected a job');
-      return runKey({ ...job, suiteRevision: 'suite-1', evaluatorVersion: '1.0.0' });
+      return runKey({ ...job, epoch: 0, suiteSeq: 1, suiteRevision: 'suite-1', evaluatorVersion: '1.0.0' });
     };
     expect(key(event({ selfGenerated: true }))).toBe(key(event({ selfGenerated: false })));
     expect(key(event({}, { version: { number: 5 } }))).not.toBe(key(event()));
@@ -79,5 +79,21 @@ describe('rejectionPaths', () => {
   test('names the failing fields without their values', () => {
     expect(rejectionPaths(event({}, { id: 'secret-value' }))).toEqual(['content.id']);
     expect(rejectionPaths(event())).toEqual([]);
+  });
+});
+
+describe('RunJobSchema', () => {
+  test('defaults older page-event messages to EVENT and accepts suite changes', () => {
+    expect(RunJobSchema.parse({ pageId: '1', pageVersion: 2, live: false })).toEqual({
+      pageId: '1',
+      pageVersion: 2,
+      live: false,
+      trigger: 'EVENT',
+    });
+    expect(RunJobSchema.parse({ pageId: '1', trigger: 'TEST_CHANGE' })).toEqual({
+      pageId: '1',
+      trigger: 'TEST_CHANGE',
+    });
+    expect(RunJobSchema.safeParse({ pageId: '1', trigger: 'RUN_NOW' }).success).toBe(false);
   });
 });

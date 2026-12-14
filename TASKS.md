@@ -28,13 +28,13 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 
 | ID | Task | Acceptance |
 | --- | --- | --- |
-| ☐ E1 | Zod schemas for assertions, tests, runs | Round-trip and rejection tests for every type |
-| ☐ E2 | ADF normaliser | Fixtures for headings, nested lists, panels, code, tables, expand, status macros; stable `blockId` across versions; repeated identical blocks get distinct IDs; include macros produce `UNEVALUATED_INCLUDED_CONTENT` |
-| ☐ E3 | Matchers: command, action + aliases, configKey, threshold, order, absent, scope | Unit tests per matcher incl. case-sensitive commands, currency parsing, ordering, comparator mismatch → REVIEW, hedged `absent` → REVIEW |
-| ☐ E4 | Polarity: prohibition, hedging, non-instructional context, warning panels | "Never drain the payment queue" fails a drain test; command in a warning does not pass |
-| ☐ E5 | Evaluator + outcome aggregation + reason codes + explanations | Same input → byte-identical output (hash) over 100 runs |
-| ☐ E6 | Regression classifier and attribution | Every cell of the transition table tested; `lastPassingVersion` survives revision edits and REVIEW; skipped versions are evaluated; attribution is VERIFIED only when all were read, otherwise a range with no editor |
-| ☐ E7 | Golden fixture suite | Payments runbook v1–v4 fixtures with expected results; `EVALUATOR_VERSION` bump required when goldens change |
+| ☑ E1 | Zod schemas for assertions, tests, runs | Round-trip and rejection tests for every type |
+| ☑ E2 | ADF normaliser | Fixtures for headings, nested lists, panels, code, tables, expand, status macros; stable `blockId` across versions; repeated identical blocks get distinct IDs; include macros produce `UNEVALUATED_INCLUDED_CONTENT` |
+| ☑ E3 | Matchers: command, action + aliases, configKey, threshold, order, absent, scope | Unit tests per matcher incl. case-sensitive commands, currency parsing, ordering, comparator mismatch → REVIEW, hedged `absent` → REVIEW |
+| ☑ E4 | Polarity: prohibition, hedging, non-instructional context, warning panels | "Never drain the payment queue" fails a drain test; command in a warning does not pass |
+| ☑ E5 | Evaluator + outcome aggregation + reason codes + explanations | Same input → byte-identical output (hash) over 100 runs |
+| ☑ E6 | Regression classifier and attribution | Every cell of the transition table tested; `lastPassingVersion` survives revision edits and REVIEW; skipped versions are evaluated; attribution is VERIFIED only when all were read, otherwise a range with no editor. Engine side done 2026-12-14 (`attributionRange`, `attribute`); fetching each version is part of the run service |
+| ☑ E7 | Golden fixture suite | Payments runbook v1–v4 fixtures with expected results; `EVALUATOR_VERSION` bump required when goldens change |
 
 ## M2 — Ingestion and authoring (Dec 14–15) · P0
 
@@ -43,7 +43,7 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 | ☐ A1 | Incident reader | Reads resolved incidents (JQL bounded by project), description, resolution, comments, as user; handles missing and restricted issues |
 | ☐ A2 | Deterministic step extraction | Finds recovery sections and commands in 5 demo incidents plus 3 differently formatted ones; each candidate carries a source excerpt |
 | ☐ A3 | Jira issue panel: candidates → minimal assertion editor → draft | One form per kind, alias list, check against current runbook (D-023); keyboard accessible; drafts visible only to users who can browse all source incidents |
-| ☐ A4 | Manual test creation | Test with no incident source can be created and approved |
+| ☐ A4 | Manual test creation | Test with no incident source can be created and approved. Service, resolvers and form done 2026-12-14 and unit-tested; browser flow not yet verified |
 | ☐ A5 | Approval workflow | Server-side: page edit, browse on every source incident, and explicit publication confirmation (D-009, D-019); without confirmation the test stays restricted; approval creates immutable revision and bumps suite revision and sequence |
 | ☐ A6 | Approved aliases editing | Alias added → previously failing paraphrase passes on rerun |
 
@@ -51,7 +51,7 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 
 | ID | Task | Acceptance |
 | --- | --- | --- |
-| ☐ R1 | Run service (shared by event, Run now, test change) | Idempotent run key; approving a test reruns the same page version; older runs never move the latest pointer back (D-017) |
+| ☑ R1 | Run service (shared by event, Run now, test change) | Idempotent run key; approving a test reruns the same page version; older runs never move the latest pointer back (D-017). Done 2026-12-14; event and test-change runs verified on the site, stale-write guard unit-tested |
 | ☐ R2 | Page triggers → queue → consumer + hourly reconciliation | Edit page → new run within event latency; duplicate and out-of-order events do not overwrite newer results; a dropped event is recovered by the hourly job |
 | ☐ R3 | Run now | Completes < 10 s for 7 tests (measured) |
 | ☐ R4 | Deleted, trashed, restricted pages and live docs | Detected on read (no trashed/deleted triggers, D-024); ORPHANED / INACCESSIBLE / UNSUPPORTED_LIVE_DOC with clear UI state |
@@ -90,6 +90,7 @@ Pure TypeScript, no platform needed; built in parallel with M2.
 | ☐ H2 | Security review | Forge security review + independent audit; no CRITICAL/HIGH open |
 | ☐ H3 | Release readiness | `forge-app-review` skill; scopes final; `forge eligibility` eligible |
 | ☐ H4 | Cost check | Usage for a full demo day is inside the free allowance |
+| ☑ H5 | Remove the development harness (D-025) | No webtrigger in the manifest, harness code and `BLACKOUT_DEV_TOKEN` removed; `forge eligibility` shows Runs on Atlassian again |
 
 ## M7 — Submission (Dec 21; Dec 22 buffer)
 

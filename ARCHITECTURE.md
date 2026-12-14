@@ -39,11 +39,11 @@ Jira                                  Confluence
 | `rovo:agent` + `action` modules | Explain failures, propose tests, create remediations | verified (docs); spike F6 |
 | `llm` | **Not used** (D-006) | — |
 
-Not used: `webtrigger` (no external callers), `remotes`, `providers`, external `fetch` permissions, Forge SQL, Object Store, and the trashed/deleted page triggers (they require the broad `write:confluence-content` scope; trashed or deleted pages are detected on the next read instead, D-024).
+Not used: `webtrigger` (the temporary development harness, D-025, has been removed), `remotes`, `providers`, external `fetch` permissions, Forge SQL, Object Store, and the trashed/deleted page triggers (they require the broad `write:confluence-content` scope; trashed or deleted pages are detected on the next read instead, D-024).
 
 The manifest is validated with `forge lint` against the current reference; this table is the contract it must satisfy. Custom entities are added to the BLACKOUT app only after the schema is proven in the isolated feasibility app (D-021), because deployed entities and attributes cannot be deleted.
 
-**Installation.** Confluence installs first; Jira must then be connected to the same installation. The UI shows a "Jira not connected" state wherever Jira data is needed, and the configuration instructions walk judges through both steps.
+**Installation.** Confluence installs first; Jira must then be connected to the same installation. The UI shows a "Jira not connected" state wherever Jira data is needed, and the configuration instructions walk judges through both steps. Runs read runbooks as the app, so each runbook's space must give the BLACKOUT app the Viewer role (space settings, permissions for apps); without it every read returns 404 and the runbook shows ORPHANED.
 
 ## 3. Permissions (least privilege)
 
@@ -53,7 +53,7 @@ Scopes verified with `get-api-required-scopes`:
 | --- | --- |
 | `GET /wiki/api/v2/pages/{id}` (incl. `?version=N&body-format=atlas_doc_format`) | `read:page:confluence` |
 | `GET /wiki/api/v2/pages/{id}/versions` | `read:page:confluence` |
-| `POST /wiki/api/v2/pages` (demo setup only) | `write:page:confluence` |
+| `POST /wiki/api/v2/pages` (demo setup, not built yet) | `write:page:confluence` |
 | `DELETE /wiki/api/v2/pages/{id}` (demo cleanup only) | `delete:page:confluence` |
 | `POST /wiki/rest/api/content/{id}/permission/check` | `read:confluence-content.permission` |
 | Page events | `read:confluence-content.summary` |
@@ -62,7 +62,7 @@ Scopes verified with `get-api-required-scopes`:
 | Forge storage | `storage:app` |
 | To confirm at S2 with `get-api-required-scopes`: list spaces and projects for demo selection, page labels for the demo label | — |
 
-Declared today: `read:confluence-content.summary` only (page events). Each other scope is added with the first feature that calls it: `storage:app` and `read:page:confluence` with the run service, `read:confluence-content.permission` with authoring, `write:page:confluence` and `delete:page:confluence` with demo setup and cleanup, `read:jira-work` with the incident reader, `write:jira-work` with remediation and demo incidents.
+Declared today: `read:confluence-content.summary` (page events), `storage:app` and `read:page:confluence` (run service), and `read:confluence-content.permission` (authoring). Each other scope is added with the first feature that calls it: `write:page:confluence` with demo setup, `delete:page:confluence` with demo cleanup, `read:jira-work` with the incident reader, `write:jira-work` with remediation and demo incidents.
 
 Final list is produced by `forge lint` plus `get-api-required-scopes` for every REST call. Adding a scope after release forces admin re-consent, so the list is fixed before the first shared install.
 
@@ -95,10 +95,15 @@ type Transition = 'NEW' | 'STILL_PASSING' | 'REGRESSED' | 'FIXED' | 'STILL_FAILI
 
 interface Runbook {            // entity "runbook", key = pageId
   pageId: string; spaceId: string; title: string;
+  suite: { testId: string; revision: number }[]; // authoritative approved suite, read directly (≤ 100)
   suiteRevision: string;       // sha256 of sorted (testId, revision) of APPROVED tests: identity
   suiteSeq: number;            // +1 on every suite change: ordering (a hash cannot be ordered)
-  latestRunOrder?: string;     // highest runOrder written; conditional update only moves forward
-  health: { pass: number; fail: number; review: number; total: number };
+  latestRunOrder: string;      // highest runOrder published; only moves forward
+  latestRunKey?: string;       // the published run, read directly (no index)
+  health: { pass: number; fail: number; review: number; total: number }; // current suite only; total − counted = pending
+  epoch: number;               // +1 when the page's version history was rewritten (D-029)
+  statusAt?: string;           // when `status` was observed; older observations never win
+  updatedAt: string;           // strictly increasing; every write is conditional on it (D-029)
   remediation: { projectKey: string; issueTypeId: string; auto: boolean }; // auto defaults false
   status: 'ACTIVE' | 'ORPHANED' | 'INACCESSIBLE' | 'UNSUPPORTED_LIVE_DOC';
 }
@@ -125,13 +130,14 @@ interface SourceRef {          // evidence pointer; excerpt kept short (≤ 500 
   commentId?: string; excerpt: string; excerptHash: string;
 }
 
-interface TestRun {            // entity "test_run", key = `${pageId}:${pageVersion}:${suiteRevision}:${evaluatorVersion}`
-  runKey: string; pageId: string; pageVersion: number; pageVersionAuthor: string;
+interface TestRun {            // entity "test_run", key = `${pageId}:e${epoch}:${pageVersion}:${suiteSeq}:${suiteRevision}:${evaluatorVersion}`
+  runKey: string; pageId: string; epoch: number; pageVersion: number; pageVersionAuthor: string;
   suiteRevision: string; suiteSeq: number; evaluatorVersion: string;
-  runOrder: string;            // zero-padded `${pageVersion}:${suiteSeq}:${evaluatorVersion}`; index range attribute
-  trigger: 'EVENT' | 'RUN_NOW' | 'TEST_CHANGE' | 'DEMO';
-  startedAt: string; finishedAt: string; contentHash: string;
-  results: TestResult[];       // inline; suite capped at 100 tests to stay < 240 KiB
+  runOrder: string;            // zero-padded `e${epoch}:${pageVersion}:${suiteSeq}:${evaluatorVersion}`; index range attribute
+  trigger: 'EVENT' | 'RUN_NOW' | 'TEST_CHANGE' | 'DEMO' | 'RECONCILE';
+  startedAt: string; finishedAt: string;
+  contentHash: string;         // identity of everything the evaluator reads, structure included
+  results: TestResult[];       // inline; evidence trimmed if the run would exceed 200 KB (EVIDENCE_TRIMMED)
   summary: { pass: number; fail: number; review: number; regressions: number; fixed: number };
 }
 
@@ -157,7 +163,7 @@ interface Remediation {        // entity "remediation", key = dedupeKey
 interface IncidentLink { issueKey: string; testId: string; pageId: string } // entity "incident_link", for the Jira panel
 ```
 
-Indexes: `test_case` by `pageId` (+ status), `test_run` partitioned by `pageId` ranged on `runOrder` ("latest run" = highest `runOrder`), `remediation` by `pageId` and `testId`, `incident_link` by `issueKey`. Storage holds no full documents: only short snippets, hashes and identifiers. A run stays under 240 KiB because the suite is capped at 100 tests, assertions per test at 10 and stored refs per assertion at 3.
+Indexes: `test_case` by `pageId` (+ status), `test_run` partitioned by `pageId` ranged on `runOrder` ("latest run" = highest `runOrder`), `remediation` by `pageId` and `testId`, `incident_link` by `issueKey`. Storage holds no full documents: only short snippets, hashes and identifiers. A run stays under 240 KiB because the suite is capped at 100 tests, assertions per test at 10 and stored refs per assertion at 3, and evidence is trimmed in steps when a run would exceed 200 KB. Index reads (`list*`) may lag, so nothing that decides correctness uses them: the suite and the published run are read directly from the runbook.
 
 **Audience of stored content (D-019).** Page-audience fields (test title, procedure, assertions, run results) are shown to page viewers only after approval with explicit publication. Restricted fields (incident excerpts, incident summaries, unapproved drafts) are returned only to users who can browse every source incident, checked at read time.
 
@@ -168,24 +174,24 @@ Input is the page's ADF (`body-format=atlas_doc_format`), parsed as JSON. No HTM
 
 `{ blockId, sectionPath[], kind: paragraph|listItem|codeBlock|panel|tableCell|heading, panelType?, listOrdinal?, text, codeSpans[], order }`
 
-`blockId` is a hash of `sectionPath + kind + text + occurrence` (the n-th identical block in that section), so identical content keeps its ID across versions and repeated steps stay distinct. Include and excerpt-include macros are not expanded; their presence adds the warning `UNEVALUATED_INCLUDED_CONTENT` to the run instead of silently failing. Text is NFC-normalised, whitespace-collapsed and lower-cased for prose matching; code spans and code blocks keep their exact case.
+`blockId` is a hash of `sectionPath + kind + text + occurrence` (the n-th identical block in that section), so identical content keeps its ID across versions and repeated steps stay distinct. Include and excerpt-include macros are not expanded; their presence adds the warning `UNEVALUATED_INCLUDED_CONTENT` to the run, with the section each one sits in, instead of silently failing. Struck-through text is dropped. Work is bounded: nesting deeper than 64 levels, blocks beyond 50,000, text beyond 20,000 characters per block or 2,000,000 per page are not read and add `CONTENT_TRUNCATED`; malformed heading levels are clamped to 1–6. List-item text after a nested list keeps its place after that list. Text is NFC-normalised, whitespace-collapsed and lower-cased for prose matching; code spans and code blocks keep their exact case.
 
 ### 6.2 Assertion types
 Each assertion is a Zod discriminated union:
 
 | Kind | Example | Rule |
 | --- | --- | --- |
-| `command` | `kubectl rollout restart deploy/payments` | Exact, case-sensitive match inside code or inline code; arguments are tokenised; a match inside a prohibition does not count |
-| `action` | verb *drain*, object *payment queue*, aliases *flush the payment queue* | Phrase match on light-stemmed tokens with approved aliases, within one block |
+| `command` | `kubectl rollout restart deploy/payments` | Exact, case-sensitive match inside code or inline code; arguments are tokenised with quotes kept whole, and separators or `#` inside quotes do not split a command. Extra arguments make the match approximate unless allowed, and even then only flags and their values may be added. In a transcript with `$` prompts, unprompted lines are output |
+| `action` | verb *drain*, object *payment queue*, aliases *flush the payment queue* | Phrase match on light-stemmed tokens with approved aliases, within one block. An extra content word inside the phrase or directly after it ("payment retry queue", "payment queue replica") makes the match approximate |
 | `configKey` | `PAYMENT_RETRY_LIMIT = 3` | Exact key; optional expected value |
 | `threshold` | refund approval ≥ ₹10,000 | Parses ₹/$/€, commas, `k`, `lakh`; the value must equal the approved one; a different value is FAIL with reason `THRESHOLD_MISMATCH` |
 | `order` | A before B | Both must PASS and A's block must come first (ordered-list index, then document order) |
 | `absent` | must not instruct "restart the primary database" | FAIL if an affirmative instruction is present |
 
-Any assertion may add `scope` (heading path or condition phrase such as "if replication lag > 30 s") that limits matching to blocks in that section or condition.
+Any assertion may add `scope`: a heading path, matched as whole headings ignoring numbering, and/or a condition such as "if replication lag > 30 s". A condition is parsed into a subject, comparator and quantity (units normalised, reversed operands and "unless" handled), and each match is bound to the conditions that actually govern it: a leading "If …," or trailing "… if …" in its sentence, "otherwise" after a previous condition, a "…:" lead-in or a heading. Only compound conditions, a different boundary (> vs ≥) or a missing value are uncertain; a different value, direction or subject, or no condition at all, is a mismatch (for `absent`, an unconditional instruction also applies under the condition).
 
 ### 6.3 Polarity and context
-For every match the engine classifies its clause as `AFFIRMATIVE`, `PROHIBITED` (never, do not, don't, must not, avoid, under no circumstances…), `HEDGED` (optionally, if needed, may) or `NON_INSTRUCTIONAL` (inside a quote, a sample log or a "what not to do" heading). Warning and error panels with a prohibitive cue count as `PROHIBITED`.
+For every match the engine classifies its clause as `AFFIRMATIVE`, `PROHIBITED` (never, do not, don't, must not, avoid, under no circumstances…, and withdrawn steps: "ignore the old instruction to", "(removed)", "has been removed", "Removed:"), `HEDGED` (optionally, if needed, if you want, not required, may) or `NON_INSTRUCTIONAL` (inside a quote, a sample log or a "what not to do" heading; a question; history such as "previously" or a past-tense report; a step that is only the premise of a condition). Repeated negations for emphasis ("never, never") count once; a genuine double negative ("do not skip") affirms. A paragraph that ends with ":" or refers forward ("the command below") colours what follows. In warning and error panels only prohibitions and imperatives instruct; descriptions are non-instructional.
 
 | Evidence | Outcome |
 | --- | --- |
@@ -197,8 +203,16 @@ For every match the engine classifies its clause as `AFFIRMATIVE`, `PROHIBITED` 
 | Threshold value equal but comparator different (> vs ≥) | REVIEW REQUIRED |
 | Several different values for one threshold | REVIEW REQUIRED |
 | `absent`: no affirmative match / affirmative match / only hedged match | PASS / FAIL / REVIEW REQUIRED |
+| Only approximate matches (`WORDING_DIFFERS`), for any assertion including `absent` | REVIEW REQUIRED |
+| Matches only under a different condition, or with no condition (`CONDITION_MISMATCH`) | FAIL |
+| Matches whose condition cannot be confirmed (`CONDITION_UNCERTAIN`) | REVIEW REQUIRED |
+| Reversed or unresolved comparison ("must not be more than") | REVIEW REQUIRED |
+| `order`: both steps match the same text, or a step lies outside the order's own scope | REVIEW REQUIRED |
+| "Not found" or `absent` PASS while included or truncated content in scope is unread | REVIEW REQUIRED |
 
 Test outcome: any FAIL → FAIL, else any REVIEW → REVIEW, else PASS.
+
+An empty page (no evaluable blocks) fails every assertion, `absent` included, with `NO_CONTENT`: a wiped runbook never passes (D-027).
 
 ### 6.4 Determinism and versioning
 `evaluate(normalisedDoc, testRevision, EVALUATOR_VERSION)` is a pure function. The run key includes page version, suite revision and evaluator version, so re-running identical inputs is a no-op that returns the stored run. `EVALUATOR_VERSION` (semver) is bumped on any behaviour change; golden fixtures guard it.
@@ -219,20 +233,22 @@ A new test revision makes the transition NEW but keeps `lastPassingVersion`, so 
 
 **Attribution (D-018).** On REGRESSED, the engine evaluates every page version between `lastPassingVersion` and the current one, as the app, using the same test revisions. If all reads succeed, the first failing version and its author are recorded as VERIFIED. If any version cannot be read, attribution is UNVERIFIED and the UI shows only "after v*N*, by v*M*", naming no editor. No UI, ticket or Rovo answer names a version or editor that is not VERIFIED.
 
+Attribution applies only to a REGRESSED result whose previous result used the same test revision at an earlier page version (D-026). A new revision is NEW and never attributed; a rerun of the same page version (suite or evaluator change) is not attributed; STILL_FAILING keeps the previous attribution only for the same revision. The last passing version is re-evaluated with the current revision and evaluator; if it no longer passes, nothing is attributed. At most 10 versions are read per regression; beyond that the result is UNVERIFIED.
+
 For a regression, the stored `matched` block refs of the last passing run name the removed or changed instruction. Before-and-after text is fetched live, as the viewing user, from both page versions and diffed in the browser with `diff` (jsdiff), so page content is not stored.
 
 ## 7. Runtime flows
 
 ### 7.1 Automatic run
-1. Trigger receives a page event. Validate with Zod; ignore non-pages and pages without an ACTIVE runbook. `selfGenerated` is not used as a filter (D-028).
+1. Trigger receives a page event. Validate with Zod; ignore non-pages, pages without a runbook and unsupported live docs. Orphaned and inaccessible runbooks are queued too, so they recover once the page is readable. `selfGenerated` is not used as a filter (D-028).
 2. Push `{ pageId, reason }` to queue `page-runs` with `concurrency: { key: pageId, limit: 1 }` (*verified*: concurrency keys are per installation; F5 confirms behaviour).
-3. Consumer fetches the **current** version as the app and computes the run key from (current version, current suite revision, evaluator version). If that run already exists, stop. This lets suite and evaluator changes rerun the same page version (D-017).
-4. Load approved test revisions, evaluate, classify, attribute regressions (§6.5), write the run.
-5. Update `runbook.latestRunOrder` and health in a custom-entity transaction conditioned on the stored `latestRunOrder` being lower, so an older run never overwrites a newer one.
+3. Consumer fetches the **current** version as the app; a version below the one the event announced is retried. If the published run's version no longer exists, or the same version now has different content, the history was rewritten and a new epoch starts (D-029). The run key is computed from (epoch, current version, suite sequence and revision, evaluator version). If that run already exists, it is published again (step 5) and the consumer stops. This lets suite and evaluator changes rerun the same page version (D-017).
+4. Load the suite's revisions directly (a missing one is retried, never skipped), evaluate, classify, attribute regressions (§6.5), write the run.
+5. Publish: replace the runbook conditionally on its `updatedAt`, moving `latestRunOrder`, `latestRunKey` and health only forward, so an older run never overwrites a newer one and a crash between storing and publishing a run is repaired by any retry.
 6. If auto-remediation is on, claim and create tasks for confirmed FAIL results only (§7.3).
 7. Transient errors and HTTP 429 return `InvocationError` with `retryAfter` (at most 4 retries within 24 h, *verified*). A 404 or trashed status marks the runbook ORPHANED; a 403 marks it INACCESSIBLE.
 
-Trigger delivery can take up to 3 minutes (*verified*). **Run now** covers the wait, and an hourly scheduled job reruns any ACTIVE runbook whose current version has no run (dropped events). Live docs: if F2 shows they lack usable version numbers, such pages are marked UNSUPPORTED_LIVE_DOC and demo setup creates a classic page.
+Trigger delivery can take up to 3 minutes (*verified*). **Run now** covers the wait, and an hourly scheduled job (`reconcile-runbooks`) queues a run for every runbook with tests (at most 400 a sweep), covering dropped events, runs never queued after an approval, interrupted publications and restored access; a run with nothing new costs one page read and no write. Live docs: if F2 shows they lack usable version numbers, such pages are marked UNSUPPORTED_LIVE_DOC and demo setup creates a classic page.
 
 ### 7.2 Run now
 Resolver, as the user: check the user can view the page, fetch the current version, then the same service path as 7.1 steps 3–5. It does not go through the queue, so correctness relies on the run key and the conditional update, not on serialisation. Seven tests on one page are expected to finish in well under 25 s (to be measured in F2).

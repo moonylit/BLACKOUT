@@ -7,6 +7,89 @@ app:
     jira:
       required: false
   id: ari:cloud:ecosystem::app/83928662-3151-4435-abdf-b4048e98be77
+  # Entities and attributes cannot be deleted once deployed (ARCHITECTURE §5).
+  storage:
+    entities:
+      - name: runbook
+        attributes:
+          pageId: { type: string }
+          spaceId: { type: string }
+          title: { type: string }
+          suiteRevision: { type: string }
+          suiteSeq: { type: integer }
+          latestRunOrder: { type: string }
+          health: { type: any }
+          status: { type: string }
+          createdAt: { type: string }
+          updatedAt: { type: string }
+          suite: { type: any }
+          latestRunKey: { type: string }
+          statusAt: { type: string }
+          epoch: { type: integer }
+        indexes:
+          - status
+      - name: test_case
+        attributes:
+          testId: { type: string }
+          pageId: { type: string }
+          title: { type: string }
+          severity: { type: string }
+          status: { type: string }
+          revision: { type: integer }
+          draft: { type: any }
+          createdBy: { type: string }
+          createdAt: { type: string }
+          updatedAt: { type: string }
+        indexes:
+          - name: by-page
+            partition:
+              - pageId
+            range:
+              - createdAt
+      - name: test_revision
+        attributes:
+          testId: { type: string }
+          revision: { type: integer }
+          pageId: { type: string }
+          procedure: { type: string }
+          assertions: { type: any }
+          sources: { type: any }
+          origin: { type: string }
+          approvedBy: { type: string }
+          approvedAt: { type: string }
+          authoredBy: { type: string }
+          publishedToPageAudience: { type: boolean }
+          createdAt: { type: string }
+        indexes:
+          - name: by-test
+            partition:
+              - testId
+            range:
+              - revision
+      - name: test_run
+        attributes:
+          runKey: { type: string }
+          pageId: { type: string }
+          epoch: { type: integer }
+          pageVersion: { type: integer }
+          pageVersionAuthor: { type: string }
+          suiteRevision: { type: string }
+          suiteSeq: { type: integer }
+          evaluatorVersion: { type: string }
+          runOrder: { type: string }
+          trigger: { type: string }
+          startedAt: { type: string }
+          finishedAt: { type: string }
+          contentHash: { type: string }
+          warnings: { type: any }
+          results: { type: any }
+          summary: { type: any }
+        indexes:
+          - name: by-page-order
+            partition:
+              - pageId
+            range:
+              - runOrder
 
 modules:
   confluence:contentBylineItem:
@@ -37,6 +120,11 @@ modules:
         - avi:confluence:updated:page
         - avi:confluence:snapshotted:page
         - avi:confluence:published:page
+  scheduledTrigger:
+    # Reconciliation of missed events and interrupted operations (ARCHITECTURE §7.1).
+    - key: reconcile-runbooks
+      function: reconcile
+      interval: hour
   consumer:
     - key: page-runs-consumer
       queue: page-runs
@@ -48,6 +136,8 @@ modules:
       handler: handlers/pageEvents.handler
     - key: page-runs
       handler: handlers/pageRuns.handler
+    - key: reconcile
+      handler: handlers/reconcile.handler
 
 resources:
   - key: ui
@@ -56,4 +146,7 @@ resources:
 permissions:
   # Only what current code uses (ARCHITECTURE §3 lists the feature that adds each other scope).
   scopes:
+    - storage:app
+    - read:page:confluence
+    - read:confluence-content.permission
     - read:confluence-content.summary

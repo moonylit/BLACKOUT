@@ -58,12 +58,14 @@ On regression, every version between the last passing and the current one is eva
 
 ## D-019 Approval publishes; everything else stays restricted — Accepted 2026-12-13
 Approval requires explicit confirmation that the test's title, procedure and assertions will be shown to everyone who can view the runbook. Without it the test is not approved. Drafts, incident excerpts and summaries stay restricted to users who can browse every source incident. No fallback store (for example Jira issue properties) holds incident-derived content until its access control is verified.
+Implemented: an incident-derived draft (and a draft-only test's title) is shown only to page editors who can browse every source issue, and approving it needs a second confirmation that the incident-derived content is published. Until incident ingestion adds a Jira scope, the issue check refuses every source. Permission checks fail closed: 401, 403 and 404 deny; 429, 5xx and network failures are retried briefly and then reported as "busy", never as a denial.
 
 ## D-020 Page-level authorization on inputs and listings — Accepted 2026-12-13
 Every page ID taken from input and every runbook listing is checked per page as the user; pages the user cannot view are omitted.
 
 ## D-021 Disposable schemas in an isolated Forge app — Accepted 2026-12-13
 Feasibility checks that declare custom entities run in a separate, disposable Forge app. Entities reach the BLACKOUT app only in their final form, because deployed entities and attributes cannot be deleted.
+Note 2026-12-14: the conditional-write and index mechanics were proven in the feasibility app (F5); the BLACKOUT entities (`runbook`, `test_case`, `test_revision`, `test_run`) follow §5 of the architecture and were not separately trialled.
 
 ## D-022 Remediation for confirmed FAIL only, one ticket per episode — Accepted 2026-12-13
 Supersedes the deduplication key in D-010. Key = `sha256(pageId, testId, lastPassingVersion ?? 'never')`, so test edits do not create new tickets. Tickets carry a dedupe label that is searched before a stale claim is taken over. REVIEW REQUIRED never creates a ticket.
@@ -74,5 +76,18 @@ P0 editor: one simple form per assertion kind, alias list, check against the cur
 ## D-024 No trashed/deleted page triggers; hourly reconciliation — Accepted 2026-12-13
 Those events require `write:confluence-content`. Trashed or deleted pages are detected on the next read. An hourly scheduled job reruns active runbooks whose current version has no run, covering dropped or late events.
 
+## D-025 Development harness webtrigger — Accepted 2026-12-14 (temporary); removed 2026-12-14
+Removed: the webtrigger, its function, its handler, the demo-page helper, its synthetic authorization and the `write:page:confluence` scope are deleted.
+Approved for development testing only; it is removed completely before submission (task H5). A webtrigger lets the end-to-end check run without a browser: create a demo page, switch it between fixture versions, seed and approve the payments tests, run, and read sanitised status. It answers 404 unless the `x-blackout-dev-token` header matches the encrypted `BLACKOUT_DEV_TOKEN` variable, which is set only in the development environment. It edits only pages whose title starts with "BLACKOUT demo:" and returns no page text or account IDs. Removal covers the manifest module and function, `src/handlers/devHarness.ts`, `src/services/demoPages.ts` if nothing else uses it, and the environment variable.
+
+## D-026 Attribution only for page edits — Accepted 2026-12-14
+Refines D-018. Only a REGRESSED result whose previous result used the same test revision at an earlier page version is attributed. New revisions, same-version reruns and unrelated edits are never attributed, and the last passing version is re-evaluated before blame is assigned, so test or evaluator changes cannot be reported as document edits.
+
+## D-027 Empty page fails every assertion — Accepted 2026-12-14
+A page with no evaluable blocks fails every assertion with `NO_CONTENT`, including `absent`, because a wiped runbook must not pass.
+
 ## D-028 Page events are not filtered by `selfGenerated` — Accepted 2026-12-14
 Feasibility testing showed app-made edits arriving with `selfGenerated: false`, and the app's own demo edits must be tested anyway. Events are therefore handled the same whatever the flag says. Loops cannot occur because runs only write Forge storage, never page content; duplicates are harmless because the run key (page version, suite revision, evaluator version) makes a repeat a no-op.
+
+## D-029 Conditional runbook state, authoritative suite and history epochs — Accepted 2026-12-14
+Every runbook write replaces the whole record conditioned on its strictly increasing `updatedAt` and is re-applied on conflict; the suite sequence and published run only move forward, and availability follows the newest observation. Approval and retirement commit the test, its revision and the runbook's suite in one transaction. The suite and the published run are stored on the runbook and read directly, because index queries are eventually consistent. Confluence can delete historical versions and renumber later ones, so the run key includes an epoch that increases when the published version disappears or changes content; attribution never crosses an epoch, and a still-failing result is re-checked against the versions since the last run before keeping its editor. Runs keep outcomes but trim evidence above 200 KB. An hourly scheduled trigger repairs anything an interruption left incomplete. Contrary to D-024, it queues every runbook with tests rather than only those without a run for the current version, because that cannot be known without reading the page.

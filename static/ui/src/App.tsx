@@ -1,14 +1,10 @@
 import { invoke, view } from '@forge/bridge';
 import { useEffect, useState } from 'react';
 import { AppInfoSchema, type AppInfo } from '../../../src/domain/appInfo';
+import { Overview } from './Overview';
+import { PageView } from './PageView';
 
 type State = { kind: 'loading' } | { kind: 'ready'; moduleType: string; info: AppInfo } | { kind: 'error' };
-
-const MODULE_NAMES: Record<string, string> = {
-  'confluence:contentBylineItem': 'Runbook tests',
-  'confluence:globalPage': 'Suite overview',
-  'jira:issuePanel': 'Incident tests',
-};
 
 export function App() {
   const [state, setState] = useState<State>({ kind: 'loading' });
@@ -31,9 +27,11 @@ export function App() {
   if (state.kind === 'loading') return <p>Loading…</p>;
   if (state.kind === 'error')
     return <p role="alert">BLACKOUT could not load. Reload the page to try again.</p>;
+  if (state.moduleType === 'confluence:contentBylineItem') return <PageView />;
+  if (state.moduleType === 'confluence:globalPage') return <Overview />;
   return (
     <main>
-      <h1>{MODULE_NAMES[state.moduleType] ?? 'BLACKOUT'}</h1>
+      <h1>Incident tests</h1>
       <p>Evaluator {state.info.evaluatorVersion}</p>
     </main>
   );

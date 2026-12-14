@@ -1,17 +1,29 @@
 # Handover
 
-Last updated: 2026-12-13
+Last updated: 2026-12-14
 
 ## Progress
 - Local tools, dev site, repository, Forge AI toolkit and usage monitoring are set up.
 - 2026-12-13: specification, architecture, decisions, backlog, test plan and compliance checklist written and approved. All decisions accepted; official rules verified; billing confirmed free within thresholds. Merged in PR #1; approved decisions in PR #2.
 - 2026-12-13, branch `feat/forge-foundation`: review decisions recorded (D-017–D-024); feasibility app deployed and run (F1 storage, F2 events, F4 as app, F5 pass; results in `spikes/feasibility/README.md`); BLACKOUT registered, deployed to development and installed on Confluence + Jira; page edit → trigger → queue → consumer verified; `npm run check` green.
+- 2026-12-14, branch `feat/regression-engine` (based on `feat/forge-foundation`): engine core E1–E6 (schemas, ADF normaliser, polarity, matchers, evaluator, regression classifier and attribution); `EVALUATOR_VERSION` 1.0.0. Results in TESTING.md. Not yet wired into the run handlers or deployed, so the dev site still shows "Evaluator 0.1.0".
+- 2026-12-14, same branch: attribution limited to page edits (D-026), empty-page rule (D-027), payments goldens (E7); custom-entity storage, run service (events, Run now, test changes; duplicate-run and stale-write guards; version-aware attribution), manual test authoring and approval with server-side permission checks, basic byline and global-page UI, and a token-gated development harness (D-025, Proposed). `npm run check` green (192 tests); UI builds. Deployed to development (app 3.1.0, install upgraded).
+- 2026-12-14, dev site: harness walkthrough on demo page 4096002 passed (7/7 PASS → drain step removed → 2 REGRESSED, VERIFIED v2, event-triggered → restored → FIXED, 7/7; Run now on an unchanged version → EXISTING). Details in TESTING.md. The harness bypasses user permission checks and the UI, so those remain unverified on the site. While the harness is deployed the app is not eligible for Runs on Atlassian.
+- 2026-12-14, audit follow-up: harness contained (`BLACKOUT_DEV_TOKEN` unset and redeployed, web trigger URL deleted; the old URL now returns 404). Its code stays in this branch until H5. Feasibility app reduced to the byline, issue panel and a read-only page-event logger; its web trigger URL and `SPIKE_TOKEN` revoked; deployed as 4.0.0 with read-only scopes. Foundation scopes reduced to what current code uses; `selfGenerated` policy recorded (D-028).
+- 2026-12-14, evaluator hardening (audit H1, H2, H9, M1–M4): condition binding, misleading-content polarity, bounded normalisation and termination, command, comparator and config parsing, heading and order scopes, scoped unevaluated content. `EVALUATOR_VERSION` 2.0.0; adversarial and termination goldens added. Not deployed: the dev site still runs 1.0.0, and existing runs re-evaluate under the new version once deployed.
+- 2026-12-14, storage consistency and run reliability (audit H3–H8, M5, M6): conditional runbook state, atomic idempotent approval and retirement, authoritative suite and published run, epochs for rewritten history (D-029), attribution continuity, page-read validation, evidence bounds, pagination, hourly reconciliation. Not deployed; `forge lint` pending the owner's login.
+- 2026-12-14, approval and permission hardening (audit M7–M10, L3): exact checks shown on approval, stable form references, numeric thresholds; permission denials told apart from transient failures (bounded retries, no cached failures, bounded concurrency); incident-derived drafts need source access and a second confirmation; harness removed (code, webtrigger, `write:page:confluence`); unavailable status confirmed by a fresh read; hourly reconciliation rotates through all runbooks via the `by-key` index. Deployed to development as 5.0.0 and the dev-site install upgraded; eligible for Runs on Atlassian; no variables or webtriggers.
+- 2026-12-14, release-blocking fixes: evaluator 2.1.0 (review counterexamples), retirement-safe approval retries, availability ordering, verified-only evidence, authoritative suite in the page view. Deployed as 5.2.0. BLKOPS had lost the app's access (page and space reads 404); the owner gave the BLACKOUT app the Viewer role in BLKOPS space settings, and Run now on page 4096002 v3 then showed 7 passed, 0 failed, 0 review.
 
 ## Next step
-Owner checks in the browser: open the BLACKOUT byline on a BLKOPS page, the global page and the BLK-1 issue panel (each should show its title and "Evaluator 0.1.0"), and the feasibility app's byline and issue panel (F1 as user). Then M1 engine core and F3 (Atlaskit UI).
+1. Owner: remaining browser checks on the dev site: byline and global page; create a test (order rows, threshold value required), check that approval lists the exact checks, approve with the publish confirmation, retire; Run now; as a user without edit rights, confirm authoring is refused and drafts are hidden.
+2. Byline badge (U1) and run history (U3).
+Still unverified in the browser: the above, plus feasibility byline and issue panel (F1 as user), editor-created live docs and `snapshotted` events, restricted-page reads, F3, F6, F7. Incident-derived approval cannot be exercised until Jira ingestion exists (the issue check refuses every source).
+
+## Known issues
+- Vitest 5.1.2 on Windows sometimes fails every file at collection with "Cannot read properties of undefined (reading 'config')" at the first `describe`. Not reproducible on demand; a rerun passes. On 2026-12-14 it failed several consecutive runs from Git Bash and cleared after a run from PowerShell; the same tree passed in a clean worktree. The persistent module cache is disabled in `vitest.config.ts` because a stale entry once reproduced it consistently.
 
 ## Waiting on the owner
-- A dedicated Jira project and Confluence space for demo data (needed by F1/F2 and the demo).
 - Optional: organiser clarification on AI coding-assistant use.
 
 ## Environment

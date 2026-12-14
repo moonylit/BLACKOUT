@@ -6,7 +6,7 @@ BLACKOUT turns recovery procedures from resolved Jira incidents into human-appro
 
 Built on Atlassian Forge for Codegeist 2026. Runs entirely on Atlassian.
 
-**Status:** architecture approved; feasibility checks next. No product code yet.
+**Status:** regression engine, manual test authoring and approval, and automatic and on-demand runs work on the development site. Jira incident extraction is next.
 
 | Document | Contents |
 | --- | --- |
