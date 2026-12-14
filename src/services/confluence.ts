@@ -88,6 +88,27 @@ async function readPage(requester: Requester, pageId: string, version?: number):
   };
 }
 
+const SpacePagesSchema = z.object({ results: z.array(z.object({ id: z.string() })) });
+
+/**
+ * Diagnostics for a page the app cannot read: whether the app can list pages of its space at all
+ * (space or app-access block) or only misses this page (page restriction). Ids and counts only.
+ */
+export async function appSpaceProbe(
+  spaceId: string,
+  pageId: string,
+): Promise<{ status: number; visible?: number; includesPage?: boolean }> {
+  const res = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces/${spaceId}/pages?limit=250`);
+  if (!res.ok) return { status: res.status };
+  const parsed = SpacePagesSchema.safeParse(await res.json().catch(() => null));
+  if (!parsed.success) return { status: BAD_RESPONSE };
+  return {
+    status: res.status,
+    visible: parsed.data.results.length,
+    includesPage: parsed.data.results.some((p) => p.id === pageId),
+  };
+}
+
 /** Background and evaluation reads run as the app (ARCHITECTURE §9). */
 export const appPages: PageReader = { read: (pageId, version) => readPage(api.asApp(), pageId, version) };
 

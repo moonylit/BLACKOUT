@@ -4,7 +4,7 @@ import type { AppInfo } from '../domain/appInfo';
 import type { RunbookListItem } from '../domain/records';
 import { EVALUATOR_VERSION } from '../engine/version';
 import { approveTest, createDraft, pageState, retireTest } from '../services/authoring';
-import { mapLimit, userAccess } from '../services/confluence';
+import { appSpaceProbe, mapLimit, userAccess } from '../services/confluence';
 import { ServiceError, TransientError } from '../services/errors';
 import { runPage } from '../services/runs';
 import { authoringDeps, enqueueRun, runDeps } from '../services/runtime';
@@ -119,7 +119,9 @@ resolver.define('runNow', (request: Request) =>
     }
     const outcome = await runPage(runDeps, pageId, 'RUN_NOW');
     if (outcome.kind === 'UNAVAILABLE') {
-      console.warn('runNow: page unavailable', JSON.stringify({ pageId, observed: outcome.observed }));
+      const runbook = await authoringDeps.store.getRunbook(pageId);
+      const space = runbook ? await appSpaceProbe(runbook.spaceId, pageId).catch(() => null) : null;
+      console.warn('runNow: page unavailable', JSON.stringify({ pageId, observed: outcome.observed, space }));
     }
     return { kind: outcome.kind };
   }),
