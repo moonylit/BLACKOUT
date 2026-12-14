@@ -4,7 +4,8 @@ import { Worker } from 'node:worker_threads';
 // non-terminating evaluation fails the test instead of hanging the suite. The worker loads the
 // TypeScript sources with Node's built-in type stripping; the hook only adds the `.ts`
 // extension to relative imports. The page travels as JSON text, as it does from the REST API:
-// structured cloning would itself overflow on deeply nested pages.
+// structured cloning would itself overflow on deeply nested pages. The deadline starts once the
+// worker has loaded the engine, so a busy machine slows start-up without failing the bound.
 
 const RESOLVE_HOOK = `export async function resolve(specifier, context, next) {
   if (/^\\.\\.?\\//.test(specifier) && !/\\.[a-z]+$/.test(specifier)) {
@@ -20,6 +21,7 @@ register('data:text/javascript,' + encodeURIComponent(workerData.hook));
 (async () => {
   const { normalise } = await import(workerData.adf);
   const { evaluateTest } = await import(workerData.evaluate);
+  parentPort.postMessage({ ready: true });
   const started = performance.now();
   const result = evaluateTest(normalise(JSON.parse(workerData.json)), workerData.test);
   parentPort.postMessage({ ok: true, ms: performance.now() - started, outcomes: result.assertions.map((a) => [a.outcome, a.reason]) });
@@ -27,6 +29,9 @@ register('data:text/javascript,' + encodeURIComponent(workerData.hook));
 `;
 
 const engine = (file: string): string => new URL(`../../src/engine/${file}`, import.meta.url).href;
+
+/** Start-up allowance: loading the engine is not part of what the deadline measures. */
+const STARTUP_MS = 9_000;
 
 export type BoundedResult =
   | { readonly ok: true; readonly ms: number; readonly outcomes: readonly [string, string][] }
@@ -46,12 +51,17 @@ export function evaluateBounded(json: string, test: unknown, deadlineMs: number)
       },
       stderr: true,
     });
-    const timer = setTimeout(() => {
+    const timeout = (): void => {
       void worker.terminate();
       resolve({ ok: false, error: 'TIMEOUT' });
-    }, deadlineMs);
-    worker.once('message', (message: BoundedResult) => {
+    };
+    let timer = setTimeout(timeout, STARTUP_MS);
+    worker.on('message', (message: BoundedResult | { ready: true }) => {
       clearTimeout(timer);
+      if ('ready' in message) {
+        timer = setTimeout(timeout, deadlineMs);
+        return;
+      }
       void worker.terminate();
       resolve(message);
     });
