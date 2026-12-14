@@ -83,7 +83,7 @@
 
 /* ---------- controls ---------- */
 
-.bk-shell button:not(.bk-chip):not(.bk-tab) {
+.bk-shell :where(button:not(.bk-chip, .bk-tab, .bk-row-link, .bk-link)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -100,11 +100,11 @@
   transition: background-color var(--bk-motion);
 }
 
-.bk-shell button:not(.bk-chip):not(.bk-tab):hover {
+.bk-shell :where(button:not(.bk-chip, .bk-tab, .bk-row-link, .bk-link)):hover {
   background: var(--ds-background-neutral-hovered);
 }
 
-.bk-shell button:not(.bk-chip):not(.bk-tab):active {
+.bk-shell :where(button:not(.bk-chip, .bk-tab, .bk-row-link, .bk-link)):active {
   background: var(--ds-background-neutral-pressed);
 }
 

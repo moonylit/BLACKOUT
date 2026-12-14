@@ -19,7 +19,7 @@
 }
 
 .bk-shell--panel .bk-shell__frame {
-  padding: var(--ds-space-100) 0 var(--ds-space-200);
+  padding: var(--ds-space-100) var(--ds-space-050) var(--ds-space-200);
 }
 
 .bk-shell--page .bk-shell__frame {

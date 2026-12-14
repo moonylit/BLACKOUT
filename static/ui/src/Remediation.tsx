@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { RemediationView, ResultView } from '../../../src/domain/records';
 import { call, messageOf } from './api';
+import { StatusLight } from './ui/StatusLight';
 
 // The Jira ticket of a confirmed regression: its status, or the button that creates it. The server
 // revalidates everything; this only mirrors when the button makes sense.
@@ -36,7 +37,15 @@ export function Remediation({ result, canCreate, suggestedProject, onCreated }: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (result.remediation) return <p role="status">{statusText(result.remediation)}</p>;
+  const view = result.remediation;
+  if (view) {
+    return (
+      <p className="bk-remediation" role="status">
+        <StatusLight status={view.status === 'RESOLVED' ? 'pass' : 'remediation'} />
+        <span>{statusText(view)}</span>
+      </p>
+    );
+  }
   const regressed = result.outcome === 'FAIL' && result.lastPassingVersion !== undefined;
   if (!canCreate || !regressed) return null;
 
@@ -54,41 +63,50 @@ export function Remediation({ result, canCreate, suggestedProject, onCreated }: 
   }
 
   return (
-    <div>
-      <label>
-        Jira project key{' '}
+    <div className="bk-form bk-form--inset">
+      <label className="bk-field bk-field--short">
+        Jira project key
         <input
           value={projectKey}
           maxLength={20}
+          className="bk-mono"
           onChange={(e) => {
             setProjectKey(e.target.value.trim().toUpperCase());
           }}
         />
       </label>
-      <label>
+      <label className="bk-confirm">
         <input
           type="checkbox"
           checked={confirm}
           onChange={(e) => {
             setConfirm(e.target.checked);
           }}
-        />{' '}
-        Share this test's title, procedure and failed checks with everyone who can view issues in this project
+        />
+        <span>
+          Share this test&apos;s title, procedure and failed checks with everyone who can view issues in this
+          project
+        </span>
       </label>
-      <p>
-        <small>
-          The ticket links to this page version and recommends a correction. It contains no page text and no
-          incident content, and BLACKOUT never closes it.
-        </small>
+      <p className="bk-muted">
+        The ticket links to this page version and recommends a correction. It contains no page text and no
+        incident content, and BLACKOUT never closes it.
       </p>
-      <button
-        type="button"
-        disabled={busy || !confirm || !PROJECT_KEY.test(projectKey)}
-        onClick={() => void create()}
-      >
-        {busy ? 'Creating…' : 'Create remediation'}
-      </button>
-      {error && <p role="alert">{error}</p>}
+      <div className="bk-actions">
+        <button
+          type="button"
+          className="bk-button--primary"
+          disabled={busy || !confirm || !PROJECT_KEY.test(projectKey)}
+          onClick={() => void create()}
+        >
+          {busy ? 'Creating…' : 'Create remediation'}
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="bk-error">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

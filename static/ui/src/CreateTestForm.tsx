@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChecksPreview } from '../../../src/domain/records';
 import { call, messageOf } from './api';
+import { StatusLight } from './ui/StatusLight';
+import { matchLabel, resultStatus } from './ui/status';
 import { MAX_ROWS, newRow, orderTargets, removeRow, toAssertions, type Kind, type Row } from './testForm';
 
 // Minimal manual test editor (ARCHITECTURE §7.4): one row per assertion. The row model lives in
@@ -27,13 +30,52 @@ interface Props {
   /** Saves the draft; defaults to a manual test on the current page. */
   readonly save?: (fields: TestFields) => Promise<void>;
   readonly heading?: string;
+  /** The runbook to preview the checks on (page ID or link); no preview without one. */
+  readonly previewPage?: string | undefined;
+  readonly onCancel?: () => void;
+}
+
+const PREVIEW_DELAY_MS = 600;
+
+/** How the checks evaluate on the runbook's current version, refreshed as they are edited. */
+function usePreview(rows: readonly Row[], page: string | undefined): ChecksPreview | null {
+  const [preview, setPreview] = useState<ChecksPreview | null>(null);
+  const latest = useRef(0);
+  useEffect(() => {
+    const built = toAssertions(rows);
+    const request = (latest.current += 1);
+    if (!page || !built.ok) {
+      setPreview(null);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      call<ChecksPreview | null>('previewChecks', { page, assertions: built.assertions })
+        .then((result) => {
+          if (request === latest.current) setPreview(result);
+        })
+        .catch(() => {
+          if (request === latest.current) setPreview(null);
+        });
+    }, PREVIEW_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [rows, page]);
+  return preview;
 }
 
 const saveOnPage = async (fields: TestFields): Promise<void> => {
   await call('createTest', { ...fields });
 };
 
-export function CreateTestForm({ onCreated, initial, save = saveOnPage, heading }: Props) {
+export function CreateTestForm({
+  onCreated,
+  initial,
+  save = saveOnPage,
+  heading,
+  previewPage,
+  onCancel,
+}: Props) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [procedure, setProcedure] = useState(initial?.procedure ?? '');
   const [sequence, setSequence] = useState((initial?.rows.length ?? 1) + 1);
@@ -42,6 +84,8 @@ export function CreateTestForm({ onCreated, initial, save = saveOnPage, heading 
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const preview = usePreview(rows, previewPage);
+  const checkOf = (id: string) => preview?.checks.find((c) => c.id === id);
 
   const update = (id: string, patch: Partial<Omit<Row, 'id'>>) => {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
@@ -76,10 +120,14 @@ export function CreateTestForm({ onCreated, initial, save = saveOnPage, heading 
         void submit();
       }}
       aria-label="New test"
+      className="bk-form bk-editor"
     >
-      <h3>{heading ?? 'New test (saved as a draft)'}</h3>
-      <label>
-        Title{' '}
+      <div className="bk-editor__head">
+        <h3 className="bk-editor__title">{heading ?? 'New test'}</h3>
+        <span className="bk-muted">Saved as a draft. Only approved tests run.</span>
+      </div>
+      <label className="bk-field">
+        Title
         <input
           value={title}
           onChange={(e) => {
@@ -89,7 +137,7 @@ export function CreateTestForm({ onCreated, initial, save = saveOnPage, heading 
           maxLength={120}
         />
       </label>
-      <label>
+      <label className="bk-field">
         Required procedure
         <textarea
           value={procedure}
@@ -100,10 +148,20 @@ export function CreateTestForm({ onCreated, initial, save = saveOnPage, heading 
           maxLength={1000}
         />
       </label>
+      <p className="bk-caption">Checks</p>
       {rows.map((row) => (
-        <fieldset key={row.id}>
-          <legend>Check {row.id}</legend>
+        <fieldset key={row.id} className="bk-editor__row">
+          <legend className="bk-editor__legend">
+            <code>{row.id}</code>
+            {checkOf(row.id) && (
+              <StatusLight
+                status={resultStatus({ outcome: checkOf(row.id)?.outcome ?? 'FAIL' })}
+                label={matchLabel(checkOf(row.id)?.reason ?? 'NOT_FOUND')}
+              />
+            )}
+          </legend>
           <select
+            aria-label="Kind of check"
             value={row.kind}
             onChange={(e) => {
               update(row.id, { kind: e.target.value as Kind });
@@ -199,6 +257,7 @@ export function CreateTestForm({ onCreated, initial, save = saveOnPage, heading 
           {rows.length > 1 && (
             <button
               type="button"
+              className="bk-button--subtle bk-editor__remove"
               onClick={() => {
                 setRows((r) => removeRow(r, row.id));
               }}
@@ -208,21 +267,39 @@ export function CreateTestForm({ onCreated, initial, save = saveOnPage, heading 
           )}
         </fieldset>
       ))}
-      {rows.length < MAX_ROWS && (
-        <button
-          type="button"
-          onClick={() => {
-            setRows((r) => [...r, newRow(sequence)]);
-            setSequence((n) => n + 1);
-          }}
-        >
-          Add check
-        </button>
+      {preview && (
+        <p className="bk-muted" role="status">
+          Preview on v{preview.pageVersion}: {preview.checks.filter((c) => c.outcome === 'PASS').length} of{' '}
+          {preview.checks.length} checks found. Nothing is saved or run until the test is approved.
+        </p>
       )}
-      <button type="submit" disabled={busy}>
-        Save draft
-      </button>
-      {error && <p role="alert">{error}</p>}
+      <div className="bk-actions">
+        {rows.length < MAX_ROWS && (
+          <button
+            className="bk-button--subtle"
+            type="button"
+            onClick={() => {
+              setRows((r) => [...r, newRow(sequence)]);
+              setSequence((n) => n + 1);
+            }}
+          >
+            Add check
+          </button>
+        )}
+        <button type="submit" className="bk-button--primary" disabled={busy}>
+          {busy ? 'Saving…' : 'Save draft'}
+        </button>
+        {onCancel && (
+          <button type="button" className="bk-button--subtle" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="bk-error">
+          {error}
+        </p>
+      )}
     </form>
   );
 }

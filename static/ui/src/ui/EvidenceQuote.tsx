@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 interface Props {
   readonly text: string;
-  readonly highlight?: string;
+  readonly highlight?: string | undefined;
   /** Where the text was found, such as the runbook section. */
   readonly source?: ReactNode;
   readonly tone?: 'neutral' | 'fail';
