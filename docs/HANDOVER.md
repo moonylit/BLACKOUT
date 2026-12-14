@@ -5,10 +5,10 @@ Last updated: 2026-12-13
 ## Progress
 - Local tools, dev site, repository, Forge AI toolkit and usage monitoring are set up.
 - 2026-12-13: specification, architecture, decisions, backlog, test plan and compliance checklist written and approved. All decisions accepted; official rules verified; billing confirmed free within thresholds. Merged in PR #1; approved decisions in PR #2.
-- No product code yet.
+- 2026-12-13, branch `feat/forge-foundation`: review decisions recorded (D-017–D-024); feasibility app deployed and run (F1 storage, F2 events, F4 as app, F5 pass; results in `spikes/feasibility/README.md`); BLACKOUT registered, deployed to development and installed on Confluence + Jira; page edit → trigger → queue → consumer verified; `npm run check` green.
 
 ## Next step
-Feasibility checks in [TASKS.md](../TASKS.md): register the app with `forge create`, then run F1–F8 on the dev site. F1 (shared storage across Jira and Confluence) and F2 (page-update events) gate everything else.
+Owner checks in the browser: open the BLACKOUT byline on a BLKOPS page, the global page and the BLK-1 issue panel (each should show its title and "Evaluator 0.1.0"), and the feasibility app's byline and issue panel (F1 as user). Then M1 engine core and F3 (Atlaskit UI).
 
 ## Waiting on the owner
 - A dedicated Jira project and Confluence space for demo data (needed by F1/F2 and the demo).
@@ -44,4 +44,4 @@ Checked manually by the owner on 2026-12-13, on the demo site:
 - Codex (desktop app, CLI 0.167.0-alpha.4.1, not on PATH): `codex mcp list` does not show the project servers. Trust this folder in Codex, then recheck.
 - GitHub: `gh` authenticates only through a `GH_TOKEN` user environment variable. Owner to switch to `gh auth login --web`. `git push` works without the variable.
 - Status line rendering is unconfirmed.
-- Toolchain is chosen (TypeScript 6.0.x, ESLint, Prettier, Vitest); installed with the scaffold (S1).
+- Apps: BLACKOUT `83928662-…` and feasibility `a7928a9e-…` in developer space BLACKOUT; development installs only. Test data: BLK-1 and BLKOPS page 3866633.

@@ -49,3 +49,30 @@ It is P1 in scope terms but is the bonus target and step 8 of the demo, so it is
 
 ## D-016 Stay within the Forge free allowance — Accepted 2026-12-13
 Atlassian's developer-space billing documentation states that no payment method is needed while usage stays within the free thresholds. BLACKOUT must stay within them: no paid capabilities (Forge LLM, SQL, containers), bounded KVS writes, short function timeouts, and a usage check before submission.
+
+## D-017 Run identity and ordering — Accepted 2026-12-13
+A run is skipped only if its exact key (page version, suite revision, evaluator version) exists. Runs are ordered by `runOrder` = (page version, suite sequence, evaluator version); the runbook's latest pointer moves forward only through a conditional custom-entity transaction. Suite and evaluator changes therefore rerun the same page version.
+
+## D-018 Verified attribution only — Accepted 2026-12-13
+On regression, every version between the last passing and the current one is evaluated. A version and editor are named only when all of them were read (VERIFIED); otherwise the UI, tickets and Rovo show a version range and no editor.
+
+## D-019 Approval publishes; everything else stays restricted — Accepted 2026-12-13
+Approval requires explicit confirmation that the test's title, procedure and assertions will be shown to everyone who can view the runbook. Without it the test is not approved. Drafts, incident excerpts and summaries stay restricted to users who can browse every source incident. No fallback store (for example Jira issue properties) holds incident-derived content until its access control is verified.
+
+## D-020 Page-level authorization on inputs and listings — Accepted 2026-12-13
+Every page ID taken from input and every runbook listing is checked per page as the user; pages the user cannot view are omitted.
+
+## D-021 Disposable schemas in an isolated Forge app — Accepted 2026-12-13
+Feasibility checks that declare custom entities run in a separate, disposable Forge app. Entities reach the BLACKOUT app only in their final form, because deployed entities and attributes cannot be deleted.
+
+## D-022 Remediation for confirmed FAIL only, one ticket per episode — Accepted 2026-12-13
+Supersedes the deduplication key in D-010. Key = `sha256(pageId, testId, lastPassingVersion ?? 'never')`, so test edits do not create new tickets. Tickets carry a dedupe label that is searched before a stale claim is taken over. REVIEW REQUIRED never creates a ticket.
+
+## D-023 Minimal assertion editor and Rovo actions — Accepted 2026-12-13
+P0 editor: one simple form per assertion kind, alias list, check against the current runbook; no scoped or condition assertions in the editor. Rovo: four actions (`get-runbook-status`, `explain-test-failure`, `propose-tests`, `create-remediation-task`).
+
+## D-024 No trashed/deleted page triggers; hourly reconciliation — Accepted 2026-12-13
+Those events require `write:confluence-content`. Trashed or deleted pages are detected on the next read. An hourly scheduled job reruns active runbooks whose current version has no run, covering dropped or late events.
+
+## D-028 Page events are not filtered by `selfGenerated` — Accepted 2026-12-14
+Feasibility testing showed app-made edits arriving with `selfGenerated: false`, and the app's own demo edits must be tested anyway. Events are therefore handled the same whatever the flag says. Loops cannot occur because runs only write Forge storage, never page content; duplicates are harmless because the run key (page version, suite revision, evaluator version) makes a repeat a no-op.

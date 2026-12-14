@@ -17,14 +17,16 @@ const limitFrom = (text, label) => {
 export const parseUsage = (text) => ({
   fiveHour: limitFrom(text, 'Current session'),
   weekly: limitFrom(text, 'Current week \\(all models\\)'),
-  extra: text.match(/^\s*(?:extra|additional) usage.*$/mi)?.[0].trim() ?? null,
+  extra: text.match(/^\s*(?:extra|additional) usage.*$/im)?.[0].trim() ?? null,
 });
 
 const toNumber = (value, unit) => Math.round(Number(value) * (SCALE[unit?.toLowerCase()] ?? 1));
 
 /** Parses the header of `claude -p "/context"`. */
 export const parseContext = (text) => {
-  const tokens = text.match(/\*\*Tokens:\*\*\s*([\d.]+)([km])?\s*\/\s*([\d.]+)([km])?\s*\((\d+(?:\.\d+)?)%\)/i);
+  const tokens = text.match(
+    /\*\*Tokens:\*\*\s*([\d.]+)([km])?\s*\/\s*([\d.]+)([km])?\s*\((\d+(?:\.\d+)?)%\)/i,
+  );
   if (!tokens) return null;
   return {
     model: text.match(/\*\*Model:\*\*\s*(\S+)/)?.[1] ?? null,
@@ -86,7 +88,10 @@ export const warnings = ({ context, fiveHour, weekly }) => {
       : context >= LIMITS.contextWarn
         ? [`context at ${context}% (70% threshold)`]
         : [];
-  const limitWarnings = [['5-hour', fiveHour], ['weekly', weekly]].flatMap(([name, used]) => {
+  const limitWarnings = [
+    ['5-hour', fiveHour],
+    ['weekly', weekly],
+  ].flatMap(([name, used]) => {
     if (!(used >= LIMITS.usageWarn)) return [];
     const high = `${name} usage at ${used}%`;
     return used >= LIMITS.exhausted ? [high, `${name} limit reached: paid usage may be required`] : [high];

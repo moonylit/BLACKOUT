@@ -1,0 +1,59 @@
+app:
+  runtime:
+    name: nodejs24.x
+  compatibility:
+    confluence:
+      required: true
+    jira:
+      required: false
+  id: ari:cloud:ecosystem::app/83928662-3151-4435-abdf-b4048e98be77
+
+modules:
+  confluence:contentBylineItem:
+    - key: blackout-byline
+      resource: ui
+      resolver:
+        function: ui
+      title: BLACKOUT
+      tooltip: Runbook regression tests
+  confluence:globalPage:
+    - key: blackout-overview
+      resource: ui
+      resolver:
+        function: ui
+      title: BLACKOUT
+      route: blackout
+  jira:issuePanel:
+    - key: blackout-incident
+      resource: ui
+      resolver:
+        function: ui
+      title: BLACKOUT
+      icon: resource:ui;icon.svg
+  trigger:
+    - key: page-versions
+      function: page-events
+      events:
+        - avi:confluence:updated:page
+        - avi:confluence:snapshotted:page
+        - avi:confluence:published:page
+  consumer:
+    - key: page-runs-consumer
+      queue: page-runs
+      function: page-runs
+  function:
+    - key: ui
+      handler: handlers/ui.handler
+    - key: page-events
+      handler: handlers/pageEvents.handler
+    - key: page-runs
+      handler: handlers/pageRuns.handler
+
+resources:
+  - key: ui
+    path: static/ui/dist
+
+permissions:
+  # Only what current code uses (ARCHITECTURE §3 lists the feature that adds each other scope).
+  scopes:
+    - read:confluence-content.summary

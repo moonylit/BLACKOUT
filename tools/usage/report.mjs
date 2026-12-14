@@ -27,22 +27,27 @@ const readJsonl = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '')
 
 const readSession = () => {
   const root = join(homedir(), '.claude', 'projects');
-  const project = sessionId && existsSync(root)
-    ? readdirSync(root).find((dir) => existsSync(join(root, dir, `${sessionId}.jsonl`)))
-    : undefined;
+  const project =
+    sessionId && existsSync(root)
+      ? readdirSync(root).find((dir) => existsSync(join(root, dir, `${sessionId}.jsonl`)))
+      : undefined;
   if (!project) return null;
   const subagents = join(root, project, sessionId, 'subagents');
   const files = [
     join(root, project, `${sessionId}.jsonl`),
     ...(existsSync(subagents)
-      ? readdirSync(subagents).filter((f) => f.endsWith('.jsonl')).map((f) => join(subagents, f))
+      ? readdirSync(subagents)
+          .filter((f) => f.endsWith('.jsonl'))
+          .map((f) => join(subagents, f))
       : []),
   ];
   return sumTranscript(files.map(readJsonl).join('\n'));
 };
 
 const context = sessionId
-  ? parseContext(runClaude(['-p', '/context', '--resume', sessionId, '--fork-session', '--no-session-persistence']))
+  ? parseContext(
+      runClaude(['-p', '/context', '--resume', sessionId, '--fork-session', '--no-session-persistence']),
+    )
   : null;
 const usage = parseUsage(runClaude(['-p', '/usage', '--no-session-persistence']));
 const totals = readSession();
@@ -58,12 +63,14 @@ const alerts = warnings({
   weekly: usage.weekly?.used,
 });
 
-console.log([
-  `Model:          ${context?.model ?? UNAVAILABLE}`,
-  `Context:        ${context ? `${number(context.used)} of ${number(context.size)} (${context.percent}%), ${number(context.size - context.used)} left` : UNAVAILABLE}`,
-  `Session tokens: ${totals ? `input ${number(totals.input)}, cache write ${number(totals.cacheWrite)}, cache read ${number(totals.cacheRead)}, output ${number(totals.output)} (${totals.requests} requests)` : UNAVAILABLE}`,
-  `5-hour limit:   ${limit(usage.fiveHour)}`,
-  `Weekly limit:   ${limit(usage.weekly)}`,
-  `Paid usage:     ${usage.extra ?? 'not reported by /usage'}`,
-  `Warnings:       ${alerts.length ? alerts.join('; ') : 'none'}`,
-].join('\n'));
+console.log(
+  [
+    `Model:          ${context?.model ?? UNAVAILABLE}`,
+    `Context:        ${context ? `${number(context.used)} of ${number(context.size)} (${context.percent}%), ${number(context.size - context.used)} left` : UNAVAILABLE}`,
+    `Session tokens: ${totals ? `input ${number(totals.input)}, cache write ${number(totals.cacheWrite)}, cache read ${number(totals.cacheRead)}, output ${number(totals.output)} (${totals.requests} requests)` : UNAVAILABLE}`,
+    `5-hour limit:   ${limit(usage.fiveHour)}`,
+    `Weekly limit:   ${limit(usage.weekly)}`,
+    `Paid usage:     ${usage.extra ?? 'not reported by /usage'}`,
+    `Warnings:       ${alerts.length ? alerts.join('; ') : 'none'}`,
+  ].join('\n'),
+);
