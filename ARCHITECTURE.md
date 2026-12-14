@@ -43,7 +43,7 @@ Not used: `webtrigger` (the temporary development harness, D-025, has been remov
 
 The manifest is validated with `forge lint` against the current reference; this table is the contract it must satisfy. Custom entities are added to the BLACKOUT app only after the schema is proven in the isolated feasibility app (D-021), because deployed entities and attributes cannot be deleted.
 
-**Installation.** Confluence installs first; Jira must then be connected to the same installation. The UI shows a "Jira not connected" state wherever Jira data is needed, and the configuration instructions walk judges through both steps.
+**Installation.** Confluence installs first; Jira must then be connected to the same installation. The UI shows a "Jira not connected" state wherever Jira data is needed, and the configuration instructions walk judges through both steps. Runs read runbooks as the app, so each runbook's space must give the BLACKOUT app the Viewer role (space settings, permissions for apps); without it every read returns 404 and the runbook shows ORPHANED.
 
 ## 3. Permissions (least privilege)
 
