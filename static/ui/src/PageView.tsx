@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PageState, TestView } from '../../../src/domain/records';
+import { describeAssertion } from '../../../src/domain/assertionText';
 import type { TestResult } from '../../../src/domain/schemas';
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
@@ -60,8 +61,11 @@ function ResultItem({ result, title }: { result: TestResult; title: string }) {
 
 function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolean; onChange: () => void }) {
   const [confirm, setConfirm] = useState(false);
+  const [confirmIncident, setConfirmIncident] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const sourced = (test.draft?.sourceCount ?? 0) > 0;
 
   async function act(name: 'approveTest' | 'retireTest') {
     setBusy(true);
@@ -70,7 +74,11 @@ function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolea
       await call(
         name,
         name === 'approveTest'
-          ? { testId: test.testId, publishToPageAudience: confirm }
+          ? {
+              testId: test.testId,
+              publishToPageAudience: confirm,
+              ...(sourced ? { publishIncidentContent: confirmIncident } : {}),
+            }
           : { testId: test.testId },
       );
       onChange();
@@ -88,9 +96,13 @@ function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolea
       {test.procedure && <p>{test.procedure}</p>}
       {test.draft && canEdit && (
         <div>
-          <p>
-            Pending draft: {test.draft.procedure} ({test.draft.assertions.length} checks)
-          </p>
+          <p>Pending draft: {test.draft.procedure}</p>
+          <p>Approving publishes exactly these checks:</p>
+          <ul>
+            {test.draft.assertions.map((a) => (
+              <li key={a.id}>{describeAssertion(a)}</li>
+            ))}
+          </ul>
           <label>
             <input
               type="checkbox"
@@ -101,7 +113,24 @@ function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolea
             />{' '}
             Publish this test's title, procedure and checks to everyone who can view this page
           </label>
-          <button type="button" disabled={!confirm || busy} onClick={() => void act('approveTest')}>
+          {sourced && (
+            <label>
+              <input
+                type="checkbox"
+                checked={confirmIncident}
+                onChange={(e) => {
+                  setConfirmIncident(e.target.checked);
+                }}
+              />{' '}
+              This test was derived from {test.draft.sourceCount} incident(s). Publish that content to the
+              page audience too
+            </label>
+          )}
+          <button
+            type="button"
+            disabled={!confirm || (sourced && !confirmIncident) || busy}
+            onClick={() => void act('approveTest')}
+          >
             Approve
           </button>
         </div>

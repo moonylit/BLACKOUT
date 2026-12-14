@@ -4,7 +4,7 @@ import type { AppInfo } from '../domain/appInfo';
 import type { RunbookListItem } from '../domain/records';
 import { EVALUATOR_VERSION } from '../engine/version';
 import { approveTest, createDraft, pageState, retireTest } from '../services/authoring';
-import { userAccess } from '../services/confluence';
+import { mapLimit, userAccess } from '../services/confluence';
 import { ServiceError, TransientError } from '../services/errors';
 import { runPage } from '../services/runs';
 import { authoringDeps, enqueueRun, runDeps } from '../services/runtime';
@@ -31,6 +31,8 @@ interface Request {
 const MAX_LISTED_RUNBOOKS = 50;
 /** Index pages read for the overview, so one request stays bounded. */
 const MAX_LISTED_PAGES = 5;
+/** Permission checks in flight at once for the overview (M8). */
+const PERMISSION_CONCURRENCY = 5;
 
 function identify(request: Request): { accountId: string; pageId?: string } {
   const parsed = ContextSchema.safeParse(request.context);
@@ -128,7 +130,9 @@ resolver.define('listRunbooks', (request: Request) =>
     let cursor: string | undefined;
     for (let page = 0; page < MAX_LISTED_PAGES && listed.length < MAX_LISTED_RUNBOOKS; page += 1) {
       const result = await authoringDeps.store.listRunbooks(cursor);
-      const visible = await Promise.all(result.runbooks.map((r) => access.canView(r.pageId)));
+      const visible = await mapLimit(result.runbooks, PERMISSION_CONCURRENCY, (r) =>
+        access.canView(r.pageId),
+      );
       // Pages the user cannot view are omitted, not shown as restricted (D-020).
       for (const [i, { pageId, title, status, health }] of result.runbooks.entries()) {
         if (visible[i] && listed.length < MAX_LISTED_RUNBOOKS) listed.push({ pageId, title, status, health });

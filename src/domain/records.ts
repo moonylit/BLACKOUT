@@ -131,6 +131,8 @@ export type CreateTestInput = z.input<typeof CreateTestInputSchema>;
 export const ApproveTestInputSchema = z.object({
   testId: TestIdSchema,
   publishToPageAudience: z.literal(true),
+  /** Required as well when the draft was derived from incidents (M9). */
+  publishIncidentContent: z.literal(true).optional(),
 });
 
 export const TestIdInputSchema = z.object({ testId: TestIdSchema });
@@ -145,8 +147,11 @@ export interface TestView {
   readonly revision: number;
   readonly procedure?: string;
   readonly assertions?: StoredRevision['assertions'];
-  /** Only for users who can edit the page (drafts are restricted, D-019). */
-  readonly draft?: Pick<Draft, 'procedure' | 'assertions' | 'createdAt'>;
+  /**
+   * Only for users who can edit the page and, for incident-derived drafts, browse every source
+   * incident (D-019). Source excerpts are never returned.
+   */
+  readonly draft?: Pick<Draft, 'procedure' | 'assertions' | 'createdAt'> & { readonly sourceCount: number };
 }
 
 export interface PageState {

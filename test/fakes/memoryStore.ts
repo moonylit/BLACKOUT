@@ -37,6 +37,28 @@ export class MemoryStore implements Store {
     });
   }
 
+  /** Pages of 2 in key order, like the `by-key` index. */
+  listRunbooksAfter(after: string | undefined, cursor?: string) {
+    const all = [...this.runbooks.values()]
+      .filter((r) => after === undefined || r.pageId > after)
+      .sort((a, b) => (a.pageId < b.pageId ? -1 : a.pageId > b.pageId ? 1 : 0));
+    const start = cursor === undefined ? 0 : Number(cursor);
+    const end = start + 2;
+    return Promise.resolve({
+      runbooks: all.slice(start, end).map(clone),
+      ...(end < all.length ? { cursor: String(end) } : {}),
+    });
+  }
+
+  reconcilePosition: string | undefined;
+  getReconcilePosition() {
+    return Promise.resolve(this.reconcilePosition);
+  }
+  setReconcilePosition(after: string | undefined) {
+    this.reconcilePosition = after;
+    return Promise.resolve();
+  }
+
   getTestCase(testId: string) {
     const value = this.testCases.get(testId);
     return Promise.resolve(value && clone(value));
@@ -140,12 +162,16 @@ export class FakePages implements PageReader {
   }
 }
 
-export function fakeAccess(accountId: string, rights: { view?: boolean; edit?: boolean } = {}): PageAccess {
-  const { view = true, edit = true } = rights;
+export function fakeAccess(
+  accountId: string,
+  rights: { view?: boolean; edit?: boolean; incidents?: readonly string[] } = {},
+): PageAccess {
+  const { view = true, edit = true, incidents = [] } = rights;
   return {
     accountId,
     canView: () => Promise.resolve(view),
     canEdit: () => Promise.resolve(edit),
+    canBrowseIssues: (issueIds) => Promise.resolve(issueIds.every((id) => incidents.includes(id))),
   };
 }
 

@@ -1,30 +1,9 @@
 import { useState } from 'react';
 import { call, messageOf } from './api';
+import { MAX_ROWS, newRow, orderTargets, removeRow, toAssertions, type Kind, type Row } from './testForm';
 
-// Minimal manual test editor (ARCHITECTURE §7.4): one row per assertion. Validation happens on
-// the server; this form only shapes the payload.
-
-type Kind = 'action' | 'command' | 'configKey' | 'threshold' | 'absent' | 'order';
-
-interface Row {
-  kind: Kind;
-  text: string;
-  extra: string;
-  comparator: string;
-  unit: string;
-  before: string;
-  after: string;
-}
-
-const EMPTY_ROW: Row = {
-  kind: 'action',
-  text: '',
-  extra: '',
-  comparator: '>=',
-  unit: 'INR',
-  before: '',
-  after: '',
-};
+// Minimal manual test editor (ARCHITECTURE §7.4): one row per assertion. The row model lives in
+// testForm.ts; the server validates the payload again.
 
 const LABELS: Record<Kind, [string, string]> = {
   action: ['Action phrase', 'Aliases (comma separated)'],
@@ -35,60 +14,32 @@ const LABELS: Record<Kind, [string, string]> = {
   order: ['', ''],
 };
 
-function toAssertion(row: Row, index: number): Record<string, unknown> {
-  const id = `a${String(index + 1)}`;
-  const list = (s: string) =>
-    s
-      .split(',')
-      .map((x) => x.trim())
-      .filter(Boolean);
-  switch (row.kind) {
-    case 'action':
-      return { id, kind: 'action', phrase: row.text, aliases: list(row.extra) };
-    case 'command':
-      return { id, kind: 'command', command: row.text };
-    case 'configKey':
-      return {
-        id,
-        kind: 'configKey',
-        key: row.text,
-        ...(row.extra.trim() ? { value: row.extra.trim() } : {}),
-      };
-    case 'threshold':
-      return {
-        id,
-        kind: 'threshold',
-        subject: row.text,
-        comparator: row.comparator,
-        value: Number(row.extra),
-        unit: row.unit,
-      };
-    case 'absent':
-      return { id, kind: 'absent', match: { kind: 'action', phrase: row.text } };
-    case 'order':
-      return { id, kind: 'order', before: row.before, after: row.after };
-  }
-}
-
 export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
   const [title, setTitle] = useState('');
   const [procedure, setProcedure] = useState('');
-  const [rows, setRows] = useState<Row[]>([{ ...EMPTY_ROW }]);
+  const [sequence, setSequence] = useState(2);
+  const [rows, setRows] = useState<Row[]>([newRow(1)]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const update = (index: number, patch: Partial<Row>) => {
-    setRows((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  const update = (id: string, patch: Partial<Omit<Row, 'id'>>) => {
+    setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   };
 
   async function submit() {
+    const built = toAssertions(rows);
+    if (!built.ok) {
+      setError(built.error);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await call('createTest', { title, procedure, assertions: rows.map(toAssertion) });
+      await call('createTest', { title, procedure, assertions: built.assertions });
       setTitle('');
       setProcedure('');
-      setRows([{ ...EMPTY_ROW }]);
+      setRows([newRow(1)]);
+      setSequence(2);
       onCreated();
     } catch (e) {
       setError(messageOf(e));
@@ -97,7 +48,6 @@ export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
     }
   }
 
-  const ids = rows.map((_, i) => `a${String(i + 1)}`);
   return (
     <form
       onSubmit={(e) => {
@@ -129,13 +79,13 @@ export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
           maxLength={1000}
         />
       </label>
-      {rows.map((row, index) => (
-        <fieldset key={ids[index]}>
-          <legend>Check {ids[index]}</legend>
+      {rows.map((row) => (
+        <fieldset key={row.id}>
+          <legend>Check {row.id}</legend>
           <select
             value={row.kind}
             onChange={(e) => {
-              update(index, { kind: e.target.value as Kind });
+              update(row.id, { kind: e.target.value as Kind });
             }}
           >
             <option value="action">Action is instructed</option>
@@ -151,24 +101,28 @@ export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
                 aria-label="Before"
                 value={row.before}
                 onChange={(e) => {
-                  update(index, { before: e.target.value });
+                  update(row.id, { before: e.target.value });
                 }}
               >
                 <option value="">First…</option>
-                {ids.slice(0, index).map((id) => (
-                  <option key={id}>{id}</option>
+                {orderTargets(rows, row.id).map((target) => (
+                  <option key={target.id} value={target.id}>
+                    {target.id}: {target.text || target.kind}
+                  </option>
                 ))}
               </select>
               <select
                 aria-label="After"
                 value={row.after}
                 onChange={(e) => {
-                  update(index, { after: e.target.value });
+                  update(row.id, { after: e.target.value });
                 }}
               >
                 <option value="">Then…</option>
-                {ids.slice(0, index).map((id) => (
-                  <option key={id}>{id}</option>
+                {orderTargets(rows, row.id).map((target) => (
+                  <option key={target.id} value={target.id}>
+                    {target.id}: {target.text || target.kind}
+                  </option>
                 ))}
               </select>
             </>
@@ -178,7 +132,7 @@ export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
               placeholder={LABELS[row.kind][0]}
               value={row.text}
               onChange={(e) => {
-                update(index, { text: e.target.value });
+                update(row.id, { text: e.target.value });
               }}
               required
             />
@@ -189,8 +143,10 @@ export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
               placeholder={LABELS[row.kind][1]}
               value={row.extra}
               onChange={(e) => {
-                update(index, { extra: e.target.value });
+                update(row.id, { extra: e.target.value });
               }}
+              required={row.kind === 'threshold'}
+              inputMode={row.kind === 'threshold' ? 'decimal' : undefined}
             />
           )}
           {row.kind === 'threshold' && (
@@ -199,7 +155,7 @@ export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
                 aria-label="Comparator"
                 value={row.comparator}
                 onChange={(e) => {
-                  update(index, { comparator: e.target.value });
+                  update(row.id, { comparator: e.target.value });
                 }}
               >
                 {['>=', '>', '<=', '<', '='].map((c) => (
@@ -210,7 +166,7 @@ export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
                 aria-label="Unit"
                 value={row.unit}
                 onChange={(e) => {
-                  update(index, { unit: e.target.value });
+                  update(row.id, { unit: e.target.value });
                 }}
               >
                 {['INR', 'USD', 'EUR', 'second', 'percent', 'count'].map((u) => (
@@ -223,7 +179,7 @@ export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
             <button
               type="button"
               onClick={() => {
-                setRows((r) => r.filter((_, i) => i !== index));
+                setRows((r) => removeRow(r, row.id));
               }}
             >
               Remove
@@ -231,11 +187,12 @@ export function CreateTestForm({ onCreated }: { onCreated: () => void }) {
           )}
         </fieldset>
       ))}
-      {rows.length < 10 && (
+      {rows.length < MAX_ROWS && (
         <button
           type="button"
           onClick={() => {
-            setRows((r) => [...r, { ...EMPTY_ROW }]);
+            setRows((r) => [...r, newRow(sequence)]);
+            setSequence((n) => n + 1);
           }}
         >
           Add check

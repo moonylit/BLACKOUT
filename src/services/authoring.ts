@@ -5,6 +5,7 @@ import {
   MAX_SUITE_TESTS,
   NO_RUN_ORDER,
   TestIdInputSchema,
+  type Draft,
   type PageState,
   type Runbook,
   type StoredRevision,
@@ -170,6 +171,12 @@ async function loadTest(deps: AuthoringDeps, testId: string): Promise<TestCase> 
   return testCase;
 }
 
+/** True when the user may see a draft's incident-derived content: every source must be browsable. */
+async function canSeeSources(access: PageAccess, draft: Draft): Promise<boolean> {
+  if (draft.sources.length === 0) return true;
+  return access.canBrowseIssues([...new Set(draft.sources.map((s) => s.issueId))]);
+}
+
 /** Approves the pending draft as a new immutable revision and publishes it to the page audience. */
 export async function approveTest(
   deps: AuthoringDeps,
@@ -195,8 +202,16 @@ export async function approveTest(
   if (!draft || testCase.status === 'RETIRED')
     throw new ServiceError('CONFLICT', 'There is nothing to approve.');
   if (draft.sources.length > 0) {
-    // Incident browse checks (D-019) arrive with Jira authoring; until then sourced drafts stay restricted.
-    throw new ServiceError('FORBIDDEN', 'Tests with incident sources cannot be approved here yet.');
+    // Incident-derived content needs source-level access and its own confirmation (D-019, M9).
+    if (!(await canSeeSources(access, draft))) {
+      throw new ServiceError('FORBIDDEN', 'You need access to every source incident to approve this test.');
+    }
+    if (parsed.data.publishIncidentContent !== true) {
+      throw new ServiceError(
+        'INVALID',
+        'Confirm that content derived from the source incidents is published to everyone who can view the page.',
+      );
+    }
   }
   const now = deps.now();
   const revision: StoredRevision = {
@@ -279,7 +294,9 @@ export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId:
   for (const head of heads.sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     if (head.status === 'RETIRED') continue;
     const approved = head.revision > 0 ? await deps.store.getRevision(head.testId, head.revision) : undefined;
-    if (!approved && !canEdit) continue;
+    const showDraft = canEdit && head.draft !== undefined && (await canSeeSources(access, head.draft));
+    // A draft-only test is visible only together with its draft (its title may come from incidents).
+    if (!approved && !showDraft) continue;
     tests.push({
       testId: head.testId,
       title: head.title,
@@ -287,12 +304,13 @@ export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId:
       status: head.status,
       revision: head.revision,
       ...(approved ? { procedure: approved.procedure, assertions: approved.assertions } : {}),
-      ...(canEdit && head.draft
+      ...(showDraft && head.draft
         ? {
             draft: {
               procedure: head.draft.procedure,
               assertions: head.draft.assertions,
               createdAt: head.draft.createdAt,
+              sourceCount: head.draft.sources.length,
             },
           }
         : {}),

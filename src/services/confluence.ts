@@ -1,5 +1,6 @@
 import api, { route } from '@forge/api';
 import { z } from 'zod';
+import { isTransientStatus, TransientError } from './errors';
 
 // Confluence REST access (ARCHITECTURE §3). Responses are parsed with Zod; page bodies are
 // returned to the caller for evaluation and never logged or stored.
@@ -33,6 +34,7 @@ export interface PageReader {
 }
 
 type Requester = Pick<ReturnType<typeof api.asApp>, 'requestConfluence'>;
+type ApiResponse = Awaited<ReturnType<Requester['requestConfluence']>>;
 
 /** Confluence answered with something other than what was asked for; worth retrying. */
 const BAD_RESPONSE = 502;
@@ -87,40 +89,126 @@ export interface PageAccess {
   readonly accountId: string;
   canView(pageId: string): Promise<boolean>;
   canEdit(pageId: string): Promise<boolean>;
+  /** Whether the user can browse every listed Jira issue (source-level access to incident drafts). */
+  canBrowseIssues(issueIds: readonly string[]): Promise<boolean>;
 }
 
 const PermissionSchema = z.object({ hasPermission: z.boolean() });
 
-/** Permission checks made as the signed-in user; results are cached for one request. */
-export function userAccess(accountId: string): PageAccess {
+/** Statuses that mean the user lacks access (or the page is hidden from them): a real denial. */
+const DENIED = new Set([401, 403, 404]);
+const PERMISSION_ATTEMPTS = 3;
+const RETRY_BASE_MS = 250;
+/** Longest wait between attempts; a longer Retry-After is reported instead of waited for. */
+const MAX_RETRY_WAIT_MS = 2000;
+
+export type Wait = (ms: number) => Promise<void>;
+const realWait: Wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function retryAfterSeconds(res: ApiResponse): number | undefined {
+  const value = Number(res.headers.get('Retry-After'));
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+/**
+ * One permission check (M8). 401/403/404 are a denial (false). 429, 5xx and network failures are
+ * retried a bounded number of times and then thrown as `TransientError`, so callers fail closed
+ * without reporting a platform problem as missing permission. Anything else is a bad response.
+ */
+async function checkPermission(
+  request: () => Promise<ApiResponse>,
+  granted: (res: ApiResponse) => Promise<boolean>,
+  wait: Wait,
+): Promise<boolean> {
+  let failure = new TransientError(BAD_RESPONSE);
+  for (let attempt = 0; attempt < PERMISSION_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) {
+      const delay = failure.retryAfterSeconds
+        ? failure.retryAfterSeconds * 1000
+        : RETRY_BASE_MS * 2 ** (attempt - 1);
+      if (delay > MAX_RETRY_WAIT_MS) break;
+      await wait(delay);
+    }
+    let res: ApiResponse;
+    try {
+      res = await request();
+    } catch {
+      failure = new TransientError(503);
+      continue;
+    }
+    if (DENIED.has(res.status)) return false;
+    if (isTransientStatus(res.status)) {
+      failure = new TransientError(res.status, retryAfterSeconds(res));
+      continue;
+    }
+    if (!res.ok) throw new TransientError(BAD_RESPONSE);
+    return granted(res);
+  }
+  throw failure;
+}
+
+/**
+ * Permission checks made as the signed-in user. Answers are cached for one request; failures are
+ * not, so a later call in the same request checks again.
+ */
+export function userAccess(accountId: string, wait: Wait = realWait): PageAccess {
   const cache = new Map<string, Promise<boolean>>();
   const cached = (key: string, check: () => Promise<boolean>): Promise<boolean> => {
-    let hit = cache.get(key);
-    if (!hit) {
-      hit = check().catch(() => false);
-      cache.set(key, hit);
-    }
-    return hit;
+    const hit = cache.get(key);
+    if (hit) return hit;
+    const pending = check();
+    cache.set(key, pending);
+    pending.catch(() => cache.delete(key));
+    return pending;
   };
   return {
     accountId,
     canView: (pageId) =>
-      cached(`view:${pageId}`, async () => {
-        const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}`);
-        return res.ok;
-      }),
+      cached(`view:${pageId}`, () =>
+        checkPermission(
+          () => api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}`),
+          () => Promise.resolve(true),
+          wait,
+        ),
+      ),
     canEdit: (pageId) =>
-      cached(`edit:${pageId}`, async () => {
-        const res = await api
-          .asUser()
-          .requestConfluence(route`/wiki/rest/api/content/${pageId}/permission/check`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify({ subject: { type: 'user', identifier: accountId }, operation: 'update' }),
-          });
-        if (!res.ok) return false;
-        const parsed = PermissionSchema.safeParse(await res.json());
-        return parsed.success && parsed.data.hasPermission;
-      }),
+      cached(`edit:${pageId}`, () =>
+        checkPermission(
+          () =>
+            api.asUser().requestConfluence(route`/wiki/rest/api/content/${pageId}/permission/check`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify({ subject: { type: 'user', identifier: accountId }, operation: 'update' }),
+            }),
+          async (res) => {
+            const parsed = PermissionSchema.safeParse(await res.json().catch(() => null));
+            if (!parsed.success) throw new TransientError(BAD_RESPONSE);
+            return parsed.data.hasPermission;
+          },
+          wait,
+        ),
+      ),
+    // The app has no Jira scope until incident ingestion exists, so incident sources cannot be
+    // checked yet: fail closed (D-019).
+    canBrowseIssues: (issueIds) => Promise.resolve(issueIds.length === 0),
   };
+}
+
+/** Runs `work` over `items` with at most `limit` calls in flight, keeping input order. */
+export async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  work: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array<R>(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await work(items[index] as T);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
 }

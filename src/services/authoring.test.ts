@@ -153,3 +153,59 @@ describe('retireTest and pageState', () => {
     );
   });
 });
+
+describe('incident-derived drafts (source-level access)', () => {
+  const source = {
+    issueKey: 'BLK-7',
+    issueId: '10007',
+    field: 'resolution' as const,
+    excerpt: 'Drained the payment queue, then restarted the workers.',
+    excerptHash: 'h1',
+  };
+
+  async function sourcedDraft(): Promise<{ deps: AuthoringDeps; store: MemoryStore; testId: string }> {
+    const { deps, store } = setup();
+    const { testId } = await createDraft(deps, fakeAccess('alice'), PAGE, input);
+    const head = store.testCases.get(testId);
+    if (!head?.draft) throw new Error('no draft');
+    // Stands in for Jira ingestion, which is not built yet.
+    store.testCases.set(testId, {
+      ...head,
+      draft: { ...head.draft, origin: 'EXTRACTED', sources: [source] },
+    });
+    return { deps, store, testId };
+  }
+
+  test('editors who cannot browse every source incident do not see the draft or its title', async () => {
+    const { deps } = await sourcedDraft();
+    const state = await pageState(deps, fakeAccess('bob'), PAGE);
+    expect(state.tests).toEqual([]);
+    expect(JSON.stringify(state)).not.toContain(input.title);
+  });
+
+  test('editors who can browse the sources see the draft, never the excerpts', async () => {
+    const { deps } = await sourcedDraft();
+    const state = await pageState(deps, fakeAccess('bob', { incidents: ['10007'] }), PAGE);
+    expect(state.tests[0]?.draft).toMatchObject({ sourceCount: 1 });
+    expect(JSON.stringify(state)).not.toContain(source.excerpt);
+  });
+
+  test('approval needs source access and an explicit incident-content confirmation', async () => {
+    const { deps, store, testId } = await sourcedDraft();
+    const both = { testId, publishToPageAudience: true, publishIncidentContent: true };
+    expect(await code(approveTest(deps, fakeAccess('bob'), both))).toBe('FORBIDDEN');
+    expect(
+      await code(
+        approveTest(deps, fakeAccess('bob', { incidents: ['10007'] }), {
+          testId,
+          publishToPageAudience: true,
+        }),
+      ),
+    ).toBe('INVALID');
+    expect(store.testCases.get(testId)?.status).toBe('DRAFT');
+    expect(await approveTest(deps, fakeAccess('bob', { incidents: ['10007'] }), both)).toMatchObject({
+      revision: 1,
+    });
+    expect(await store.getRevision(testId, 1)).toMatchObject({ origin: 'EXTRACTED', sources: [source] });
+  });
+});

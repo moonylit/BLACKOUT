@@ -4,8 +4,26 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const responses: { body: unknown; status?: number }[] = [];
 
+/** Responses for checks made as the user: a status, a thrown network error, or a JSON body. */
+const userResponses: ({ status: number; body?: unknown; retryAfter?: string } | 'network')[] = [];
+let userCalls = 0;
+
 vi.mock('@forge/api', () => ({
   default: {
+    asUser: () => ({
+      requestConfluence: () => {
+        userCalls += 1;
+        const next = userResponses.shift() ?? { status: 500 };
+        if (next === 'network') return Promise.reject(new Error('socket hang up'));
+        const headers: Record<string, string> = next.retryAfter ? { 'Retry-After': next.retryAfter } : {};
+        return Promise.resolve(
+          new Response(next.body === undefined ? null : JSON.stringify(next.body), {
+            status: next.status,
+            headers,
+          }),
+        );
+      },
+    }),
     asApp: () => ({
       requestConfluence: () => {
         const next = responses.shift() ?? { body: {}, status: 500 };
@@ -16,7 +34,8 @@ vi.mock('@forge/api', () => ({
   route: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values),
 }));
 
-const { appPages } = await import('./confluence');
+const { appPages, mapLimit, userAccess } = await import('./confluence');
+const { TransientError } = await import('./errors');
 
 const page = (id: string, version: number) => ({
   id,
@@ -29,6 +48,8 @@ const page = (id: string, version: number) => ({
 
 beforeEach(() => {
   responses.length = 0;
+  userResponses.length = 0;
+  userCalls = 0;
 });
 
 describe('appPages.read', () => {
@@ -45,5 +66,82 @@ describe('appPages.read', () => {
     expect((await appPages.read('42', 3)).ok).toBe(false);
     responses.push({ body: page('43', 3) });
     expect((await appPages.read('42')).ok).toBe(false);
+  });
+});
+
+describe('userAccess (M8)', () => {
+  const waits: number[] = [];
+  const wait = (ms: number): Promise<void> => {
+    waits.push(ms);
+    return Promise.resolve();
+  };
+  beforeEach(() => {
+    waits.length = 0;
+  });
+
+  test('401, 403 and 404 are a denial, not an error', async () => {
+    for (const status of [401, 403, 404]) {
+      userResponses.push({ status });
+      expect(await userAccess('u', wait).canView(`p${String(status)}`)).toBe(false);
+    }
+    expect(waits).toEqual([]);
+  });
+
+  test('transient failures are retried, then reported as transient rather than denied', async () => {
+    userResponses.push({ status: 503 }, 'network', { status: 200, body: {} });
+    expect(await userAccess('u', wait).canView('1')).toBe(true);
+    expect(waits).toEqual([250, 500]);
+
+    userResponses.push({ status: 429 }, { status: 502 }, { status: 500 });
+    await expect(userAccess('u', wait).canView('2')).rejects.toBeInstanceOf(TransientError);
+  });
+
+  test('a long Retry-After is reported instead of waited for', async () => {
+    userResponses.push({ status: 429, retryAfter: '30' });
+    const error = await userAccess('u', wait)
+      .canEdit('1')
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ status: 429, retryAfterSeconds: 30 });
+    expect(userCalls).toBe(1);
+    expect(waits).toEqual([]);
+  });
+
+  test('a malformed permission answer is an error, never a grant or a denial', async () => {
+    userResponses.push({ status: 200, body: { hasPermission: 'yes' } });
+    await expect(userAccess('u', wait).canEdit('1')).rejects.toMatchObject({ status: 502 });
+    userResponses.push({ status: 200, body: { hasPermission: false } });
+    expect(await userAccess('u', wait).canEdit('1')).toBe(false);
+  });
+
+  test('answers are cached for the request, failures are not', async () => {
+    const access = userAccess('u', wait);
+    userResponses.push({ status: 500 }, { status: 500 }, { status: 500 });
+    await expect(access.canView('1')).rejects.toBeInstanceOf(TransientError);
+    userResponses.push({ status: 200, body: {} });
+    expect(await access.canView('1')).toBe(true);
+    expect(await access.canView('1')).toBe(true);
+    expect(userCalls).toBe(4);
+  });
+
+  test('incident sources cannot be checked yet, so they are refused', async () => {
+    const access = userAccess('u', wait);
+    expect(await access.canBrowseIssues([])).toBe(true);
+    expect(await access.canBrowseIssues(['10007'])).toBe(false);
+  });
+});
+
+describe('mapLimit', () => {
+  test('keeps order and never exceeds the limit', async () => {
+    let active = 0;
+    let peak = 0;
+    const out = await mapLimit([1, 2, 3, 4, 5, 6, 7], 3, async (n) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 5));
+      active -= 1;
+      return n * 2;
+    });
+    expect(out).toEqual([2, 4, 6, 8, 10, 12, 14]);
+    expect(peak).toBe(3);
   });
 });
