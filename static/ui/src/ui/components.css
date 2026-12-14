@@ -592,7 +592,7 @@ summary.bk-check__head:hover {
 .bk-dots {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--ds-space-050);
 }
 
 .bk-dots__dot {
@@ -657,7 +657,7 @@ summary.bk-check__head:hover {
   padding: var(--ds-space-100) var(--ds-space-150);
   border: 1px dashed var(--ds-border-danger);
   border-radius: var(--ds-radius-small);
-  background: var(--ds-background-danger-subtler);
+  background: var(--ds-background-danger);
   min-width: 0;
 }
 

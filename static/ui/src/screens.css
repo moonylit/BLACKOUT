@@ -168,7 +168,7 @@
   color: var(--ds-text);
   font-family: var(--bk-mono);
   font-size: 64px;
-  font-weight: var(--ds-font-weight-bold);
+  font-weight: var(--ds-font-weight-semibold);
   line-height: 0.9;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
@@ -268,19 +268,17 @@
   width: 100%;
   border-collapse: collapse;
   font: var(--ds-font-body);
+  font-variant-numeric: tabular-nums;
 }
 
 .bk-table th {
   padding: var(--ds-space-100) var(--ds-space-150);
   border-bottom: 1px solid var(--ds-border);
   background: var(--ds-surface-sunken);
-  color: var(--ds-text-subtlest);
-  font-family: var(--ds-font-family-body);
-  font-size: 11px;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
   font-weight: var(--ds-font-weight-semibold);
-  letter-spacing: 0.08em;
   text-align: start;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -380,7 +378,28 @@
   align-items: baseline;
   gap: var(--ds-space-100);
   font-weight: var(--ds-font-weight-semibold);
+  list-style: none;
   cursor: pointer;
+}
+
+.bk-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.bk-disclosure > summary::before {
+  content: '';
+  flex: none;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--ds-icon-subtle);
+  border-bottom: 1.5px solid var(--ds-icon-subtle);
+  transform: rotate(-45deg);
+  transition: transform var(--bk-motion);
+}
+
+.bk-disclosure[open] > summary::before {
+  transform: rotate(45deg);
 }
 
 .bk-disclosure__body {
@@ -482,7 +501,7 @@
 
 .bk-log__status {
   flex: none;
-  min-width: 8rem;
+  min-width: 6rem;
   color: var(--bk-tone-text);
   font-weight: var(--ds-font-weight-semibold);
 }
@@ -512,6 +531,7 @@
 .bk-counts strong {
   color: var(--ds-text);
   font-family: var(--bk-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .bk-choice {

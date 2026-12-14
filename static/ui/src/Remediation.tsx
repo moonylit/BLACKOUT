@@ -36,6 +36,7 @@ export function Remediation({ result, canCreate, suggestedProject, onCreated }: 
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
 
   const view = result.remediation;
   if (view) {
@@ -48,6 +49,20 @@ export function Remediation({ result, canCreate, suggestedProject, onCreated }: 
   }
   const regressed = result.outcome === 'FAIL' && result.lastPassingVersion !== undefined;
   if (!canCreate || !regressed) return null;
+  if (!open) {
+    return (
+      <div className="bk-actions">
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          Create remediation ticket
+        </button>
+      </div>
+    );
+  }
 
   async function create() {
     setBusy(true);
