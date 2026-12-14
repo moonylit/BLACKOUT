@@ -141,12 +141,11 @@ resources:
     path: static/ui/dist
 
 permissions:
+  # Only what current code uses (ARCHITECTURE §3 lists the feature that adds each other scope).
   scopes:
     - storage:app
     - read:page:confluence
-    - write:page:confluence
-    - delete:page:confluence
     - read:confluence-content.permission
     - read:confluence-content.summary
-    - read:jira-work
-    - write:jira-work
+    # Development harness only (D-025); removed with it.
+    - write:page:confluence

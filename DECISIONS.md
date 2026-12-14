@@ -83,3 +83,6 @@ Refines D-018. Only a REGRESSED result whose previous result used the same test 
 
 ## D-027 Empty page fails every assertion — Accepted 2026-12-14
 A page with no evaluable blocks fails every assertion with `NO_CONTENT`, including `absent`, because a wiped runbook must not pass.
+
+## D-028 Page events are not filtered by `selfGenerated` — Accepted 2026-12-14
+Feasibility testing showed app-made edits arriving with `selfGenerated: false`, and the app's own demo edits must be tested anyway. Events are therefore handled the same whatever the flag says. Loops cannot occur because runs only write Forge storage, never page content; duplicates are harmless because the run key (page version, suite revision, evaluator version) makes a repeat a no-op.

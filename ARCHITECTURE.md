@@ -62,6 +62,8 @@ Scopes verified with `get-api-required-scopes`:
 | Forge storage | `storage:app` |
 | To confirm at S2 with `get-api-required-scopes`: list spaces and projects for demo selection, page labels for the demo label | — |
 
+Declared today: `read:confluence-content.summary` (page events), `storage:app` and `read:page:confluence` (run service), `read:confluence-content.permission` (authoring), and `write:page:confluence` for the development harness only (D-025; it returns with demo setup). Each other scope is added with the first feature that calls it: `delete:page:confluence` with demo cleanup, `read:jira-work` with the incident reader, `write:jira-work` with remediation and demo incidents.
+
 Final list is produced by `forge lint` plus `get-api-required-scopes` for every REST call. Adding a scope after release forces admin re-consent, so the list is fixed before the first shared install.
 
 ## 4. Code layout
@@ -226,7 +228,7 @@ For a regression, the stored `matched` block refs of the last passing run name t
 ## 7. Runtime flows
 
 ### 7.1 Automatic run
-1. Trigger receives a page event. Validate with Zod; ignore non-pages, `selfGenerated` events and pages without an ACTIVE runbook.
+1. Trigger receives a page event. Validate with Zod; ignore non-pages and pages without an ACTIVE runbook. `selfGenerated` is not used as a filter (D-028).
 2. Push `{ pageId, reason }` to queue `page-runs` with `concurrency: { key: pageId, limit: 1 }` (*verified*: concurrency keys are per installation; F5 confirms behaviour).
 3. Consumer fetches the **current** version as the app and computes the run key from (current version, current suite revision, evaluator version). If that run already exists, stop. This lets suite and evaluator changes rerun the same page version (D-017).
 4. Load approved test revisions, evaluate, classify, attribute regressions (§6.5), write the run.

@@ -8,6 +8,7 @@ app:
       required: true
     jira:
       required: false
+  # Deployed entities cannot be deleted; they stay declared but are no longer written.
   storage:
     entities:
       - name: spike_runbook
@@ -44,12 +45,7 @@ modules:
         function: ui-fn
       title: Feasibility check
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
-  webtrigger:
-    - key: spike
-      function: spike-fn
-      urlFormat: v2
-      response:
-        type: dynamic
+  # Only the live-doc event check (F2) is still open; the handler logs event metadata.
   trigger:
     - key: page-events
       function: page-fn
@@ -60,24 +56,9 @@ modules:
         - avi:confluence:started:page
         - avi:confluence:snapshotted:page
         - avi:confluence:published:page
-    - key: issue-events
-      function: issue-fn
-      events:
-        - avi:jira:created:issue
-        - avi:jira:updated:issue
-  consumer:
-    - key: spike-consumer
-      queue: spike-queue
-      function: consumer-fn
   function:
-    - key: spike-fn
-      handler: index.spike
     - key: page-fn
       handler: index.onPage
-    - key: issue-fn
-      handler: index.onIssue
-    - key: consumer-fn
-      handler: index.onQueue
     - key: ui-fn
       handler: resolver.handler
 
@@ -89,8 +70,5 @@ permissions:
   scopes:
     - storage:app
     - read:page:confluence
-    - write:page:confluence
     - read:confluence-content.summary
     - read:jira-work
-    - write:jira-work
-    - read:space:confluence

@@ -9,15 +9,16 @@ Last updated: 2026-12-14
 - 2026-12-14, branch `feat/regression-engine` (based on `feat/forge-foundation`): engine core E1–E6 (schemas, ADF normaliser, polarity, matchers, evaluator, regression classifier and attribution); `EVALUATOR_VERSION` 1.0.0. Results in TESTING.md. Not yet wired into the run handlers or deployed, so the dev site still shows "Evaluator 0.1.0".
 - 2026-12-14, same branch: attribution limited to page edits (D-026), empty-page rule (D-027), payments goldens (E7); custom-entity storage, run service (events, Run now, test changes; duplicate-run and stale-write guards; version-aware attribution), manual test authoring and approval with server-side permission checks, basic byline and global-page UI, and a token-gated development harness (D-025, Proposed). `npm run check` green (192 tests); UI builds. Deployed to development (app 3.1.0, install upgraded).
 - 2026-12-14, dev site: harness walkthrough on demo page 4096002 passed (7/7 PASS → drain step removed → 2 REGRESSED, VERIFIED v2, event-triggered → restored → FIXED, 7/7; Run now on an unchanged version → EXISTING). Details in TESTING.md. The harness bypasses user permission checks and the UI, so those remain unverified on the site. While the harness is deployed the app is not eligible for Runs on Atlassian.
+- 2026-12-14, audit follow-up: harness contained (`BLACKOUT_DEV_TOKEN` unset and redeployed, web trigger URL deleted; the old URL now returns 404). Its code stays in this branch until H5. Feasibility app reduced to the byline, issue panel and a read-only page-event logger; its web trigger URL and `SPIKE_TOKEN` revoked; deployed as 4.0.0 with read-only scopes. Foundation scopes reduced to what current code uses; `selfGenerated` policy recorded (D-028).
 
 ## Next step
 1. Owner: browser checks on the dev site. Byline and global page on page 4096002; create, approve and retire a test (with the publish confirmation); Run now; as a user without edit rights, confirm authoring is refused.
 2. Hourly reconciliation (R2), byline badge (U1) and run history (U3).
-3. Before submission: remove the harness (TASKS H5).
+3. Before submission: remove the harness code and manifest entries (TASKS H5). Its access is already revoked.
 Still unverified in the browser: the above, plus feasibility byline and issue panel (F1 as user), editor-created live docs and `snapshotted` events, restricted-page reads, F3, F6, F7.
 
 ## Known issues
-- Vitest 5.1.2 on Windows sometimes fails every file at collection with "Cannot read properties of undefined (reading 'config')" at the first `describe`. Not reproducible on demand; a rerun passes. The persistent module cache is disabled in `vitest.config.ts` because a stale entry once reproduced it consistently.
+- Vitest 5.1.2 on Windows sometimes fails every file at collection with "Cannot read properties of undefined (reading 'config')" at the first `describe`. Not reproducible on demand; a rerun passes. On 2026-12-14 it failed several consecutive runs from Git Bash and cleared after a run from PowerShell; the same tree passed in a clean worktree. The persistent module cache is disabled in `vitest.config.ts` because a stale entry once reproduced it consistently.
 
 ## Waiting on the owner
 - Optional: organiser clarification on AI coding-assistant use.

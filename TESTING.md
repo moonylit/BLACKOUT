@@ -60,7 +60,7 @@ Commands are added with the scaffold (S1). Planned: `npm test`, `npm run typeche
 33. Duplicate event for the same version → one run.
 34. Late event for an older version → ignored, newer result kept.
 35. Two rapid edits → final state reflects the latest version.
-36. `selfGenerated` events ignored.
+36. App-made and user-made edits are queued alike regardless of `selfGenerated`; repeated events for one version produce one run (D-028).
 37. Events for pages without a suite ignored cheaply.
 38. 429 → retry with `retryAfter`; 404 → no retry, runbook marked.
 39. Trashed page → ORPHANED; restored page → ACTIVE.
