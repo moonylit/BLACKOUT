@@ -118,6 +118,9 @@ resolver.define('runNow', (request: Request) =>
       throw new ServiceError('FORBIDDEN', 'You cannot view this page.');
     }
     const outcome = await runPage(runDeps, pageId, 'RUN_NOW');
+    if (outcome.kind === 'UNAVAILABLE') {
+      console.warn('runNow: page unavailable', JSON.stringify({ pageId, observed: outcome.observed }));
+    }
     return { kind: outcome.kind };
   }),
 );

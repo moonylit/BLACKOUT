@@ -69,6 +69,8 @@ describe('appPages.read', () => {
   });
 });
 
+const viewed = (id: string, version = 4) => ({ id, version: { number: version } });
+
 describe('userAccess (M8)', () => {
   const waits: number[] = [];
   const wait = (ms: number): Promise<void> => {
@@ -88,7 +90,7 @@ describe('userAccess (M8)', () => {
   });
 
   test('transient failures are retried, then reported as transient rather than denied', async () => {
-    userResponses.push({ status: 503 }, 'network', { status: 200, body: {} });
+    userResponses.push({ status: 503 }, 'network', { status: 200, body: viewed('1') });
     expect(await userAccess('u', wait).canView('1')).toBe(true);
     expect(waits).toEqual([250, 500]);
 
@@ -117,10 +119,17 @@ describe('userAccess (M8)', () => {
     const access = userAccess('u', wait);
     userResponses.push({ status: 500 }, { status: 500 }, { status: 500 });
     await expect(access.canView('1')).rejects.toBeInstanceOf(TransientError);
-    userResponses.push({ status: 200, body: {} });
+    userResponses.push({ status: 200, body: viewed('1') });
     expect(await access.canView('1')).toBe(true);
     expect(await access.canView('1')).toBe(true);
     expect(userCalls).toBe(4);
+  });
+
+  test('the viewed version comes from the same check, and must be about the page asked for', async () => {
+    userResponses.push({ status: 200, body: viewed('7', 9) });
+    expect(await userAccess('u', wait).viewedVersion('7')).toBe(9);
+    userResponses.push({ status: 200, body: viewed('8', 9) });
+    await expect(userAccess('u', wait).viewedVersion('7')).rejects.toMatchObject({ status: 502 });
   });
 
   test('incident sources cannot be checked yet, so they are refused', async () => {

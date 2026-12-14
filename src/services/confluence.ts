@@ -26,7 +26,13 @@ export interface PageVersion {
 
 export type PageRead =
   | { readonly ok: true; readonly page: PageVersion }
-  | { readonly ok: false; readonly status: number; readonly retryAfterSeconds?: number };
+  | {
+      readonly ok: false;
+      readonly status: number;
+      readonly retryAfterSeconds?: number;
+      /** Confluence's page status when the page exists but is not current (diagnostics only). */
+      readonly pageStatus?: string;
+    };
 
 export interface PageReader {
   /** Reads the current version, or `version` when given, with its ADF body. */
@@ -68,7 +74,7 @@ async function readPage(requester: Requester, pageId: string, version?: number):
   // Never evaluate a different page or version than the one asked for (H7).
   if (id !== pageId || (version !== undefined && v.number !== version))
     return { ok: false, status: BAD_RESPONSE };
-  if (status === 'trashed' || status === 'deleted') return { ok: false, status: 404 };
+  if (status === 'trashed' || status === 'deleted') return { ok: false, status: 404, pageStatus: status };
   return {
     ok: true,
     page: {
@@ -88,12 +94,18 @@ export const appPages: PageReader = { read: (pageId, version) => readPage(api.as
 export interface PageAccess {
   readonly accountId: string;
   canView(pageId: string): Promise<boolean>;
+  /** The current version the user can view, or undefined when they cannot view the page. */
+  viewedVersion(pageId: string): Promise<number | undefined>;
   canEdit(pageId: string): Promise<boolean>;
   /** Whether the user can browse every listed Jira issue (source-level access to incident drafts). */
   canBrowseIssues(issueIds: readonly string[]): Promise<boolean>;
 }
 
 const PermissionSchema = z.object({ hasPermission: z.boolean() });
+const ViewedPageSchema = z.object({
+  id: z.string(),
+  version: z.object({ number: z.number().int().positive() }),
+});
 
 /** Statuses that mean the user lacks access (or the page is hidden from them): a real denial. */
 const DENIED = new Set([401, 403, 404]);
@@ -161,16 +173,29 @@ export function userAccess(accountId: string, wait: Wait = realWait): PageAccess
     pending.catch(() => cache.delete(key));
     return pending;
   };
+  const views = new Map<string, Promise<number | undefined>>();
+  const viewed = (pageId: string): Promise<number | undefined> => {
+    const hit = views.get(pageId);
+    if (hit) return hit;
+    let version: number | undefined;
+    const pending = checkPermission(
+      () => api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}`),
+      async (res) => {
+        const parsed = ViewedPageSchema.safeParse(await res.json().catch(() => null));
+        if (!parsed.success || parsed.data.id !== pageId) throw new TransientError(BAD_RESPONSE);
+        version = parsed.data.version.number;
+        return true;
+      },
+      wait,
+    ).then((granted) => (granted ? version : undefined));
+    views.set(pageId, pending);
+    pending.catch(() => views.delete(pageId));
+    return pending;
+  };
   return {
     accountId,
-    canView: (pageId) =>
-      cached(`view:${pageId}`, () =>
-        checkPermission(
-          () => api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}`),
-          () => Promise.resolve(true),
-          wait,
-        ),
-      ),
+    viewedVersion: (pageId) => viewed(pageId),
+    canView: async (pageId) => (await viewed(pageId)) !== undefined,
     canEdit: (pageId) =>
       cached(`edit:${pageId}`, () =>
         checkPermission(

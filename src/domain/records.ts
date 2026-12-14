@@ -154,15 +154,26 @@ export interface TestView {
   readonly draft?: Pick<Draft, 'procedure' | 'assertions' | 'createdAt'> & { readonly sourceCount: number };
 }
 
+/** A result as the page view shows it: never the editor's identity (attribution is by version). */
+export type ResultView = Omit<TestRun['results'][number], 'attribution'> & {
+  readonly attribution?:
+    | { readonly status: 'VERIFIED'; readonly version: number }
+    | { readonly status: 'UNVERIFIED'; readonly afterVersion: number; readonly byVersion: number };
+};
+
 export interface PageState {
   readonly pageId: string;
   readonly canEdit: boolean;
   readonly runbook?: Pick<Runbook, 'status' | 'health' | 'title'>;
   readonly latestRun?: Pick<
     TestRun,
-    'pageVersion' | 'trigger' | 'finishedAt' | 'summary' | 'results' | 'warnings' | 'evaluatorVersion'
+    'pageVersion' | 'trigger' | 'finishedAt' | 'summary' | 'warnings' | 'evaluatorVersion'
   > & {
-    /** False when the suite, evaluator or page availability changed since this run. */
+    readonly results: readonly ResultView[];
+    /**
+     * True only when the run is for the page version the user is viewing, in the current epoch,
+     * suite and evaluator; otherwise evidence is withheld.
+     */
     readonly current: boolean;
   };
   readonly tests: readonly TestView[];

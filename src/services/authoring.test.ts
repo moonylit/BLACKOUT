@@ -121,6 +121,30 @@ describe('approveTest', () => {
   });
 });
 
+describe('approval retries', () => {
+  test('a retry racing a retirement does not put the retired test back in the suite', async () => {
+    const { deps, store } = setup();
+    const { testId } = await createDraft(deps, fakeAccess('alice'), PAGE, input);
+    const approve = { testId, publishToPageAudience: true };
+    await approveTest(deps, fakeAccess('bob'), approve);
+    // The approval's response was lost. Its retry reads the approved test; a retirement then
+    // commits before the retry repairs the suite.
+    const getTestCase = store.getTestCase.bind(store);
+    let retired = false;
+    store.getTestCase = async (id) => {
+      const head = await getTestCase(id);
+      if (!retired) {
+        retired = true;
+        await retireTest(deps, fakeAccess('bob'), { testId });
+      }
+      return head;
+    };
+    expect(await code(approveTest(deps, fakeAccess('bob'), approve))).toBe('CONFLICT');
+    expect(store.testCases.get(testId)?.status).toBe('RETIRED');
+    expect(store.runbooks.get(PAGE)?.suite).toEqual([]);
+  });
+});
+
 describe('retireTest and pageState', () => {
   test('retiring removes the test from the suite', async () => {
     const { deps, store } = setup();

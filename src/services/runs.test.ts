@@ -173,9 +173,13 @@ describe('page availability', () => {
   test('missing and forbidden pages change the runbook status; transient errors are retried', async () => {
     const { store, pages, deps } = await setup(PAYMENTS_TESTS.slice(0, 1));
     pages.currentStatus = 404;
-    expect(await runPage(deps, PAGE, 'EVENT')).toEqual({ kind: 'UNAVAILABLE', status: 'ORPHANED' });
+    expect(await runPage(deps, PAGE, 'EVENT')).toEqual({
+      kind: 'UNAVAILABLE',
+      status: 'ORPHANED',
+      observed: 'HTTP 404',
+    });
     pages.currentStatus = 403;
-    expect(await runPage(deps, PAGE, 'EVENT')).toEqual({ kind: 'UNAVAILABLE', status: 'INACCESSIBLE' });
+    expect(await runPage(deps, PAGE, 'EVENT')).toMatchObject({ kind: 'UNAVAILABLE', status: 'INACCESSIBLE' });
     expect(store.runbooks.get(PAGE)?.status).toBe('INACCESSIBLE');
     pages.currentStatus = 429;
     await expect(runPage(deps, PAGE, 'EVENT')).rejects.toBeInstanceOf(TransientError);

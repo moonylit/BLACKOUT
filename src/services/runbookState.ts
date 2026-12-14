@@ -64,9 +64,11 @@ export function withSuite(
 const isNewer = (runbook: Runbook, observedAt: string): boolean =>
   runbook.statusAt === undefined || observedAt > runbook.statusAt;
 
-/** Records an availability observation; null when it is older or changes nothing. */
+/** Records an availability observation; null when it is older than the stored one. */
 export function withStatus(runbook: Runbook, status: Runbook['status'], observedAt: string): Runbook | null {
-  if (runbook.status === status || !isNewer(runbook, observedAt)) return null;
+  // Every newer observation is recorded, even one that keeps the status: otherwise an older
+  // observation written later would look newer than it is.
+  if (!isNewer(runbook, observedAt)) return null;
   return { ...runbook, status, statusAt: observedAt };
 }
 
@@ -100,11 +102,10 @@ export function withRun(
       changed = true;
     }
   }
-  if (next.status !== 'ACTIVE' && isNewer(next, observedAt)) {
+  // A successful read is an observation too; record it whenever it is the newest (both directions).
+  if (isNewer(next, observedAt)) {
     next = { ...next, status: 'ACTIVE', statusAt: observedAt };
     changed = true;
-  } else if (changed && isNewer(next, observedAt)) {
-    next = { ...next, statusAt: observedAt };
   }
   return changed ? next : null;
 }

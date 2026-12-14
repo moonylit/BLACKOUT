@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PageState, TestView } from '../../../src/domain/records';
+import type { PageState, ResultView, TestView } from '../../../src/domain/records';
 import { describeAssertion } from '../../../src/domain/assertionText';
 import type { TestResult } from '../../../src/domain/schemas';
 import { call, messageOf } from './api';
@@ -13,7 +13,16 @@ const OUTCOME_LABEL: Record<TestResult['outcome'], string> = {
   REVIEW_REQUIRED: 'REVIEW REQUIRED',
 };
 
-function attributionText(result: TestResult): string | null {
+/** What Run now did, when the result alone would not show it. */
+const RUN_NOTICE: Readonly<Record<string, string>> = {
+  EXISTING: 'This page version was already tested with the current tests; showing that result.',
+  SUPERSEDED: 'A newer run already covers this page.',
+  SKIPPED: 'Nothing to run: this page has no approved tests, or its content cannot be evaluated.',
+  UNAVAILABLE:
+    'BLACKOUT could not read this page as the app. Check that the app can view this space and page.',
+};
+
+function attributionText(result: ResultView): string | null {
   const a = result.attribution;
   if (!a) return null;
   return a.status === 'VERIFIED'
@@ -21,7 +30,7 @@ function attributionText(result: TestResult): string | null {
     : `Changed after version ${String(a.afterVersion)}, by version ${String(a.byVersion)} (not verified).`;
 }
 
-function ResultItem({ result, title }: { result: TestResult; title: string }) {
+function ResultItem({ result, title }: { result: ResultView; title: string }) {
   const attribution = attributionText(result);
   return (
     <li>
@@ -149,6 +158,7 @@ export function PageView() {
   const [state, setState] = useState<PageState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(() => {
@@ -167,8 +177,10 @@ export function PageView() {
   async function runNow() {
     setRunning(true);
     setError(null);
+    setNotice(null);
     try {
-      await call('runNow');
+      const outcome = await call<{ kind: string }>('runNow');
+      setNotice(RUN_NOTICE[outcome.kind] ?? null);
       load();
     } catch (e) {
       setError(messageOf(e));
@@ -218,6 +230,7 @@ export function PageView() {
       <button type="button" onClick={() => void runNow()} disabled={running}>
         {running ? 'Running…' : 'Run now'}
       </button>
+      {notice && <p role="status">{notice}</p>}
       <section aria-label="Tests">
         <h2>Tests</h2>
         {state.tests.length === 0 && <p>No tests for this page yet.</p>}

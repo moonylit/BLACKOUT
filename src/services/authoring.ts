@@ -7,6 +7,7 @@ import {
   TestIdInputSchema,
   type Draft,
   type PageState,
+  type ResultView,
   type Runbook,
   type StoredRevision,
   type SuiteMember,
@@ -14,10 +15,11 @@ import {
   type TestRun,
   type TestView,
 } from '../domain/records';
+import type { TestResult } from '../domain/schemas';
 import { EVALUATOR_VERSION } from '../engine/version';
 import type { PageAccess, PageReader } from './confluence';
 import { isTransientStatus, ServiceError, TransientError } from './errors';
-import { CONFLICT_STATUS, EMPTY_HEALTH, nextStamp, updateRunbook, withSuite } from './runbookState';
+import { CONFLICT_STATUS, EMPTY_HEALTH, nextStamp, withSuite } from './runbookState';
 import { summarise } from './runs';
 import type { Store } from './store';
 import { suiteMembers, suiteRevisionOf } from './suite';
@@ -111,14 +113,18 @@ const upsert = (suite: readonly SuiteMember[], member: SuiteMember): SuiteMember
   member,
 ];
 
-/** Makes sure an approved test is in the suite, for an approval repeated after a lost response. */
+/**
+ * Makes sure an approved test is in the suite, for an approval repeated after a lost response.
+ * The suite change commits only if the test is unchanged since it was read, so a retirement in
+ * between cannot be undone by the retry.
+ */
 async function ensureMember(deps: AuthoringDeps, testCase: TestCase): Promise<void> {
   const member = { testId: testCase.testId, revision: testCase.revision };
-  await updateRunbook(deps.store, testCase.pageId, deps.now, async (runbook) => {
-    const suite = await suiteMembers(deps.store, runbook);
-    if (suite.some((m) => m.testId === member.testId && m.revision === member.revision)) return null;
-    return withSuite(runbook, upsert(suite, member), await latestRunOf(deps.store, runbook));
-  });
+  const has = (suite: readonly SuiteMember[]): boolean =>
+    suite.some((m) => m.testId === member.testId && m.revision === member.revision);
+  const runbook = await deps.store.getRunbook(testCase.pageId);
+  if (runbook && has(await suiteMembers(deps.store, runbook))) return;
+  await commitWithSuite(deps, testCase, testCase, (suite) => (has(suite) ? null : upsert(suite, member)));
 }
 
 export async function createDraft(
@@ -277,32 +283,41 @@ export async function retireTest(
   return { pageId: testCase.pageId };
 }
 
-/** Everything the page view shows. Drafts are included only for users who can edit the page. */
+/**
+ * Everything the page view shows. Approved tests are exactly the members of the authoritative
+ * suite, at their member revision; other tests appear only as drafts to users allowed to see
+ * them (D-019).
+ */
 export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId: string): Promise<PageState> {
-  if (!(await access.canView(pageId))) throw new ServiceError('FORBIDDEN', 'You cannot view this page.');
+  const viewed = await access.viewedVersion(pageId);
+  if (viewed === undefined) throw new ServiceError('FORBIDDEN', 'You cannot view this page.');
   const [runbook, listed, canEdit] = await Promise.all([
     deps.store.getRunbook(pageId),
     deps.store.listTestCases(pageId),
     access.canEdit(pageId),
   ]);
-  const suite = runbook?.suite ?? [];
-  // The index may lag (H6): approved tests it does not show yet are read directly.
+  const suite = runbook ? await suiteMembers(deps.store, runbook) : [];
+  // The index may lag (H6): suite members it does not show yet are read directly.
   const missing = suite.filter((m) => !listed.some((t) => t.testId === m.testId));
   const direct = await Promise.all(missing.map((m) => deps.store.getTestCase(m.testId)));
   const heads = [...listed, ...direct.filter((t): t is TestCase => t !== undefined)];
   const tests: TestView[] = [];
   for (const head of heads.sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-    if (head.status === 'RETIRED') continue;
-    const approved = head.revision > 0 ? await deps.store.getRevision(head.testId, head.revision) : undefined;
-    const showDraft = canEdit && head.draft !== undefined && (await canSeeSources(access, head.draft));
-    // A draft-only test is visible only together with its draft (its title may come from incidents).
+    const member = suite.find((m) => m.testId === head.testId);
+    const approved = member ? await deps.store.getRevision(member.testId, member.revision) : undefined;
+    const showDraft =
+      head.status !== 'RETIRED' &&
+      canEdit &&
+      head.draft !== undefined &&
+      (await canSeeSources(access, head.draft));
+    // A test outside the suite is visible only as a draft (its title may come from incidents).
     if (!approved && !showDraft) continue;
     tests.push({
       testId: head.testId,
       title: head.title,
       severity: head.severity,
-      status: head.status,
-      revision: head.revision,
+      status: approved ? 'APPROVED' : 'DRAFT',
+      revision: approved ? approved.revision : 0,
       ...(approved ? { procedure: approved.procedure, assertions: approved.assertions } : {}),
       ...(showDraft && head.draft
         ? {
@@ -317,44 +332,65 @@ export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId:
     });
   }
   const latestRun = runbook ? await latestRunOf(deps.store, runbook) : undefined;
+  // A run from another epoch is about a document history that no longer exists: never shown.
+  const shown = runbook && latestRun && latestRun.epoch === runbook.epoch ? latestRun : undefined;
   return {
     pageId,
     canEdit,
     ...(runbook ? { runbook: { status: runbook.status, health: runbook.health, title: runbook.title } } : {}),
-    ...(runbook && latestRun ? { latestRun: latestRunView(runbook, suite, latestRun) } : {}),
+    ...(runbook && shown ? { latestRun: latestRunView(runbook, suite, shown, viewed) } : {}),
     tests,
     evaluatorVersion: EVALUATOR_VERSION,
   };
 }
 
+/** A result without anything quoted or derived from page content, and without the editor. */
+function withoutEvidence(result: TestResult): ResultView {
+  const summary = result.explanation.split('. ')[0] ?? '';
+  return {
+    ...withoutEditor(result),
+    explanation: summary.endsWith('.') ? summary : `${summary}.`,
+    assertions: result.assertions.map((a) => {
+      const copy = { ...a, matched: [], negated: [] };
+      delete copy.detail;
+      return copy;
+    }),
+  };
+}
+
+function withoutEditor(result: TestResult): ResultView {
+  const { attribution, ...rest } = result;
+  if (!attribution) return rest;
+  return {
+    ...rest,
+    attribution:
+      attribution.status === 'VERIFIED' ? { status: 'VERIFIED', version: attribution.version } : attribution,
+  };
+}
+
 /**
  * The published run as the page view shows it (H5, H8): results of retired or replaced tests are
- * left out, the run is marked not current when anything it depended on changed, and evidence
- * quoted from a page the app can no longer read is withheld.
+ * left out, and evidence is shown only for the version of the page the user is viewing now, while
+ * the app can still read it. The editor is never shown.
  */
 function latestRunView(
   runbook: Runbook,
   suite: readonly SuiteMember[],
   run: TestRun,
+  viewedVersion: number,
 ): NonNullable<PageState['latestRun']> {
-  const active = runbook.status === 'ACTIVE';
-  const results = run.results
-    .filter((r) => suite.some((m) => m.testId === r.testId && m.revision === r.revision))
-    .map((r) =>
-      active ? r : { ...r, assertions: r.assertions.map((a) => ({ ...a, matched: [], negated: [] })) },
-    );
+  const verified = runbook.status === 'ACTIVE' && run.pageVersion === viewedVersion;
+  const inSuite = run.results.filter((r) =>
+    suite.some((m) => m.testId === r.testId && m.revision === r.revision),
+  );
   return {
     pageVersion: run.pageVersion,
     trigger: run.trigger,
     finishedAt: run.finishedAt,
-    summary: summarise(results),
-    results,
+    summary: summarise(inSuite),
+    results: inSuite.map(verified ? withoutEditor : withoutEvidence),
     warnings: run.warnings,
     evaluatorVersion: run.evaluatorVersion,
-    current:
-      active &&
-      run.epoch === runbook.epoch &&
-      run.suiteSeq === runbook.suiteSeq &&
-      run.evaluatorVersion === EVALUATOR_VERSION,
+    current: verified && run.suiteSeq === runbook.suiteSeq && run.evaluatorVersion === EVALUATOR_VERSION,
   };
 }

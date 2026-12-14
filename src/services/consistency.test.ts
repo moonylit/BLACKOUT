@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
 import { doc, li, ol, p, panel } from '../demo/adf';
 import { PAYMENTS_TESTS, PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
-import type { TestRun } from '../domain/records';
+import type { Runbook, TestRun } from '../domain/records';
 import { normalise } from '../engine/adf';
 import { approveTest, createDraft, pageState, retireTest, type AuthoringDeps } from './authoring';
 import { ServiceError, TransientError } from './errors';
@@ -299,9 +299,30 @@ describe('availability (M6)', () => {
       return getRunbook(id);
     };
     pages.currentStatus = 403;
-    await expect(runPage(deps, PAGE, 'EVENT')).rejects.toBeInstanceOf(TransientError);
+    expect((await runPage(deps, PAGE, 'EVENT')).kind).toBe('UNAVAILABLE');
     expect(interleaved?.kind).toBe('EXISTING');
     expect(store.runbooks.get(PAGE)?.status).toBe('ACTIVE');
+  });
+
+  test('a successful read does not override a later failed read', async () => {
+    const { store, pages, authoring, deps } = setup();
+    await addTest(authoring, 0);
+    ran(await runPage(deps, PAGE, 'EVENT'));
+    // Run A reads the page successfully; before it publishes, run B finds the page inaccessible.
+    const read = pages.read.bind(pages);
+    let interleaved: RunOutcome | undefined;
+    pages.read = async (id, version) => {
+      const result = await read(id, version);
+      if (result.ok && !interleaved) {
+        pages.currentStatus = 403;
+        interleaved = await runPage(deps, PAGE, 'EVENT');
+        pages.currentStatus = null;
+      }
+      return result;
+    };
+    expect((await runPage(deps, PAGE, 'EVENT')).kind).toBe('EXISTING');
+    expect(interleaved?.kind).toBe('UNAVAILABLE');
+    expect(store.runbooks.get(PAGE)?.status).toBe('INACCESSIBLE');
   });
 
   test('an event for a version the API does not show yet is retried', async () => {
@@ -324,10 +345,16 @@ describe('availability (M6)', () => {
     expect(jobs).toEqual([{ pageId: PAGE, trigger: 'RECONCILE' }]);
     for (const job of jobs) await runPage(deps, job.pageId, job.trigger);
     expect(store.runbooks.get(PAGE)?.health).toMatchObject({ pass: 1, total: 1 });
-    // A second sweep finds nothing to change.
-    const before = store.runbooks.get(PAGE)?.updatedAt;
+    // A second sweep finds nothing to change except the time the page was last observed.
+    const stable = (): Partial<Runbook> => {
+      const copy: Partial<Runbook> = { ...store.runbooks.get(PAGE) };
+      delete copy.updatedAt;
+      delete copy.statusAt;
+      return copy;
+    };
+    const before = stable();
     expect((await runPage(deps, PAGE, 'RECONCILE')).kind).toBe('EXISTING');
-    expect(store.runbooks.get(PAGE)?.updatedAt).toBe(before);
+    expect(stable()).toEqual(before);
   });
 
   test('a stale read of an older current version is retried, not treated as rewritten history', async () => {
@@ -392,5 +419,52 @@ describe('fair reconciliation', () => {
     const jobs = (await reconcileJobs(store)).map((j) => j.pageId);
     expect(jobs).toEqual(['100005', '100007', '100008', '100001', '100002', '100004']);
     expect(store.reconcilePosition).toBeUndefined();
+  });
+});
+
+describe('page view: verified evidence and the authoritative suite', () => {
+  test('evidence and details are shown only for the version the user is viewing, never the editor', async () => {
+    const { store, pages, authoring, deps } = setup();
+    await addTest(authoring, 0);
+    ran(await runPage(deps, PAGE, 'EVENT')); // v1 passes
+    pages.publish(PAYMENTS_VERSIONS.v2, 'mallory'); // removes the drain step
+    ran(await runPage(deps, PAGE, 'EVENT'));
+    const run = store.runs.get(store.runbooks.get(PAGE)?.latestRunKey ?? '');
+    expect(run?.results[0]?.attribution).toMatchObject({ status: 'VERIFIED', authorId: 'mallory' });
+
+    const same = await pageState(authoring, fakeAccess('vic', { edit: false, version: 2 }), PAGE);
+    expect(same.latestRun?.current).toBe(true);
+    expect(JSON.stringify(same)).not.toContain('mallory');
+    expect(same.latestRun?.results[0]?.attribution).toEqual({ status: 'VERIFIED', version: 2 });
+
+    // The page moved on (or the user sees another version): outcomes only, nothing quoted.
+    const other = await pageState(authoring, fakeAccess('vic', { edit: false, version: 3 }), PAGE);
+    expect(other.latestRun?.current).toBe(false);
+    for (const a of other.latestRun?.results.flatMap((r) => r.assertions) ?? []) {
+      expect(a).toMatchObject({ matched: [], negated: [] });
+      expect(a.detail).toBeUndefined();
+    }
+  });
+
+  test('a run from an earlier epoch is not shown', async () => {
+    const { store, authoring, deps } = setup();
+    await addTest(authoring, 0);
+    ran(await runPage(deps, PAGE, 'EVENT'));
+    const runbook = store.runbooks.get(PAGE);
+    if (!runbook) throw new Error('no runbook');
+    store.runbooks.set(PAGE, { ...runbook, epoch: runbook.epoch + 1 });
+    expect((await pageState(authoring, fakeAccess('vic', { edit: false }), PAGE)).latestRun).toBeUndefined();
+  });
+
+  test('approved tests shown are the suite members at their member revision', async () => {
+    const { store, authoring } = setup();
+    const a = await addTest(authoring, 0);
+    const b = await addTest(authoring, 1);
+    // B's record claims approval, but the suite (authoritative) does not include it.
+    const runbook = store.runbooks.get(PAGE);
+    if (!runbook) throw new Error('no runbook');
+    store.runbooks.set(PAGE, { ...runbook, suite: (runbook.suite ?? []).filter((m) => m.testId !== b) });
+    const view = await pageState(authoring, fakeAccess('vic', { edit: false }), PAGE);
+    expect(view.tests.map((t) => [t.testId, t.status, t.revision])).toEqual([[a, 'APPROVED', 1]]);
   });
 });

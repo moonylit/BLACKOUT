@@ -42,7 +42,12 @@ export type RunOutcome =
       readonly kind: 'SKIPPED';
       readonly reason: 'NO_RUNBOOK' | 'NO_TESTS' | 'UNREADABLE_BODY' | 'UNSUPPORTED';
     }
-  | { readonly kind: 'UNAVAILABLE'; readonly status: 'ORPHANED' | 'INACCESSIBLE' };
+  | {
+      readonly kind: 'UNAVAILABLE';
+      readonly status: 'ORPHANED' | 'INACCESSIBLE';
+      /** What Confluence answered, for diagnostics: an HTTP status and, if any, the page status. */
+      readonly observed: string;
+    };
 
 /** Attribution reads at most this many page versions; longer ranges stay UNVERIFIED (D-018). */
 export const MAX_ATTRIBUTION_VERSIONS = 10;
@@ -187,18 +192,13 @@ async function unavailable(
 ): Promise<RunOutcome> {
   if (isTransientStatus(read.status)) throw new TransientError(read.status, read.retryAfterSeconds);
   const status = read.status === 404 ? 'ORPHANED' : 'INACCESSIBLE';
-  const written = await updateRunbook(deps.store, pageId, deps.now, (current) =>
-    withStatus(current, status, observedAt),
-  );
-  if (written?.status !== status || written.statusAt !== observedAt) return { kind: 'UNAVAILABLE', status };
-  // A successful run that changed nothing does not record when it read the page, so this older
-  // failure may have just replaced a newer success. Confirm with a fresh read (cheap: only on a
-  // status change); if the page is readable, record that and retry the job so it runs.
-  const confirmedAt = deps.now();
-  const again = await deps.pages.read(pageId);
-  if (!again.ok) return { kind: 'UNAVAILABLE', status };
-  await updateRunbook(deps.store, pageId, deps.now, (current) => withStatus(current, 'ACTIVE', confirmedAt));
-  throw new TransientError(CONFLICT_STATUS);
+  // Only an observation newer than the stored one changes the status, in either direction.
+  await updateRunbook(deps.store, pageId, deps.now, (current) => withStatus(current, status, observedAt));
+  return {
+    kind: 'UNAVAILABLE',
+    status,
+    observed: `HTTP ${String(read.status)}${read.pageStatus ? ` (${read.pageStatus})` : ''}`,
+  };
 }
 
 /**

@@ -164,12 +164,13 @@ export class FakePages implements PageReader {
 
 export function fakeAccess(
   accountId: string,
-  rights: { view?: boolean; edit?: boolean; incidents?: readonly string[] } = {},
+  rights: { view?: boolean; edit?: boolean; incidents?: readonly string[]; version?: number } = {},
 ): PageAccess {
-  const { view = true, edit = true, incidents = [] } = rights;
+  const { view = true, edit = true, incidents = [], version = 1 } = rights;
   return {
     accountId,
     canView: () => Promise.resolve(view),
+    viewedVersion: () => Promise.resolve(view ? version : undefined),
     canEdit: () => Promise.resolve(edit),
     canBrowseIssues: (issueIds) => Promise.resolve(issueIds.every((id) => incidents.includes(id))),
   };
