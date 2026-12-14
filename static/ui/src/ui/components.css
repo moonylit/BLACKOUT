@@ -312,6 +312,11 @@
   list-style: none;
 }
 
+.bk-check__head > .bk-light {
+  flex: none;
+  white-space: nowrap;
+}
+
 summary.bk-check__head {
   cursor: pointer;
 }
