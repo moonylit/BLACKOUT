@@ -23,7 +23,7 @@ import { loadSuite, suiteMembers, suiteRevisionOf } from './suite';
 // One run of a page's approved suite against the page's current version (ARCHITECTURE Â§7.1â€“7.2).
 // Duplicate runs are prevented by the run key (create-if-absent). Publishing a run is a separate,
 // idempotent step that every path repeats, so a run stored before a crash is published by the
-// retry (H4). The suite and the previous run are read directly, never through an index (H6).
+// retry. The suite and the previous run are read directly, never through an index.
 
 export interface RunDeps {
   readonly store: Store;
@@ -32,7 +32,7 @@ export interface RunDeps {
 }
 
 export interface RunOptions {
-  /** The version a page event announced; a lower current version is not visible yet (M6). */
+  /** The version a page event announced; a lower current version is not visible yet. */
   readonly pageVersion?: number;
 }
 
@@ -110,7 +110,7 @@ interface Baseline {
 /**
  * Evaluates `revision` on every version from the anchor to the current one. The anchor counts as
  * unreadable unless its content still matches the previous run's, so renumbered or rewritten
- * history never yields a named editor (H8).
+ * history never yields a named editor.
  */
 async function probe(
   revision: StoredRevision,
@@ -201,7 +201,7 @@ async function unavailable(
 }
 
 /**
- * Whether the page's version history was rewritten since `latest` was published (H8): Confluence
+ * Whether the page's version history was rewritten since `latest` was published: Confluence
  * can delete a historical version and renumber the later ones. A lower current version whose
  * published version still exists is only a stale read, and is retried.
  */
@@ -246,7 +246,7 @@ interface Prepared {
   readonly baseline?: Baseline;
 }
 
-/** Starts a new epoch (H8); fails with a retryable conflict if another writer changed it first. */
+/** Starts a new epoch; fails with a retryable conflict if another writer changed it first. */
 async function startNewEpoch(deps: RunDeps, runbook: Runbook): Promise<Runbook> {
   const seenEpoch = runbook.epoch;
   const next = await updateRunbook(deps.store, runbook.pageId, deps.now, async (current) =>

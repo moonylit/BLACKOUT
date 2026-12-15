@@ -16,7 +16,7 @@ import { revisionKey, type Store } from './store';
 
 // Custom Entity Store implementation (ARCHITECTURE §5). Values are parsed on read; records
 // that fail parsing are treated as absent and never returned to callers. Every runbook write is
-// a whole-record replacement conditioned on the `updatedAt` that was read (H3).
+// a whole-record replacement conditioned on the `updatedAt` that was read.
 
 const RUNBOOK = 'runbook';
 const TEST_CASE = 'test_case';

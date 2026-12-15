@@ -18,7 +18,7 @@ import type { Store } from './store';
 const MAX_LISTED_RUNBOOKS = 50;
 /** Index pages read for one listing, so one request stays bounded. */
 const MAX_LISTED_PAGES = 5;
-/** Permission checks in flight at once (M8). */
+/** Permission checks in flight at once. */
 const PERMISSION_CONCURRENCY = 5;
 
 export const COVERAGE_NOTE =

@@ -71,7 +71,7 @@ async function readPage(requester: Requester, pageId: string, version?: number):
   const parsed = PageSchema.safeParse(await res.json());
   if (!parsed.success) return { ok: false, status: BAD_RESPONSE };
   const { id, title, spaceId, version: v, body, status } = parsed.data;
-  // Never evaluate a different page or version than the one asked for (H7).
+  // Never evaluate a different page or version than the one asked for.
   if (id !== pageId || (version !== undefined && v.number !== version))
     return { ok: false, status: BAD_RESPONSE };
   if (status === 'trashed' || status === 'deleted') return { ok: false, status: 404, pageStatus: status };
@@ -169,7 +169,7 @@ function retryAfterSeconds(res: ApiResponse): number | undefined {
 }
 
 /**
- * One permission check (M8). 401/403/404 are a denial (false). 429, 5xx and network failures are
+ * One permission check. 401/403/404 are a denial (false). 429, 5xx and network failures are
  * retried a bounded number of times and then thrown as `TransientError`, so callers fail closed
  * without reporting a platform problem as missing permission. Anything else is a bad response.
  */

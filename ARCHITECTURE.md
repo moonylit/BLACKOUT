@@ -1,6 +1,6 @@
 # BLACKOUT — Architecture
 
-Status: **approved design, reviewed 2026-12-13, pending feasibility checks** (see [TASKS.md](TASKS.md)). Facts marked *verified* were checked against the Forge MCP documentation on 2026-12-13. Items marked *spike* must be proven on the dev site before dependent work starts. Rationale for each choice lives in [DECISIONS.md](DECISIONS.md).
+Status: **implemented design, reviewed 2026-12-13; platform assumptions confirmed on a development site (see §13)**. Facts marked *verified* were checked against the Forge MCP documentation on 2026-12-13. Items marked *spike* name a platform check (F1–F8) that was run on the dev site; results are in §13. Rationale for each choice lives in [DECISIONS.md](DECISIONS.md).
 
 ## 1. Shape of the system
 
@@ -345,3 +345,17 @@ Dropped from the original proposal: Cheerio (D-004), Playwright (D-014), Forge L
 ## 12. Cost
 
 The app must stay inside the Forge free monthly allowance (per app: 200,000 GB-s compute, 0.1 GB KVS reads, 0.1 GB KVS writes, 1 GB logs; *verified* 2026-12-13). Forge LLM has no free allowance, so it is excluded (D-006). Rovo agent credits are not billed to the developer. Atlassian's developer-space billing documentation confirms no payment method is needed while usage stays within the free thresholds (D-016).
+
+## 13. Platform checks (F1–F8)
+
+Run on the development site (Confluence and Jira on one installation) with a disposable Forge app, so that custom entities, which cannot be deleted once deployed (D-021), never entered BLACKOUT's own app.
+
+| Check | Finding |
+| --- | --- |
+| F1 shared storage | KVS is shared across products on one installation: a value written by a Jira trigger was read by a Confluence trigger. Cross-product `requestJira`/`requestConfluence` calls as the app returned 200. |
+| F2 page events | One `created` and ten `updated` events for versions 1–11, none missing. Latency p50 1.7 s, max 5.2 s. Pages created through the v2 API are classic pages unless created as live docs; live docs emit `initialized`, `started` and `updated` with `subType: live`. |
+| F2 `selfGenerated` | App-made edits arrived with `selfGenerated: false`, so it cannot filter the app's own edits (D-028). |
+| F4 version reads | `GET /wiki/api/v2/pages/{id}?version=N&body-format=atlas_doc_format` returns ADF for the current and older versions as the app. |
+| F5 storage | Stale `runOrder` writes are rejected, create-if-absent claims work, and a conditional write to an absent key is rejected (a record must exist before its first conditional update). |
+| F5 queue | A concurrency key of 1 serialised six events with no overlap but did not preserve order, and a duplicate was processed again. The `runOrder` guard and run-key idempotency are therefore required. |
+| F8 Runs on Atlassian | `forge eligibility` reports the app eligible. |

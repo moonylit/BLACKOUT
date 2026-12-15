@@ -60,7 +60,7 @@ function failWrite(store: MemoryStore, nth: number, applied: boolean): void {
   }
 }
 
-describe('suite identity: A → A+B → A → empty (H5)', () => {
+describe('suite identity: A → A+B → A → empty', () => {
   test('health and the page view follow the current suite only', async () => {
     const { store, authoring, deps } = setup();
     const a = await addTest(authoring, 0);
@@ -85,7 +85,7 @@ describe('suite identity: A → A+B → A → empty (H5)', () => {
   });
 });
 
-describe('partial failures (H4)', () => {
+describe('partial failures', () => {
   test('a run stored before a crash is published by the retry', async () => {
     const { store, authoring, deps } = setup();
     await addTest(authoring, 0);
@@ -121,7 +121,7 @@ describe('partial failures (H4)', () => {
   });
 });
 
-describe('regression attribution continuity (H7)', () => {
+describe('regression attribution continuity', () => {
   test('a recovery between runs starts a new episode, attributed to the new editor', async () => {
     const { pages, authoring, deps } = setup();
     await addTest(authoring, 0); // drain
@@ -150,7 +150,7 @@ describe('regression attribution continuity (H7)', () => {
   });
 });
 
-describe('version identity (H8)', () => {
+describe('version identity', () => {
   test('content identity includes evaluation-relevant structure', () => {
     const plain = normalise(doc(p('Drain the payment queue.')));
     const warned = normalise(doc(panel('warning', p('Drain the payment queue.'))));
@@ -194,7 +194,7 @@ describe('version identity (H8)', () => {
   });
 });
 
-describe('storage bounds (M5)', () => {
+describe('storage bounds', () => {
   test('a large suite with long evidence is stored within the entity size limit', async () => {
     const { store, pages, authoring, deps } = setup();
     const long = (i: number) =>
@@ -263,7 +263,7 @@ describe('storage bounds (M5)', () => {
   });
 });
 
-describe('availability (M6)', () => {
+describe('availability', () => {
   test('a page readable again after being inaccessible becomes active and runs', async () => {
     const { store, pages, authoring, deps } = setup();
     await addTest(authoring, 0);

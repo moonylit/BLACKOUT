@@ -330,7 +330,7 @@ export function normalise(adf: unknown): NormalisedDoc {
 }
 
 /**
- * Identity of everything the evaluator reads (H8): block text and position, and the structure
+ * Identity of everything the evaluator reads: block text and position, and the structure
  * that changes outcomes (panel type, list numbering, quoting, lead-ins, code spans, language),
  * plus what could not be evaluated. Two versions with equal identity evaluate identically.
  */

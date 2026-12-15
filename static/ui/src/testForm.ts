@@ -1,4 +1,4 @@
-// Model of the manual test editor (M7). Each row keeps the id it was created with, so an order
+// Model of the manual test editor. Each row keeps the id it was created with, so an order
 // check keeps pointing at the same step when other rows are added or removed. The server
 // validates everything again; this only rejects input that would otherwise be misread.
 

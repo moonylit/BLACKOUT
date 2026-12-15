@@ -111,7 +111,7 @@ const CONTINUING: ReadonlySet<Transition> = new Set(['STILL_FAILING', 'NEEDS_REV
  * never attributed; a run at the same page version (suite or evaluator change) is not an edit.
  * A result that still fails keeps its episode's attribution only at the same page version; across
  * page versions the versions in between are checked first (`continuity`), because a missed
- * recovery followed by a new failure is a new episode with a new editor (H7).
+ * recovery followed by a new failure is a new episode with a new editor.
  */
 export function planAttribution(
   current: Pick<TestResult, 'testId' | 'revision' | 'outcome'>,

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-// Page reads validate what Confluence returned against what was asked for (H7).
+// Page reads validate what Confluence returned against what was asked for.
 
 const responses: { body: unknown; status?: number }[] = [];
 
@@ -72,7 +72,7 @@ describe('appPages.read', () => {
 
 const viewed = (id: string, version = 4) => ({ id, version: { number: version } });
 
-describe('userAccess (M8)', () => {
+describe('userAccess', () => {
   const waits: number[] = [];
   const wait = (ms: number): Promise<void> => {
     waits.push(ms);

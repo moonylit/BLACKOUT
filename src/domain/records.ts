@@ -22,7 +22,7 @@ export type Health = z.infer<typeof HealthSchema>;
 /** Sorts before every real run order, so the first conditional update succeeds (F5: a record must exist). */
 export const NO_RUN_ORDER = '0';
 
-/** Approved tests per page; one run stores a result for each (M5). */
+/** Approved tests per page; one run stores a result for each. */
 export const MAX_SUITE_TESTS = 100;
 /** Tests per page that are not retired, drafts included. */
 export const MAX_OPEN_TESTS_PER_PAGE = 200;
@@ -44,15 +44,15 @@ export const RunbookSchema = z.object({
   health: HealthSchema,
   status: RunbookStatusSchema,
   createdAt: IsoSchema,
-  /** Strictly increases on every write; every runbook write is conditional on it (H3). */
+  /** Strictly increases on every write; every runbook write is conditional on it. */
   updatedAt: IsoSchema,
-  /** The authoritative suite, read directly (H6). Absent on runbooks stored before it existed. */
+  /** The authoritative suite, read directly. Absent on runbooks stored before it existed. */
   suite: z.array(SuiteMemberSchema).max(MAX_SUITE_TESTS).optional(),
   /** The published run; absent until the first run of the current epoch. */
   latestRunKey: z.string().min(1).max(200).optional(),
   /** When `status` was observed; older observations never replace newer ones. */
   statusAt: IsoSchema.optional(),
-  /** Increases when the page's version history was rewritten (H8); runs never compare across it. */
+  /** Increases when the page's version history was rewritten; runs never compare across it. */
   epoch: z.number().int().nonnegative().default(0),
 });
 export type Runbook = z.infer<typeof RunbookSchema>;
@@ -133,7 +133,7 @@ export type TestFields = z.infer<typeof CreateTestInputSchema>;
 export const ApproveTestInputSchema = z.object({
   testId: TestIdSchema,
   publishToPageAudience: z.literal(true),
-  /** Required as well when the draft was derived from incidents (M9). */
+  /** Required as well when the draft was derived from incidents. */
   publishIncidentContent: z.literal(true).optional(),
 });
 

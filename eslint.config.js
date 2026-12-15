@@ -3,7 +3,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['.claude/', '.agents/', 'spikes/', 'node_modules/', 'dist/', 'coverage/', 'static/*/dist/'] },
+  { ignores: ['.claude/', '.agents/', 'node_modules/', 'dist/', 'coverage/', 'static/*/dist/'] },
   js.configs.recommended,
   {
     files: ['**/*.{js,mjs}'],

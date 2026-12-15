@@ -4,7 +4,7 @@ import type { Remediation } from '../domain/remediation';
 
 // Repository contract for BLACKOUT's records. Conditional methods return false when their
 // condition fails instead of throwing, so callers decide what a lost race means.
-// Direct reads (`get*`) are strongly consistent; `list*` reads use indexes and may lag (H6), so
+// Direct reads (`get*`) are strongly consistent; `list*` reads use indexes and may lag, so
 // correctness never depends on them: the suite and the published run are read directly.
 
 /** A change to one test, committed atomically with the runbook's new suite state. */
@@ -27,7 +27,7 @@ export interface Store {
   getRunbook(pageId: string): Promise<Runbook | undefined>;
   /** Create-if-absent; false when a runbook already exists. */
   createRunbook(runbook: Runbook): Promise<boolean>;
-  /** Replaces the whole runbook only if its `updatedAt` is still `expectedUpdatedAt` (H3). */
+  /** Replaces the whole runbook only if its `updatedAt` is still `expectedUpdatedAt`. */
   replaceRunbook(next: Runbook, expectedUpdatedAt: string): Promise<boolean>;
   /** One page of runbooks, from an index. */
   listRunbooks(cursor?: string): Promise<RunbookPage>;

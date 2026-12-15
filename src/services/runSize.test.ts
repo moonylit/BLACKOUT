@@ -8,7 +8,7 @@ import {
 } from '../domain/schemas';
 import { boundRun, EVIDENCE_TRIMMED, MAX_RUN_BYTES } from './runSize';
 
-// The largest run the schemas allow still fits the entity size limit after trimming (M5).
+// The largest run the schemas allow still fits the entity size limit after trimming.
 
 const ref = {
   blockId: 'b'.repeat(16),
