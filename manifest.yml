@@ -318,10 +318,16 @@ modules:
           required: false
           description: A test ID or title words, to report only that test.
   consumer:
+    - key: privacy-consumer
+      queue: privacy
+      function: privacy
     - key: page-runs-consumer
       queue: page-runs
       function: page-runs
   function:
+    - key: privacy
+      handler: handlers/privacy.handler
+      timeoutSeconds: 300
     - key: ui
       handler: handlers/ui.handler
     - key: byline-status
@@ -347,6 +353,7 @@ permissions:
   # Only what current code uses (ARCHITECTURE §3 lists the feature that adds each other scope).
   scopes:
     - storage:app
+    - report:personal-data
     - read:page:confluence
     - read:confluence-content.permission
     - read:confluence-content.summary

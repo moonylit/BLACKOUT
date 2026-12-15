@@ -60,9 +60,10 @@ Scopes verified with `get-api-required-scopes`:
 | `POST /rest/api/3/search/jql`, `GET /rest/api/3/issue/{key}` (also the Jira access check: as the user, 404 = no access) | `read:jira-work` |
 | `POST /rest/api/3/issue` (remediation, demo incidents), `DELETE /rest/api/3/issue/{key}` (demo cleanup) | `write:jira-work` |
 | Forge storage | `storage:app` |
+| Account reporting | `report:personal-data` |
 | To confirm at S2 with `get-api-required-scopes`: list spaces and projects for demo selection, page labels for the demo label | — |
 
-Declared today: `read:confluence-content.summary` (page events), `storage:app` and `read:page:confluence` (run service), `read:confluence-content.permission` (authoring), `read:jira-work` (incident reader, source checks, remediation label search) and `write:jira-work` (demo incidents, remediation tickets). Each other scope is added with the first feature that calls it: `write:page:confluence` with demo setup, `delete:page:confluence` with demo cleanup.
+The privacy worker adds `report:personal-data` for the native Privacy API. Other declared scopes include `read:confluence-content.summary` (page events), `storage:app` and `read:page:confluence` (run service), `read:confluence-content.permission` (authoring), `read:jira-work` (incident reader, source checks, remediation label search) and `write:jira-work` (demo incidents, remediation tickets). Each other scope is added with the first feature that calls it: `write:page:confluence` with demo setup, `delete:page:confluence` with demo cleanup.
 
 Final list is produced by `forge lint` plus `get-api-required-scopes` for every REST call. Adding a scope after release forces admin re-consent, so the list is fixed before the first shared install.
 
@@ -94,7 +95,7 @@ type Outcome = 'PASS' | 'FAIL' | 'REVIEW_REQUIRED';
 type Transition = 'NEW' | 'STILL_PASSING' | 'REGRESSED' | 'FIXED' | 'STILL_FAILING' | 'NEEDS_REVIEW';
 
 interface Runbook {            // entity "runbook", key = pageId
-  pageId: string; spaceId: string; title: string;
+  pageId: string; spaceId: string; title: string; // stored fallback "Page <id>", live title on authorized reads
   suite: { testId: string; revision: number }[]; // authoritative approved suite, read directly (≤ 100)
   suiteRevision: string;       // sha256 of sorted (testId, revision) of APPROVED tests: identity
   suiteSeq: number;            // +1 on every suite change: ordering (a hash cannot be ordered)
@@ -112,7 +113,7 @@ interface TestCase {           // entity "test_case", key = testId; current head
   testId: string; pageId: string; title: string;
   revision: number; status: 'DRAFT' | 'APPROVED' | 'RETIRED';
   severity: 'CRITICAL' | 'HIGH' | 'MEDIUM';
-  createdBy: string; createdAt: string; updatedAt: string;
+  createdBy?: string; createdAt: string; updatedAt: string;
 }
 
 interface TestRevision {       // entity "test_revision", key = `${testId}:r${revision}`; immutable
@@ -121,23 +122,23 @@ interface TestRevision {       // entity "test_revision", key = `${testId}:r${re
   assertions: Assertion[];     // see §6
   sources: SourceRef[];        // Jira incidents + excerpt locators
   origin: 'EXTRACTED' | 'ROVO' | 'MANUAL';
-  approvedBy?: string; approvedAt?: string; authoredBy: string;
+  approvedBy?: string; approvedAt?: string;
   publishedToPageAudience: boolean; // set only by approval's explicit confirmation (D-019)
 }
 
-interface SourceRef {          // evidence pointer; excerpt kept short (≤ 500 chars)
+interface SourceRef {          // stored evidence pointer
   issueKey: string; issueId: string; field: 'description' | 'comment' | 'resolution';
-  commentId?: string; excerpt: string; excerptHash: string;
+  commentId?: string;
 }
 
 interface TestRun {            // entity "test_run", key = `${pageId}:e${epoch}:${pageVersion}:${suiteSeq}:${suiteRevision}:${evaluatorVersion}`
-  runKey: string; pageId: string; epoch: number; pageVersion: number; pageVersionAuthor: string;
+  runKey: string; pageId: string; epoch: number; pageVersion: number;
   suiteRevision: string; suiteSeq: number; evaluatorVersion: string;
   runOrder: string;            // zero-padded `e${epoch}:${pageVersion}:${suiteSeq}:${evaluatorVersion}`; index range attribute
   trigger: 'EVENT' | 'RUN_NOW' | 'TEST_CHANGE' | 'DEMO' | 'RECONCILE';
   startedAt: string; finishedAt: string;
   contentHash: string;         // identity of everything the evaluator reads, structure included
-  results: TestResult[];       // inline; evidence trimmed if the run would exceed 200 KB (EVIDENCE_TRIMMED)
+  results: TestResult[];       // outcomes and reason codes, evidence rebuilt on authorized reads
   summary: { pass: number; fail: number; review: number; regressions: number; fixed: number };
 }
 
@@ -148,7 +149,7 @@ interface TestResult {
   explanation: string;         // generated from reason codes, not from an LLM
   lastPassingVersion?: number; // last page version where any revision of this test passed
   attribution?:                // only for REGRESSED/STILL_FAILING (D-018)
-    | { status: 'VERIFIED'; version: number; authorId: string }       // every version in between evaluated
+    | { status: 'VERIFIED'; version: number; authorRemoved: true } // persisted after verification
     | { status: 'UNVERIFIED'; afterVersion: number; byVersion: number }; // shown as a range, no editor named
 }
 
@@ -164,9 +165,21 @@ interface Remediation {        // entity "remediation", key = dedupeKey
 interface IncidentLink { issueId: string; testId: string; pageId: string; createdAt: string } // entity "incident_link", key `${issueId}:${testId}`, for the Jira panel; written in the same transaction as the draft
 ```
 
-Indexes: `test_case` by `pageId` (+ status), `test_run` partitioned by `pageId` ranged on `runOrder` ("latest run" = highest `runOrder`), `remediation` by `pageId`, `incident_link` by `issueId`. Storage holds no full documents: only short snippets, hashes and identifiers. A run stays under 240 KiB because the suite is capped at 100 tests, assertions per test at 10 and stored refs per assertion at 3, and evidence is trimmed in steps when a run would exceed 200 KB. Index reads (`list*`) may lag, so nothing that decides correctness uses them: the suite and the published run are read directly from the runbook.
+Indexes: `test_case` by `pageId` (+ status), `test_run` partitioned by `pageId` ranged on `runOrder` ("latest run" = highest `runOrder`), `remediation` by `pageId`, `incident_link` by `issueId`. The suite and published run are read directly because indexes can lag. The evidence projection is bounded to 200 KB before storage and display.
 
-**Audience of stored content (D-019).** Page-audience fields (test title, procedure, assertions, run results) are shown to page viewers only after approval with explicit publication. Restricted fields (incident excerpts, incident summaries, unapproved drafts) are returned only to users who can browse every source incident, checked at read time.
+**Audience of stored content (D-019).** Page viewers can see approved test titles, procedures, checks and results. Drafts require page editing rights and access to every source issue and comment. Jira excerpts are read live as the caller.
+
+### 5.1 Privacy processing (D-034)
+
+The Forge adapter keeps the creator on the test head, the approver on each revision and the claimant only while ticket creation is unresolved. No separate profile is cached. New writes omit duplicate author IDs, editor IDs, Jira quotations and their hashes, page titles, matched blocks, details and evidence text. The title comes from the user's page metadata request. Only a version, content hash and evaluator match allow current evidence to be rebuilt. A separate resumable pass removes old run and runbook copies, including unpublished runs. A run can retain verified version attribution without identifying the editor.
+
+Hourly reconciliation queues a single installation-scoped privacy lane with concurrency one. Queries use the automatic by-key index and a durable last key. Direct reads determine each record's current value. Mutable cleanup uses conditional writes. Historical revisions and runs have no other replacement writer. Late index entries are revisited. Each bounded inventory includes retired tests and old approvals. Each report contains up to 40 distinct account IDs and the oldest surviving capture timestamp across creation, approval and claim records in RFC 3339 UTC. The worker skips unknown IDs and sends no customer text. Reports use a seven-day minimum interval per account, with daily discovery and hourly continuation of unfinished scans.
+
+Store a receipt before applying each batch. Per-account KVS keys contain a digest of the ID and are local to the installation. Treat them as pseudonymous data. Closure leaves a suppression flag. Updates leave an invalidation cutoff and reporting deadline. Both cause a cleanup pass across the retained records. Every new storage write also checks these markers. Erasing the owner of an ambiguous Jira claim leaves it unconfirmed. Another user cannot take over that claim and risk a duplicate ticket. No source page, comment or ticket is deleted.
+
+**Operational limits.** The installed helper returns changes without successful response headers, so the worker cannot detect a nondefault `Cycle-Period`. It honors exposed `Retry-After` seconds on rejected requests with exponential backoff. After three failures the batch stays due for the next inventory so other accounts can progress. If erasure is already pending, cleanup takes priority. A crash between remote acceptance and receipt persistence can repeat a report. Persistent errors, invalid records, slow scans or index lag can delay reporting and erasure. Check Forge logs for deferred reports, invalid records and interrupted sweeps. Confirm the applicable cycle with Atlassian before relying on a custom interval.
+
+Exercise this path with `npm test` using the simulated KVS transport, synthetic records and stubbed Privacy API responses. The [documented test accounts](https://developer.atlassian.com/platform/forge/user-privacy-guidelines/) cover active and closed users. Updates have no fixed test account. Never force a real account closed to test erasure. A major-version deployment requires the site administrator to accept the new scope before that installation runs the worker.
 
 ## 6. Regression engine
 
@@ -269,7 +282,7 @@ One click as the user, from the page view (D-010, D-031); automatic creation is 
 1. Load the incident as the user. Extract candidate steps deterministically: resolution field, sections such as "Resolution", "Recovery", "Mitigation", "Steps taken", code blocks and commands from description and comments.
 2. Show candidates with source excerpts; the user turns each into assertions with a minimal editor: one simple form per assertion kind, aliases as a list, and a "check against current runbook" button (D-023). Scoped and condition assertions are not in the P0 editor.
 3. Save as DRAFT. Drafts are restricted content: visible only to users who can browse every source incident.
-4. Approve (D-009, D-019). The approval resolver checks, server-side and as the user: edit permission on the linked page (`permission/check`, operation `update`) and browse permission on **every** source incident (`GET /rest/api/3/issue/{key}`, 404 = no access). The approver must also explicitly confirm "Publish this test's title, procedure and assertions to everyone who can view the runbook". Without that confirmation the test is not approved and stays restricted. Approval creates an immutable `TestRevision` recording approver, time and `publishedToPageAudience: true`.
+4. Approve (D-009, D-019). The approval resolver checks, server-side and as the user: edit permission on the linked page (`permission/check`, operation `update`) and access to each source comment and **every** source incident (`GET /rest/api/3/issue/{key}`, 404 = no access). The approver must also explicitly confirm "Publish this test's title, procedure and assertions to everyone who can view the runbook". Without that confirmation the test is not approved and stays restricted. Approval creates an `TestRevision` recording a removable approver link, time and `publishedToPageAudience: true`.
 5. Approval changes `suiteRevision`, which queues a `TEST_CHANGE` run.
 
 Draft sources: the Rovo action `propose-tests` (§8), deterministic extraction, or manual creation, which is the fallback when Rovo is unavailable (D-006). All follow the same approval path. Incident-derived drafts name the chosen steps by candidate ID (a hash of field, comment and excerpt); the server re-reads the incident as the user, accepts only a resolved incident, and recomputes the steps, so sources never come from the caller (D-030). Approved tests show their source incident keys on the page only to viewers who can browse those incidents. The global page lists a project's resolved incidents and can create the five demo incidents there as the user (D-011).
@@ -301,7 +314,7 @@ Rovo credits are paid by the customer's organisation, not the developer (*verifi
 
 | Requirement | Design |
 | --- | --- |
-| Respect product permissions | UI and Rovo paths read as the user. Every resolver and action that returns stored incident excerpts checks, at read time, that the viewer can browse the source issue (bulk permission check, cached per request); excerpts that fail are replaced by "restricted source". |
+| Respect product permissions | UI and Rovo use caller access for Jira, draft and evidence checks. Background page checks use the app identity. |
 | Authorization | Enforced in resolvers and actions, never only in the UI. Approval: page edit + source incident browse + explicit publication (D-009, D-019). Run now and results: page view. Settings and demo: Confluence admin. Any page ID taken from input (Rovo, global page) and every listing of runbooks is checked per page, as the user; pages the user cannot view are omitted, not shown as restricted (D-020). |
 | Background runs | Run as the app; results are visible only on the page, to people who can view the page. Restricted pages the app cannot read → runbook state `INACCESSIBLE`, no data stored. |
 | Cross-tenant isolation | Forge storage is per installation; no external storage or egress. |
@@ -310,7 +323,7 @@ Rovo credits are paid by the customer's organisation, not the developer (*verifi
 | Duplicate and late events | Deterministic run keys, version guard, conditional writes. |
 | Rate limits and transient errors | Retry with `InvocationError.retryAfter`; exponential back-off in resolvers capped by the 25 s limit. |
 | Deleted pages and incidents | Detected on the next read (404 or trashed status) by a run, Run now or the hourly job → runbook `ORPHANED`; missing incidents show as "source unavailable", the test keeps working. |
-| Minimal data | Only snippets (≤ 300 chars), excerpts (≤ 500 chars) and hashes are stored. |
+| Minimal data | Store source pointers, test definitions, result metadata and hashes. See §5.1 for account records and legacy cleanup. |
 | Logs | Structured logs with IDs and reason codes only; no page text, incident text or tokens. |
 | No command execution | BLACKOUT never runs commands; it only reads documents. |
 
