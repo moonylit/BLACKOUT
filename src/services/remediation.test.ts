@@ -42,7 +42,7 @@ function fakeJira(options: { canCreate?: boolean; failCreate?: boolean } = {}) {
 }
 
 /** A page whose first demo test passed on version 1 and regressed on version 2 (edited by mallory). */
-async function regressed() {
+async function regressed(regress = true) {
   const store = new MemoryStore();
   const pages = new FakePages(PAGE);
   pages.publish(PAYMENTS_VERSIONS.v1, 'alice');
@@ -54,9 +54,11 @@ async function regressed() {
   const draft = await createDraft(authoring, fakeAccess('alice'), PAGE, t);
   await approveTest(authoring, fakeAccess('bob'), { testId: draft.testId, publishToPageAudience: true });
   await runPage(runs, PAGE, 'EVENT');
-  pages.publish(PAYMENTS_VERSIONS.v2, 'mallory');
-  await runPage(runs, PAGE, 'EVENT');
-  const deps = { store, now };
+  if (regress) {
+    pages.publish(PAYMENTS_VERSIONS.v2, 'mallory');
+    await runPage(runs, PAGE, 'EVENT');
+  }
+  const deps = { store, pages, now };
   const editor = fakeAccess('erin', { version: 2, incidents: ['20001', '20002'] });
   const input = { testId: draft.testId, projectKey: 'OPS', shareWithProject: true };
   return { store, pages, runs, deps, editor, input, testId: draft.testId, authoring };
@@ -329,7 +331,7 @@ describe('resolution and the page view', () => {
     });
   });
 
-  test('a ticket keeps the version it was created for when a later episode recovers without one', async () => {
+  test('a recovery without a ticket of its own does not show the ticket of an earlier episode', async () => {
     const { pages, runs, deps, editor, input, authoring } = await regressed();
     await createRemediation(deps, editor, fakeJira().jira, PAGE, input, SITE);
     const { v1, v2 } = PAYMENTS_VERSIONS;
@@ -347,11 +349,133 @@ describe('resolution and the page view', () => {
 
     pages.publish(v1, 'alice'); // v5 recovers with no ticket of its own
     await runPage(runs, PAGE, 'EVENT');
-    expect(await shown(5)).toEqual({
-      status: 'RESOLVED',
-      issueKey: 'OPS-1',
-      pageVersion: 2,
+    expect(await shown(5)).toBeUndefined();
+  });
+});
+
+describe('content identity of cached results', () => {
+  const evidenceOf = (state: PageState): number =>
+    (state.latestRun?.results ?? []).flatMap((r) => r.assertions.flatMap((a) => a.matched)).length;
+
+  test('a reused version number does not keep a cached pass current once the content is a failure', async () => {
+    const { pages, authoring, store } = await regressed(false);
+    const viewer = (version: number) => fakeAccess('vic', { edit: false, version });
+    const before = await pageState(authoring, viewer(1), PAGE);
+    expect(before.latestRun).toMatchObject({ current: true });
+    expect(evidenceOf(before)).toBeGreaterThan(0);
+
+    // A failing version 2 is published but not evaluated; then version 1 is deleted and the
+    // failing content takes number 1, which the cached passing run also carries.
+    pages.publish(PAYMENTS_VERSIONS.v2, 'mallory');
+    pages.deleteVersion(1);
+    const after = await pageState(authoring, viewer(1), PAGE);
+    expect(after.latestRun?.current).toBe(false);
+    expect(evidenceOf(after)).toBe(0);
+    expect(store.runs.size).toBe(1);
+  });
+
+  test('a reused version number does not authorise remediation of a regression that has been fixed', async () => {
+    const { pages, deps, input, store, authoring } = await regressed();
+    const { jira, created } = fakeJira();
+    // Version 3 fixes the page; deleting version 2 gives the fixed content the failing run's number.
+    pages.publish(PAYMENTS_VERSIONS.v1, 'alice');
+    pages.deleteVersion(2);
+    const editor = fakeAccess('erin', { version: 2, incidents: ['20001', '20002'] });
+    expect(await code(createRemediation(deps, editor, jira, PAGE, input, SITE))).toBe('CONFLICT');
+    expect(created).toHaveLength(0);
+    expect(store.remediations.size).toBe(0);
+    const state = await pageState(authoring, editor, PAGE);
+    expect(state.latestRun?.current).toBe(false);
+    expect(evidenceOf(state)).toBe(0);
+  });
+
+  test('a page that cannot be read leaves cached results pending', async () => {
+    const { pages, authoring } = await regressed(false);
+    pages.unreadable.set(1, 503);
+    const state = await pageState(authoring, fakeAccess('vic', { edit: false, version: 1 }), PAGE);
+    expect(state.latestRun?.current).toBe(false);
+    expect(evidenceOf(state)).toBe(0);
+  });
+});
+
+describe('episodes across a missed recovery', () => {
+  test('the earlier ticket is resolved at the verified recovery and never shown on the later episode', async () => {
+    const { store, pages, runs, deps, editor, input, testId, authoring } = await regressed();
+    const { jira } = fakeJira();
+    await createRemediation(deps, editor, jira, PAGE, input, SITE); // OPS-1 for the v2 regression
+    const { v1, v2 } = PAYMENTS_VERSIONS;
+    pages.publish(v1, 'alice'); // v3 recovers, but its event is missed
+    pages.publish(v2, 'trent'); // v4 regresses again
+    await runPage(runs, PAGE, 'EVENT');
+
+    // The run at v4 shows the test passed at v3, so OPS-1 recovered there; nothing is guessed later.
+    expect(store.remediations.get(remediationKey(PAGE, testId, 1))).toMatchObject({
+      status: 'DONE',
       resolvedVersion: 3,
+      issueKey: 'OPS-1',
     });
+    const shown = async (version: number) => {
+      const access = fakeAccess('vic', { edit: false, version, incidents: ['20001', '20002'] });
+      const state = await withRemediations(deps, access, await pageState(authoring, access, PAGE));
+      return state.latestRun?.results[0];
+    };
+    expect(await shown(4)).toMatchObject({ outcome: 'FAIL', lastPassingVersion: 3 });
+    expect((await shown(4))?.remediation).toBeUndefined();
+
+    const again = fakeAccess('erin', { version: 4, incidents: ['20001', '20002'] });
+    expect(await createRemediation(deps, again, jira, PAGE, input, SITE)).toMatchObject({
+      issueKey: 'OPS-2',
+      created: true,
+    });
+    pages.publish(v1, 'alice'); // v5 recovers the second episode
+    await runPage(runs, PAGE, 'EVENT');
+    expect(store.remediations.get(remediationKey(PAGE, testId, 3))).toMatchObject({
+      status: 'DONE',
+      resolvedVersion: 5,
+      issueKey: 'OPS-2',
+    });
+    expect((await shown(5))?.remediation).toMatchObject({ status: 'RESOLVED', issueKey: 'OPS-2' });
+    expect(store.remediations.get(remediationKey(PAGE, testId, 1))?.resolvedVersion).toBe(3);
+  });
+});
+
+describe('several regressions at once', () => {
+  test('every eligible regression can get its own ticket', async () => {
+    const store = new MemoryStore();
+    const pages = new FakePages(PAGE);
+    pages.publish(PAYMENTS_VERSIONS.v1, 'alice');
+    const now = fakeClock();
+    const authoring: AuthoringDeps = { store, pages, now, newTestId: fakeIds() };
+    const runs: RunDeps = { store, pages, now };
+    const ids: string[] = [];
+    for (const t of [PAYMENTS_TESTS[0], PAYMENTS_TESTS[2], PAYMENTS_TESTS[3]]) {
+      if (!t) throw new Error('no demo test');
+      const draft = await createDraft(authoring, fakeAccess('alice'), PAGE, t);
+      await approveTest(authoring, fakeAccess('bob'), { testId: draft.testId, publishToPageAudience: true });
+      ids.push(draft.testId);
+    }
+    await runPage(runs, PAGE, 'EVENT');
+    pages.publish(PAYMENTS_VERSIONS.v3, 'mallory');
+    await runPage(runs, PAGE, 'EVENT');
+
+    const editor = fakeAccess('erin', { version: 2, incidents: ['20001', '20002', '20003'] });
+    const state = await pageState(authoring, editor, PAGE);
+    const regressions = (state.latestRun?.results ?? []).filter(
+      (r) => r.outcome === 'FAIL' && r.lastPassingVersion !== undefined,
+    );
+    expect(regressions.map((r) => r.testId).sort()).toEqual([...ids].sort());
+
+    const { jira, created } = fakeJira();
+    const deps = { store, pages, now };
+    for (const testId of ids) {
+      const input = { testId, projectKey: 'OPS', shareWithProject: true };
+      expect(await createRemediation(deps, editor, jira, PAGE, input, SITE)).toMatchObject({
+        status: 'OPEN',
+        created: true,
+      });
+    }
+    expect(created).toHaveLength(3);
+    const shown = await withRemediations(deps, editor, state);
+    expect((shown.latestRun?.results ?? []).filter((r) => r.remediation?.status === 'OPEN')).toHaveLength(3);
   });
 });

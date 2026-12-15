@@ -112,6 +112,11 @@ export async function appSpaceProbe(
 /** Background and evaluation reads run as the app (ARCHITECTURE §9). */
 export const appPages: PageReader = { read: (pageId, version) => readPage(api.asApp(), pageId, version) };
 
+export interface CommentRef {
+  readonly issueId: string;
+  readonly commentId: string;
+}
+
 export interface PageAccess {
   readonly accountId: string;
   canView(pageId: string): Promise<boolean>;
@@ -120,12 +125,15 @@ export interface PageAccess {
   canEdit(pageId: string): Promise<boolean>;
   /** Whether the user can browse every listed Jira issue (source-level access to incident drafts). */
   canBrowseIssues(issueIds: readonly string[]): Promise<boolean>;
+  /** Whether the user can read every listed Jira comment: a restricted comment is hidden from them. */
+  canReadComments(comments: readonly CommentRef[]): Promise<boolean>;
   /** The site's https origin, as Confluence reports it with a page the user can view; for links. */
   siteUrl?(pageId: string): Promise<string | undefined>;
 }
 
 const PermissionSchema = z.object({ hasPermission: z.boolean() });
 const IssueIdentitySchema = z.object({ id: z.string() });
+const CommentIdentitySchema = z.object({ id: z.string() });
 /** Jira issue checks in flight at once for one request. */
 const ISSUE_CHECK_CONCURRENCY = 5;
 const ViewedPageSchema = z.object({
@@ -265,6 +273,25 @@ export function userAccess(accountId: string, wait: Wait = realWait): PageAccess
             async (res) => {
               const parsed = IssueIdentitySchema.safeParse(await res.json().catch(() => null));
               if (!parsed.success || parsed.data.id !== issueId) throw new TransientError(BAD_RESPONSE);
+              return true;
+            },
+            wait,
+          ),
+        ),
+      );
+      return granted.every(Boolean);
+    },
+    // Jira answers 404 for a comment the user may not see, so reading it as the user is the check.
+    canReadComments: async (comments) => {
+      const unique = [...new Map(comments.map((c) => [`${c.issueId}:${c.commentId}`, c])).values()];
+      const granted = await mapLimit(unique, ISSUE_CHECK_CONCURRENCY, (c) =>
+        cached(`comment:${c.issueId}:${c.commentId}`, () =>
+          checkPermission(
+            () =>
+              api.asUser().requestJira(route`/rest/api/3/issue/${c.issueId}/comment/${c.commentId}`),
+            async (res) => {
+              const parsed = CommentIdentitySchema.safeParse(await res.json().catch(() => null));
+              if (!parsed.success || parsed.data.id !== c.commentId) throw new TransientError(BAD_RESPONSE);
               return true;
             },
             wait,

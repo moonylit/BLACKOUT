@@ -219,3 +219,51 @@ describe('incident-derived drafts', () => {
     expect((await incidentView(deps, reader, source, ISSUE)).tests).toEqual([]);
   });
 });
+
+describe('restricted source comments', () => {
+  test('a draft built from a comment the user cannot read stays hidden and cannot be approved', async () => {
+    const { deps } = setup();
+    // Steps live only in the comments, which Jira may restrict per comment.
+    const source = jira(incident({ description: null }));
+    const [step] = (await incidentView(deps, engineer(), source, ISSUE)).candidates;
+    const draft = await createIncidentDraft(
+      deps,
+      engineer(),
+      source,
+      ISSUE,
+      {
+        pageId: PAGE,
+        title: 'Drain the payment queue',
+        procedure: 'Drain the payment queue before recovery.',
+        assertions: [{ id: 'drain', kind: 'action', phrase: 'drain the payment queue' }],
+        candidateIds: [step?.id],
+      },
+      'EXTRACTED',
+    );
+    const commentId = draft.draft?.sources[0]?.commentId;
+    expect(commentId).toBeDefined();
+
+    // Bob can browse the incident and edit the page, but Jira hides that comment from him.
+    const bob = fakeAccess('bob', { incidents: [ISSUE], comments: [] });
+    const listed = await pageState(deps, bob, PAGE);
+    expect(JSON.stringify(listed)).not.toContain('Drain the payment queue');
+    expect(listed.tests).toEqual([]);
+    expect((await incidentView(deps, bob, source, ISSUE)).tests).toEqual([]);
+    const refusal = approveTest(deps, bob, {
+      testId: draft.testId,
+      publishToPageAudience: true,
+      publishIncidentContent: true,
+    });
+    expect(await code(refusal)).toBe('FORBIDDEN');
+    await expect(refusal).rejects.not.toThrow(/drain|payment/i);
+
+    // The author, who can read the comment, still sees and approves it.
+    const alice = fakeAccess('alice', { incidents: [ISSUE], comments: [String(commentId)] });
+    expect((await pageState(deps, alice, PAGE)).tests).toHaveLength(1);
+    await approveTest(deps, alice, {
+      testId: draft.testId,
+      publishToPageAudience: true,
+      publishIncidentContent: true,
+    });
+  });
+});

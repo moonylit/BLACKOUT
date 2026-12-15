@@ -88,7 +88,7 @@ describe('runbookReport', () => {
     const { authoring, store, testId } = await regressed();
     const editor = fakeAccess('erin', { version: 2, incidents: ['20001'] });
     await createRemediation(
-      { store, now: authoring.now },
+      { store, pages: authoring.pages, now: authoring.now },
       editor,
       jira,
       PAGE,

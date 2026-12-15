@@ -12,6 +12,7 @@ import {
 import { runKey, runOrder } from '../engine/runIdentity';
 import { EVALUATOR_VERSION } from '../engine/version';
 import type { PageRead, PageReader, PageVersion } from './confluence';
+import { hashOf } from './contentIdentity';
 import { isTransientStatus, TransientError } from './errors';
 import { resolveRemediations } from './remediation';
 import { CONFLICT_STATUS, updateRunbook, withNewEpoch, withRun, withStatus } from './runbookState';
@@ -52,11 +53,8 @@ export type RunOutcome =
 
 /** Attribution reads at most this many page versions; longer ranges stay UNVERIFIED (D-018). */
 export const MAX_ATTRIBUTION_VERSIONS = 10;
-const HASH_CHARS = 64;
 /** Confluence answered inconsistently; worth retrying. */
 const INCONSISTENT_STATUS = 502;
-
-const hashOf = (doc: NormalisedDoc): string => doc.contentHash.slice(0, HASH_CHARS);
 
 export function summarise(results: readonly TestResult[]): TestRun['summary'] {
   const count = (pred: (r: TestResult) => boolean): number => results.filter(pred).length;

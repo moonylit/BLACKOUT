@@ -20,6 +20,7 @@ import {
 import type { SourceRef, TestResult } from '../domain/schemas';
 import { EVALUATOR_VERSION } from '../engine/version';
 import type { PageAccess, PageReader } from './confluence';
+import { runMatchesPage } from './contentIdentity';
 import { isTransientStatus, ServiceError, TransientError } from './errors';
 import { CONFLICT_STATUS, EMPTY_HEALTH, nextStamp, withSuite } from './runbookState';
 import { summarise } from './runs';
@@ -198,10 +199,18 @@ async function loadTest(deps: AuthoringDeps, testId: string): Promise<TestCase> 
   return testCase;
 }
 
-/** True when the user may see a draft's incident-derived content: every source must be browsable. */
+/**
+ * True when the user may see a draft's incident-derived content: every source incident must be
+ * browsable and every source comment readable as this user (a restricted comment is hidden even
+ * from someone who can browse the issue). A failed check fails closed (D-019).
+ */
 export async function canSeeSources(access: PageAccess, draft: Draft): Promise<boolean> {
   if (draft.sources.length === 0) return true;
-  return access.canBrowseIssues([...new Set(draft.sources.map((s) => s.issueId))]);
+  if (!(await access.canBrowseIssues([...new Set(draft.sources.map((s) => s.issueId))]))) return false;
+  const comments = draft.sources.flatMap((s) =>
+    s.commentId ? [{ issueId: s.issueId, commentId: s.commentId }] : [],
+  );
+  return comments.length === 0 || access.canReadComments(comments);
 }
 
 /** Approves the pending draft as a new immutable revision and publishes it to the page audience. */
@@ -360,11 +369,17 @@ export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId:
   const latestRun = runbook ? await latestRunOf(deps.store, runbook) : undefined;
   // A run from another epoch is about a document history that no longer exists: never shown.
   const shown = runbook && latestRun && latestRun.epoch === runbook.epoch ? latestRun : undefined;
+  // The same version number is not the same content (a deleted version's number is reused).
+  const verified =
+    runbook?.status === 'ACTIVE' &&
+    shown !== undefined &&
+    shown.pageVersion === viewed &&
+    (await runMatchesPage(deps.pages, shown));
   return {
     pageId,
     canEdit,
     ...(runbook ? { runbook: { status: runbook.status, health: runbook.health, title: runbook.title } } : {}),
-    ...(runbook && shown ? { latestRun: latestRunView(runbook, suite, shown, viewed) } : {}),
+    ...(runbook && shown ? { latestRun: latestRunView(runbook, suite, shown, verified) } : {}),
     tests,
     evaluatorVersion: EVALUATOR_VERSION,
   };
@@ -410,16 +425,15 @@ function withoutEditor(result: TestResult): ResultView {
 
 /**
  * The published run as the page view shows it (H5, H8): results of retired or replaced tests are
- * left out, and evidence is shown only for the version of the page the user is viewing now, while
- * the app can still read it. The editor is never shown.
+ * left out, and evidence is shown only when the run evaluated the content the user is viewing now
+ * (`verified`: same version and same content). The editor is never shown.
  */
 function latestRunView(
   runbook: Runbook,
   suite: readonly SuiteMember[],
   run: TestRun,
-  viewedVersion: number,
+  verified: boolean,
 ): NonNullable<PageState['latestRun']> {
-  const verified = runbook.status === 'ACTIVE' && run.pageVersion === viewedVersion;
   const inSuite = run.results.filter((r) =>
     suite.some((m) => m.testId === r.testId && m.revision === r.revision),
   );
