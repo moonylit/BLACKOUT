@@ -175,8 +175,9 @@ export const SourceRefSchema = z.object({
   issueId: z.string().regex(/^\d+$/),
   field: z.enum(['description', 'comment', 'resolution']),
   commentId: z.string().optional(),
-  excerpt: z.string().max(500),
-  excerptHash: z.string(),
+  // Legacy records are readable until the privacy sweep removes copied quotations.
+  excerpt: z.string().max(500).optional(),
+  excerptHash: z.string().optional(),
 });
 export type SourceRef = z.infer<typeof SourceRefSchema>;
 
@@ -189,7 +190,7 @@ export const TestRevisionSchema = z.object({
   origin: z.enum(['EXTRACTED', 'ROVO', 'MANUAL']),
   approvedBy: z.string().optional(),
   approvedAt: z.string().optional(),
-  authoredBy: z.string(),
+  authoredBy: z.string().optional(),
   publishedToPageAudience: z.boolean(),
 });
 export type TestRevision = z.infer<typeof TestRevisionSchema>;
@@ -216,11 +217,14 @@ export const AssertionResultSchema = z.object({
 export type AssertionResult = z.infer<typeof AssertionResultSchema>;
 
 export const AttributionSchema = z.discriminatedUnion('status', [
-  z.strictObject({
-    status: z.literal('VERIFIED'),
-    version: z.number().int().positive(),
-    authorId: z.string(),
-  }),
+  z
+    .strictObject({
+      status: z.literal('VERIFIED'),
+      version: z.number().int().positive(),
+      authorId: z.string().optional(),
+      authorRemoved: z.literal(true).optional(),
+    })
+    .refine((r) => (r.authorId !== undefined) !== (r.authorRemoved === true)),
   z.strictObject({
     status: z.literal('UNVERIFIED'),
     afterVersion: z.number().int().positive(),

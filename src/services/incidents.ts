@@ -52,7 +52,7 @@ async function linkedView(
     testId: head.testId,
     pageId: head.pageId,
     title: head.title,
-    pageTitle: runbook?.title ?? `Page ${head.pageId}`,
+    pageTitle: (await access.viewedTitle?.(head.pageId)) ?? runbook?.title ?? `Page ${head.pageId}`,
     status: head.status,
   };
 }

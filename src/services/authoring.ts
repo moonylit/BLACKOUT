@@ -20,7 +20,9 @@ import {
 import type { SourceRef, TestResult } from '../domain/schemas';
 import { EVALUATOR_VERSION } from '../engine/version';
 import type { PageAccess, PageReader } from './confluence';
-import { runMatchesPage } from './contentIdentity';
+import { verifiedDocument } from './contentIdentity';
+import { evaluateTest } from '../engine/evaluate';
+import { boundRun } from './runSize';
 import { isTransientStatus, ServiceError, TransientError } from './errors';
 import { CONFLICT_STATUS, EMPTY_HEALTH, nextStamp, withSuite } from './runbookState';
 import { summarise } from './runs';
@@ -332,9 +334,11 @@ export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId:
   const direct = await Promise.all(missing.map((m) => deps.store.getTestCase(m.testId)));
   const heads = [...listed, ...direct.filter((t): t is TestCase => t !== undefined)];
   const tests: TestView[] = [];
+  const revisions = new Map<string, StoredRevision>();
   for (const head of heads.sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     const member = suite.find((m) => m.testId === head.testId);
     const approved = member ? await deps.store.getRevision(member.testId, member.revision) : undefined;
+    if (approved) revisions.set(head.testId, approved);
     const showDraft =
       head.status !== 'RETIRED' &&
       canEdit &&
@@ -370,16 +374,36 @@ export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId:
   // A run from another epoch is about a document history that no longer exists: never shown.
   const shown = runbook && latestRun && latestRun.epoch === runbook.epoch ? latestRun : undefined;
   // The same version number is not the same content (a deleted version's number is reused).
-  const verified =
-    runbook?.status === 'ACTIVE' &&
-    shown !== undefined &&
-    shown.pageVersion === viewed &&
-    (await runMatchesPage(deps.pages, shown));
+  const doc =
+    runbook?.status === 'ACTIVE' && shown !== undefined && shown.pageVersion === viewed
+      ? await verifiedDocument(deps.pages, shown)
+      : undefined;
+  // Render evidence from the authorized, content-matched page. Never cache it again.
+  const display =
+    shown && doc
+      ? boundRun({
+          ...shown,
+          results: shown.results.map((result) => {
+            const revision = revisions.get(result.testId);
+            if (revision?.revision !== result.revision) return result;
+            const fresh = evaluateTest(doc, revision);
+            return { ...result, assertions: [...fresh.assertions], explanation: fresh.explanation };
+          }),
+        })
+      : shown;
   return {
     pageId,
     canEdit,
-    ...(runbook ? { runbook: { status: runbook.status, health: runbook.health, title: runbook.title } } : {}),
-    ...(runbook && shown ? { latestRun: latestRunView(runbook, suite, shown, verified) } : {}),
+    ...(runbook
+      ? {
+          runbook: {
+            status: runbook.status,
+            health: runbook.health,
+            title: (await access.viewedTitle?.(pageId)) ?? runbook.title,
+          },
+        }
+      : {}),
+    ...(runbook && display ? { latestRun: latestRunView(runbook, suite, display, !!doc) } : {}),
     tests,
     evaluatorVersion: EVALUATOR_VERSION,
   };

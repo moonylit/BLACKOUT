@@ -14,8 +14,13 @@ export const hashOf = (doc: NormalisedDoc): string => doc.contentHash.slice(0, H
  * cached result is then withheld as pending rather than shown as current.
  */
 export async function runMatchesPage(pages: PageReader, run: TestRun): Promise<boolean> {
-  if (run.evaluatorVersion !== EVALUATOR_VERSION) return false;
+  return (await verifiedDocument(pages, run)) !== undefined;
+}
+
+export async function verifiedDocument(pages: PageReader, run: TestRun): Promise<NormalisedDoc | undefined> {
+  if (run.evaluatorVersion !== EVALUATOR_VERSION) return undefined;
   const read = await pages.read(run.pageId, run.pageVersion).catch(() => undefined);
-  if (!read?.ok || read.page.adf === null) return false;
-  return hashOf(normalise(read.page.adf)) === run.contentHash;
+  if (!read?.ok || read.page.adf === null) return undefined;
+  const doc = normalise(read.page.adf);
+  return hashOf(doc) === run.contentHash ? doc : undefined;
 }

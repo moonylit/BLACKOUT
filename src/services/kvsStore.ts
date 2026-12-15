@@ -13,6 +13,13 @@ import {
 } from '../domain/records';
 import { RemediationSchema, type Remediation } from '../domain/remediation';
 import { revisionKey, type Store } from './store';
+import {
+  minimalCase,
+  minimalRemediation,
+  minimalRevision,
+  minimalRun,
+  minimalRunbook,
+} from './privacyProjection';
 
 // Custom Entity Store implementation (ARCHITECTURE §5). Values are parsed on read; records
 // that fail parsing are treated as absent and never returned to callers. Every runbook write is
@@ -71,13 +78,18 @@ export const kvsStore: Store = {
     return parsed<Runbook>(RunbookSchema, await kvs.entity<Runbook>(RUNBOOK).get(pageId));
   },
   createRunbook(runbook) {
-    return unlessLostRace(() => kvs.entity<Runbook>(RUNBOOK).set(runbook.pageId, runbook, createOnly));
+    return unlessLostRace(() =>
+      kvs.entity<Runbook>(RUNBOOK).set(runbook.pageId, minimalRunbook(runbook), createOnly),
+    );
   },
   replaceRunbook(next, expectedUpdatedAt) {
     return unlessLostRace(() =>
       kvs
         .transact()
-        .set(next.pageId, next, { entityName: RUNBOOK, conditions: unchangedSince(expectedUpdatedAt) })
+        .set(next.pageId, minimalRunbook(next), {
+          entityName: RUNBOOK,
+          conditions: unchangedSince(expectedUpdatedAt),
+        })
         .execute(),
     );
   },
@@ -113,7 +125,8 @@ export const kvsStore: Store = {
   async getTestCase(testId) {
     return parsed<TestCase>(TestCaseSchema, await kvs.entity<TestCase>(TEST_CASE).get(testId));
   },
-  createTestCase(testCase, links = []) {
+  async createTestCase(input, links = []) {
+    const testCase = await minimalCase(input);
     if (links.length === 0) {
       return unlessLostRace(() => kvs.entity<TestCase>(TEST_CASE).set(testCase.testId, testCase, createOnly));
     }
@@ -122,7 +135,8 @@ export const kvsStore: Store = {
     for (const link of links) tx = tx.set(incidentLinkKey(link), link, { entityName: INCIDENT_LINK });
     return unlessLostRace(() => tx.execute());
   },
-  replaceTestCase(testCase, expectedUpdatedAt) {
+  async replaceTestCase(input, expectedUpdatedAt) {
+    const testCase = await minimalCase(input);
     return unlessLostRace(() =>
       kvs
         .transact()
@@ -167,15 +181,21 @@ export const kvsStore: Store = {
       await kvs.entity<StoredRevision>(TEST_REVISION).get(revisionKey(testId, revision)),
     );
   },
-  commitTestChange({ head, expectedHeadUpdatedAt, revision, runbook, expectedRunbookUpdatedAt }) {
+  async commitTestChange({ head, expectedHeadUpdatedAt, revision, runbook, expectedRunbookUpdatedAt }) {
     let tx = kvs.transact();
     if (revision) {
-      tx = tx.set(revisionKey(revision.testId, revision.revision), revision, { entityName: TEST_REVISION });
+      tx = tx.set(revisionKey(revision.testId, revision.revision), await minimalRevision(revision), {
+        entityName: TEST_REVISION,
+      });
     }
+    const projected = await minimalCase(head);
     return unlessLostRace(() =>
       tx
-        .set(head.testId, head, { entityName: TEST_CASE, conditions: unchangedSince(expectedHeadUpdatedAt) })
-        .set(runbook.pageId, runbook, {
+        .set(head.testId, projected, {
+          entityName: TEST_CASE,
+          conditions: unchangedSince(expectedHeadUpdatedAt),
+        })
+        .set(runbook.pageId, minimalRunbook(runbook), {
           entityName: RUNBOOK,
           conditions: unchangedSince(expectedRunbookUpdatedAt),
         })
@@ -197,18 +217,20 @@ export const kvsStore: Store = {
     return result.results.flatMap((r) => parsed<TestRun>(TestRunSchema, r.value) ?? []);
   },
   createRun(run) {
-    return unlessLostRace(() => kvs.entity<TestRun>(TEST_RUN).set(run.runKey, run, createOnly));
+    return unlessLostRace(() => kvs.entity<TestRun>(TEST_RUN).set(run.runKey, minimalRun(run), createOnly));
   },
 
   async getRemediation(dedupeKey) {
     return parsed<Remediation>(RemediationSchema, await kvs.entity<Remediation>(REMEDIATION).get(dedupeKey));
   },
-  createRemediation(remediation) {
+  async createRemediation(input) {
+    const remediation = await minimalRemediation(input);
     return unlessLostRace(() =>
       kvs.entity<Remediation>(REMEDIATION).set(remediation.dedupeKey, remediation, createOnly),
     );
   },
-  replaceRemediation(remediation, expectedUpdatedAt) {
+  async replaceRemediation(input, expectedUpdatedAt) {
+    const remediation = await minimalRemediation(input);
     return unlessLostRace(() =>
       kvs
         .transact()
