@@ -19,7 +19,12 @@ export async function handler(payload: unknown, context: unknown): Promise<Bylin
   const { id, type } = page.data.extension.content;
   if (!/^\d{1,20}$/.test(id) || (type !== undefined && type !== 'page')) return {};
   try {
-    return await bylineProperties(authoringDeps.store, userAccess(user.data.principal.accountId), id);
+    return await bylineProperties(
+      authoringDeps.store,
+      authoringDeps.pages,
+      userAccess(user.data.principal.accountId),
+      id,
+    );
   } catch (error) {
     console.warn('byline: static title shown', error instanceof Error ? error.name : 'unknown');
     return {};

@@ -103,6 +103,17 @@ export function failingResults(state: PageState): ResultView[] {
     .sort((a, b) => (order[resultStatus(a)] ?? 3) - (order[resultStatus(b)] ?? 3));
 }
 
+/** The byline shows this many failing results at once; the rest wait behind a disclosure. */
+export const BYLINE_FAILING_SHOWN = 2;
+
+/** Splits failing results so every one keeps its remediation controls, the first few in view. */
+export const splitFailing = (
+  failing: readonly ResultView[],
+): { readonly shown: readonly ResultView[]; readonly more: readonly ResultView[] } => ({
+  shown: failing.slice(0, BYLINE_FAILING_SHOWN),
+  more: failing.slice(BYLINE_FAILING_SHOWN),
+});
+
 /** Results that passed again on this version after a regression. */
 export const recoveredResults = (state: PageState): ResultView[] =>
   (state.latestRun?.results ?? []).filter((r) => r.outcome === 'PASS' && r.transition === 'FIXED');

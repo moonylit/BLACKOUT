@@ -1,12 +1,13 @@
 import { EVALUATOR_VERSION } from '../engine/version';
-import type { PageAccess } from './confluence';
+import type { PageAccess, PageReader } from './confluence';
+import { runMatchesPage } from './contentIdentity';
 import { summarise } from './runs';
 import type { Store } from './store';
 import { suiteMembers } from './suite';
 
 // The byline item's title, icon and tooltip (D-033): counts of approved tests passing on the
 // version the user is viewing. Counts are shown only to users who can view the page and only
-// for a current run; anything else falls back to a neutral title or the static byline.
+// for a run that evaluated the page's current content (version and content identity); anything else falls back to a neutral title or the static byline.
 
 export interface BylineProperties {
   readonly title?: string;
@@ -19,6 +20,7 @@ const icon = (name: 'pass' | 'fail' | 'review' | 'pending' | 'setup'): string =>
 
 export async function bylineProperties(
   store: Store,
+  pages: PageReader,
   access: PageAccess,
   pageId: string,
 ): Promise<BylineProperties> {
@@ -46,7 +48,8 @@ export async function bylineProperties(
     run.epoch === runbook.epoch &&
     run.pageVersion === viewed &&
     run.suiteSeq === runbook.suiteSeq &&
-    run.evaluatorVersion === EVALUATOR_VERSION;
+    run.evaluatorVersion === EVALUATOR_VERSION &&
+    (await runMatchesPage(pages, run));
   if (!run || !current) {
     return {
       title: 'Tests pending',

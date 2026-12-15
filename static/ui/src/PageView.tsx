@@ -4,7 +4,14 @@ import type { PageReport, ResultView, TestView } from '../../../src/domain/recor
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
 import { Remediation } from './Remediation';
-import { coverageSegments, failingResults, firstFailing, headline, requirementText } from './report/model';
+import {
+  coverageSegments,
+  failingResults,
+  firstFailing,
+  headline,
+  requirementText,
+  splitFailing,
+} from './report/model';
 import { openReport } from './report/navigation';
 import { RovoAsk } from './RovoAsk';
 import { AnchorChip } from './ui/AnchorChip';
@@ -301,6 +308,18 @@ export function PageView() {
     });
   };
 
+  const { shown: shownFailing, more: moreFailing } = splitFailing(failing);
+  const failingBox = (r: ResultView) => (
+    <FailingBox
+      key={r.testId}
+      result={r}
+      test={tests.get(r.testId)}
+      canRemediate={state.canEdit}
+      isNew={loaded.appeared.has(r.testId)}
+      onChange={load}
+    />
+  );
+
   return (
     <PanelShell
       context="dialog"
@@ -321,21 +340,14 @@ export function PageView() {
         <p className="bk-summary__sentence">{headline(state)}</p>
         {run && <CoverageStrip segments={coverageSegments(state)} />}
       </div>
-      {run?.current &&
-        failing
-          .slice(0, 2)
-          .map((r) => (
-            <FailingBox
-              key={r.testId}
-              result={r}
-              test={tests.get(r.testId)}
-              canRemediate={state.canEdit}
-              isNew={loaded.appeared.has(r.testId)}
-              onChange={load}
-            />
-          ))}
-      {run?.current && failing.length > 2 && (
-        <p className="bk-muted bk-flush">{failing.length - 2} more in the full report.</p>
+      {run?.current && shownFailing.map(failingBox)}
+      {run?.current && moreFailing.length > 0 && (
+        <details className="bk-disclosure">
+          <summary>
+            {moreFailing.length} more {moreFailing.length === 1 ? 'check needs' : 'checks need'} attention
+          </summary>
+          <div className="bk-disclosure__body">{moreFailing.map(failingBox)}</div>
+        </details>
       )}
       {run?.warnings.includes('UNEVALUATED_INCLUDED_CONTENT') && (
         <p className="bk-muted">Content included from other pages was not checked.</p>

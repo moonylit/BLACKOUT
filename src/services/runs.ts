@@ -12,6 +12,7 @@ import {
 import { runKey, runOrder } from '../engine/runIdentity';
 import { EVALUATOR_VERSION } from '../engine/version';
 import type { PageRead, PageReader, PageVersion } from './confluence';
+import { hashOf } from './contentIdentity';
 import { isTransientStatus, TransientError } from './errors';
 import { resolveRemediations } from './remediation';
 import { CONFLICT_STATUS, updateRunbook, withNewEpoch, withRun, withStatus } from './runbookState';
@@ -52,11 +53,8 @@ export type RunOutcome =
 
 /** Attribution reads at most this many page versions; longer ranges stay UNVERIFIED (D-018). */
 export const MAX_ATTRIBUTION_VERSIONS = 10;
-const HASH_CHARS = 64;
 /** Confluence answered inconsistently; worth retrying. */
 const INCONSISTENT_STATUS = 502;
-
-const hashOf = (doc: NormalisedDoc): string => doc.contentHash.slice(0, HASH_CHARS);
 
 export function summarise(results: readonly TestResult[]): TestRun['summary'] {
   const count = (pred: (r: TestResult) => boolean): number => results.filter(pred).length;
@@ -248,6 +246,16 @@ interface Prepared {
   readonly baseline?: Baseline;
 }
 
+/** Starts a new epoch (H8); fails with a retryable conflict if another writer changed it first. */
+async function startNewEpoch(deps: RunDeps, runbook: Runbook): Promise<Runbook> {
+  const seenEpoch = runbook.epoch;
+  const next = await updateRunbook(deps.store, runbook.pageId, deps.now, async (current) =>
+    current.epoch === seenEpoch ? withNewEpoch(current, await suiteMembers(deps.store, current)) : null,
+  );
+  if (!next) throw new TransientError(CONFLICT_STATUS);
+  return next;
+}
+
 /** The runbook to run against, after starting a new epoch if the page's history was rewritten. */
 async function prepare(
   deps: RunDeps,
@@ -257,11 +265,7 @@ async function prepare(
 ): Promise<Prepared> {
   const latest = runbook.latestRunKey ? await deps.store.getRun(runbook.latestRunKey) : undefined;
   if (latest && (await historyRewritten(deps, page, doc, latest))) {
-    const seenEpoch = runbook.epoch;
-    const next = await updateRunbook(deps.store, runbook.pageId, deps.now, async (current) =>
-      current.epoch === seenEpoch ? withNewEpoch(current, await suiteMembers(deps.store, current)) : null,
-    );
-    if (!next) throw new TransientError(CONFLICT_STATUS);
+    const next = await startNewEpoch(deps, runbook);
     return { runbook: next, members: await suiteMembers(deps.store, next) };
   }
   const members = await suiteMembers(deps.store, runbook);
@@ -311,6 +315,12 @@ export async function runPage(
   const order = runOrder(identity);
   const existing = await deps.store.getRun(key);
   if (existing) {
+    if (existing.contentHash !== hashOf(doc)) {
+      // The stored run evaluated other content under this version number: the history was rewritten
+      // after it was stored. It is never published; the page is evaluated afresh in a new epoch.
+      await startNewEpoch(deps, runbook);
+      return runPage(deps, pageId, trigger, options);
+    }
     await publish(deps, existing, observedAt, page.title);
     return { kind: 'EXISTING', run: existing };
   }
@@ -336,7 +346,7 @@ export async function runPage(
   });
   if (!(await deps.store.createRun(run))) {
     const winner = await deps.store.getRun(key);
-    if (!winner) throw new TransientError(CONFLICT_STATUS);
+    if (winner?.contentHash !== hashOf(doc)) throw new TransientError(CONFLICT_STATUS);
     await publish(deps, winner, observedAt, page.title);
     return { kind: 'EXISTING', run: winner };
   }

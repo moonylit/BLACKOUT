@@ -3,7 +3,8 @@ import type { PageState, RemediationView, ResultView, StoredRevision, TestRun } 
 import { CreateRemediationInputSchema, type Remediation } from '../domain/remediation';
 import type { TestResult } from '../domain/schemas';
 import { EVALUATOR_VERSION } from '../engine/version';
-import type { PageAccess } from './confluence';
+import type { PageAccess, PageReader } from './confluence';
+import { runMatchesPage } from './contentIdentity';
 import { ServiceError, TransientError } from './errors';
 import { remediationTicket } from './remediationTicket';
 import { CONFLICT_STATUS, nextStamp } from './runbookState';
@@ -17,6 +18,7 @@ import { suiteMembers } from './suite';
 
 export interface RemediationDeps {
   readonly store: Store;
+  readonly pages: PageReader;
   readonly now: () => string;
 }
 
@@ -75,7 +77,7 @@ const outdated = (): ServiceError =>
  * having passed before. REVIEW REQUIRED never qualifies.
  */
 async function currentRegression(
-  store: Store,
+  { store, pages }: RemediationDeps,
   access: PageAccess,
   pageId: string,
   testId: string,
@@ -96,7 +98,8 @@ async function currentRegression(
     run.epoch !== runbook.epoch ||
     run.suiteSeq !== runbook.suiteSeq ||
     run.evaluatorVersion !== EVALUATOR_VERSION ||
-    run.pageVersion !== viewed
+    run.pageVersion !== viewed ||
+    !(await runMatchesPage(pages, run))
   )
     throw outdated();
   const result = run.results.find((r) => r.testId === testId && r.revision === member.revision);
@@ -168,7 +171,7 @@ export async function createRemediation(
     );
   }
   const { testId, projectKey } = parsed.data;
-  const regression = await currentRegression(deps.store, access, pageId, testId);
+  const regression = await currentRegression(deps, access, pageId, testId);
   const dedupeKey = remediationKey(pageId, testId, regression.result.lastPassingVersion);
 
   const existing = await deps.store.getRemediation(dedupeKey);
@@ -233,21 +236,34 @@ export async function createRemediation(
 }
 
 /**
- * Marks regressions resolved once their test passes on a later page version. The Jira ticket is
- * left as it is: its owner closes it. Runs repeat this, so a missed update is made by the next one.
+ * The page version at which this run shows a regression's test recovered, if it does. A pass shows
+ * it at the run's own version. A failure or review shows it only through verified continuity: a
+ * later episode whose last passing version lies after the regression means the test passed there, even
+ * though that version was never evaluated on its own. Otherwise nothing is guessed.
+ */
+function recoveredVersion(record: Remediation, run: TestRun): number | undefined {
+  const result = run.results.find((r) => r.testId === record.testId);
+  if (result?.outcome === 'PASS') return run.pageVersion > record.pageVersion ? run.pageVersion : undefined;
+  // A failure or a review: neither is a pass, but either carries the verified last passing version.
+  const passedAt = result?.lastPassingVersion;
+  return passedAt !== undefined && passedAt > record.pageVersion ? passedAt : undefined;
+}
+
+/**
+ * Marks regressions resolved once their test is shown to have recovered, at the verified recovery
+ * version (see `recoveredVersion`). The Jira ticket is left as it is: its owner closes it. Runs
+ * repeat this, so a missed update is made by the next one.
  */
 export async function resolveRemediations(deps: RemediationDeps, run: TestRun): Promise<number> {
-  const passing = new Set(run.results.filter((r) => r.outcome === 'PASS').map((r) => r.testId));
-  if (passing.size === 0) return 0;
-  const open = (await deps.store.listRemediations(run.pageId)).filter(
-    (r) => r.status === 'OPEN' && passing.has(r.testId) && run.pageVersion > r.pageVersion,
-  );
+  const open = (await deps.store.listRemediations(run.pageId)).filter((r) => r.status === 'OPEN');
   let resolved = 0;
   for (const record of open) {
+    const resolvedVersion = recoveredVersion(record, run);
+    if (resolvedVersion === undefined) continue;
     const done: Remediation = {
       ...record,
       status: 'DONE',
-      resolvedVersion: run.pageVersion,
+      resolvedVersion,
       updatedAt: nextStamp(record.updatedAt, deps.now()),
     };
     if (await deps.store.replaceRemediation(done, record.updatedAt)) resolved += 1;
@@ -262,11 +278,15 @@ const VIEW_STATUS: Readonly<Record<Remediation['status'], RemediationView['statu
   FAILED: undefined,
 };
 
-/** The record shown next to a result: the current episode's, or the last resolved one. */
+/**
+ * The record shown next to a result: the current episode's, or, for a recovery, the one this very
+ * run resolved. A ticket of an earlier episode never appears on a later card.
+ */
 async function recordFor(
   store: Store,
   listed: readonly Remediation[],
   pageId: string,
+  pageVersion: number,
   result: ResultView,
 ): Promise<Remediation | undefined> {
   if (result.outcome === 'FAIL' && result.lastPassingVersion !== undefined) {
@@ -274,8 +294,8 @@ async function recordFor(
   }
   if (result.outcome !== 'PASS') return undefined;
   return listed
-    .filter((r) => r.testId === result.testId && r.status === 'DONE')
-    .sort((a, b) => (b.resolvedVersion ?? 0) - (a.resolvedVersion ?? 0))[0];
+    .filter((r) => r.testId === result.testId && r.status === 'DONE' && r.resolvedVersion === pageVersion)
+    .sort((a, b) => b.pageVersion - a.pageVersion)[0];
 }
 
 /**
@@ -319,7 +339,7 @@ export async function withRemediations(
     const now = deps.now();
     const results = await Promise.all(
       run.results.map(async (result) => {
-        const record = await recordFor(deps.store, listed, state.pageId, result);
+        const record = await recordFor(deps.store, listed, state.pageId, run.pageVersion, result);
         const remediation = record ? await viewOf(access, record, now) : undefined;
         return remediation ? { ...result, remediation } : result;
       }),
