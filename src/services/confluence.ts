@@ -287,8 +287,7 @@ export function userAccess(accountId: string, wait: Wait = realWait): PageAccess
       const granted = await mapLimit(unique, ISSUE_CHECK_CONCURRENCY, (c) =>
         cached(`comment:${c.issueId}:${c.commentId}`, () =>
           checkPermission(
-            () =>
-              api.asUser().requestJira(route`/rest/api/3/issue/${c.issueId}/comment/${c.commentId}`),
+            () => api.asUser().requestJira(route`/rest/api/3/issue/${c.issueId}/comment/${c.commentId}`),
             async (res) => {
               const parsed = CommentIdentitySchema.safeParse(await res.json().catch(() => null));
               if (!parsed.success || parsed.data.id !== c.commentId) throw new TransientError(BAD_RESPONSE);
