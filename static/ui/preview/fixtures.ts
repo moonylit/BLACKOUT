@@ -19,6 +19,7 @@ export const FIXTURES = [
   'regression',
   'remediation',
   'recovered',
+  'episodes',
   'gap',
   'pending',
   'notsetup',
@@ -296,7 +297,9 @@ const SCENARIOS: Partial<Record<Fixture, Scenario>> = {
   remediation: {
     version: 9,
     current: true,
-    outcomes: { 'tc-drain': { ...REGRESSED, remediation: { status: 'OPEN', issueKey: 'BLK-42' } } },
+    outcomes: {
+      'tc-drain': { ...REGRESSED, remediation: { status: 'OPEN', issueKey: 'BLK-42', pageVersion: 9 } },
+    },
     history: [
       ...steady(9),
       historyEntry(9, ['tc-drain'], {
@@ -316,7 +319,7 @@ const SCENARIOS: Partial<Record<Fixture, Scenario>> = {
         reason: 'MATCHED',
         transition: 'FIXED',
         lastPassingVersion: 10,
-        remediation: { status: 'RESOLVED', issueKey: 'BLK-42', resolvedVersion: 10 },
+        remediation: { status: 'RESOLVED', issueKey: 'BLK-42', pageVersion: 9, resolvedVersion: 10 },
       },
     },
     history: [
@@ -329,6 +332,31 @@ const SCENARIOS: Partial<Record<Fixture, Scenario>> = {
         fixed: ['tc-drain'],
         summary: { pass: 7, fail: 0, review: 0, total: 7, regressions: 0, fixed: 1 },
       }),
+    ],
+    remediations: { open: 0, pending: 0, resolved: 1 },
+    drafts: false,
+  },
+  // Two episodes: BLK-7 belongs to v6–v7; the v9–v11 regression recovered without a ticket.
+  episodes: {
+    version: 11,
+    current: true,
+    outcomes: {
+      'tc-drain': {
+        outcome: 'PASS',
+        reason: 'MATCHED',
+        transition: 'FIXED',
+        lastPassingVersion: 11,
+        remediation: { status: 'RESOLVED', issueKey: 'BLK-7', pageVersion: 6, resolvedVersion: 7 },
+      },
+    },
+    history: [
+      ...steady(6).slice(1),
+      historyEntry(6, ['tc-drain'], { regressed: ['tc-drain'] }),
+      historyEntry(7, [], { fixed: ['tc-drain'] }),
+      historyEntry(8, []),
+      historyEntry(9, ['tc-drain'], { regressed: ['tc-drain'] }),
+      historyEntry(10, ['tc-drain']),
+      historyEntry(11, [], { fixed: ['tc-drain'] }),
     ],
     remediations: { open: 0, pending: 0, resolved: 1 },
     drafts: false,

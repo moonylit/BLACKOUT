@@ -1,0 +1,180 @@
+/* The version timeline, BLACKOUT's signature. Shape separates what colour alone would blur:
+   a crossed disc is the first failure, a ring a later one, a ticked disc the recovery. */
+
+.bk-story {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  min-width: 0;
+}
+
+.bk-timeline {
+  --bk-node: 20px;
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.bk-timeline__node {
+  position: relative;
+  display: flex;
+  flex: 1 0 72px;
+  min-width: 72px;
+  margin: 0;
+}
+
+.bk-shell button.bk-timeline__face,
+.bk-timeline__face {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--ds-space-025);
+  min-width: 0;
+  min-height: 84px;
+  padding: var(--ds-space-100) var(--ds-space-025);
+  border-radius: var(--ds-radius-small);
+  background: transparent;
+  font: var(--ds-font-body-small);
+  text-align: center;
+}
+
+.bk-shell button.bk-timeline__face:hover {
+  background: var(--ds-background-neutral-subtle-hovered);
+}
+
+.bk-shell button.bk-timeline__face[aria-pressed='true'] {
+  background: var(--ds-background-neutral);
+}
+
+.bk-timeline__face:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The rail into each node takes the state it leaves: red while failing, green while passing. */
+.bk-timeline__node[data-from]::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--ds-space-100) + var(--bk-node) / 2 - 1px);
+  right: calc(50% + 13px);
+  left: calc(-50% + 13px);
+  height: 2px;
+  background: var(--ds-border);
+  pointer-events: none;
+}
+
+.bk-timeline__node[data-from='pass']::before {
+  background: var(--ds-border-success);
+}
+
+.bk-timeline__node[data-from='fail']::before,
+.bk-timeline__node[data-from='remediation']::before {
+  background: var(--ds-border-danger);
+}
+
+.bk-timeline__node[data-from='gap']::before {
+  background: var(--ds-border-warning);
+}
+
+.bk-timeline__node--pending[data-from]::before {
+  height: 0;
+  border-top: 2px dashed var(--ds-border-bold);
+  background: none;
+}
+
+.bk-timeline__marker {
+  display: grid;
+  place-items: center;
+  width: var(--bk-node);
+  height: var(--bk-node);
+  margin-bottom: var(--ds-space-050);
+}
+
+.bk-timeline__marker::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--bk-tone);
+  border-radius: var(--ds-radius-full);
+  background: var(--bk-tone);
+  transition:
+    background-color var(--bk-motion),
+    border-color var(--bk-motion);
+}
+
+.bk-timeline__marker svg {
+  grid-area: 1 / 1;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--ds-icon-inverse);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bk-timeline__node--regressed .bk-timeline__marker::before,
+.bk-timeline__node--recovered .bk-timeline__marker::before {
+  width: 18px;
+  height: 18px;
+}
+
+.bk-timeline__node--failing .bk-timeline__marker::before,
+.bk-timeline__node--gap .bk-timeline__marker::before,
+.bk-timeline__node--review .bk-timeline__marker::before,
+.bk-timeline__node--untested .bk-timeline__marker::before,
+.bk-timeline__node--pending .bk-timeline__marker::before {
+  width: 12px;
+  height: 12px;
+  background: transparent;
+}
+
+.bk-timeline__node--pending .bk-timeline__marker::before {
+  border-style: dashed;
+}
+
+.bk-timeline__node--remediation .bk-timeline__marker::before {
+  border-radius: var(--ds-radius-xsmall);
+  transform: rotate(45deg);
+}
+
+.bk-timeline__label {
+  color: var(--ds-text);
+  font-size: 12px;
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.bk-timeline__node--passing .bk-timeline__label,
+.bk-timeline__node--pending .bk-timeline__label {
+  color: var(--ds-text-subtle);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.bk-timeline__count {
+  color: var(--ds-text-subtlest);
+  font-variant-numeric: tabular-nums;
+}
+
+.bk-timeline__caption {
+  color: var(--bk-tone-text);
+}
+
+.bk-story__detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-075) var(--ds-space-200);
+  padding: var(--ds-space-150);
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-surface-sunken);
+}
+
+.bk-story__detail > .bk-facts {
+  flex-basis: 100%;
+}

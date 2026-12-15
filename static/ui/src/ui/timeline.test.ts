@@ -49,9 +49,48 @@ describe('timelineOf', () => {
     const nodes = timeline('recovered').slice(-3);
     expect(nodes.map((n) => [n.kind, n.status, n.label])).toEqual([
       ['version', 'fail', 'v9'],
-      ['remediation', 'pass', 'BLK-42'],
+      ['remediation', 'remediation', 'BLK-42'],
       ['version', 'pass', 'v10'],
     ]);
+  });
+
+  test('a ticket stays with the episode it was created for', () => {
+    const nodes = timeline('episodes');
+    expect(nodes.map((n) => n.label)).toEqual([
+      'v2',
+      'v3',
+      'v4',
+      'v5',
+      'v6',
+      'BLK-7',
+      'v7',
+      'v8',
+      'v9',
+      'v10',
+      'v11',
+    ]);
+    expect(nodes.filter((n) => n.phase !== 'passing').map((n) => [n.label, n.phase])).toEqual([
+      ['v6', 'regressed'],
+      ['BLK-7', 'remediation'],
+      ['v7', 'recovered'],
+      ['v9', 'regressed'],
+      ['v10', 'failing'],
+      ['v11', 'recovered'],
+    ]);
+  });
+
+  test('a ticket is left out when its episode cannot be placed', () => {
+    const { state, history } = pageReport('episodes');
+    const later = history.versions.filter((v) => v.pageVersion > 6);
+    expect(timelineOf(later, state.latestRun).some((n) => n.kind === 'remediation')).toBe(false);
+
+    const run = state.latestRun;
+    if (!run) throw new Error('no run');
+    const unplaced = run.results.map((r) =>
+      r.remediation ? { ...r, remediation: { status: 'UNCONFIRMED' as const } } : r,
+    );
+    const nodes = timelineOf(history.versions, { ...run, results: unplaced });
+    expect(nodes.some((n) => n.kind === 'remediation')).toBe(false);
   });
 
   test('results not current for the viewed version end on a pending node', () => {

@@ -17,6 +17,19 @@ const LABELS: Record<Kind, [string, string]> = {
   order: ['', ''],
 };
 
+const KINDS: readonly (readonly [Kind, string])[] = [
+  ['action', 'Action is instructed'],
+  ['command', 'Command is instructed'],
+  ['configKey', 'Config value'],
+  ['threshold', 'Threshold'],
+  ['absent', 'Action is not instructed'],
+  ['order', 'Order of two checks'],
+];
+const COMPARATORS = ['>=', '>', '<=', '<', '='].map((c) => [c, c] as const);
+const UNITS = ['INR', 'USD', 'EUR', 'second', 'percent', 'count'].map((u) => [u, u] as const);
+/** Kinds whose text is typed exactly as the system reads it. */
+const MONO_KINDS: ReadonlySet<Kind> = new Set<Kind>(['command', 'configKey']);
+
 export interface TestFields {
   readonly title: string;
   readonly procedure: string;
@@ -67,6 +80,138 @@ function usePreview(rows: readonly Row[], page: string | undefined): ChecksPrevi
 const saveOnPage = async (fields: TestFields): Promise<void> => {
   await call('createTest', { ...fields });
 };
+
+interface SelectProps {
+  readonly label: string;
+  readonly value: string;
+  readonly options: readonly (readonly [value: string, text: string])[];
+  readonly onChange: (value: string) => void;
+}
+
+function SelectField({ label, value, options, onChange }: SelectProps) {
+  return (
+    <label className="bk-field">
+      {label}
+      <select
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+      >
+        {options.map(([id, text]) => (
+          <option key={id} value={id}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+interface CheckFieldsProps {
+  readonly row: Row;
+  readonly rows: readonly Row[];
+  /** The preview of this check, once there is one. */
+  readonly found: ChecksPreview['checks'][number] | undefined;
+  readonly onChange: (patch: Partial<Omit<Row, 'id'>>) => void;
+  readonly onRemove: () => void;
+}
+
+function CheckFields({ row, rows, found, onChange, onRemove }: CheckFieldsProps) {
+  const [textLabel, extraLabel] = LABELS[row.kind];
+  const targets = orderTargets(rows, row.id).map((t) => [t.id, `${t.id}: ${t.text || t.kind}`] as const);
+  return (
+    <fieldset className="bk-editor__row">
+      <legend className="bk-editor__legend">
+        <code>{row.id}</code>
+        {found && (
+          <StatusLight
+            status={resultStatus({ outcome: found.outcome })}
+            label={`Preview: ${matchLabel(found.reason).toLowerCase()}`}
+          />
+        )}
+      </legend>
+      <SelectField
+        label="Kind of check"
+        value={row.kind}
+        options={KINDS}
+        onChange={(kind) => {
+          onChange({ kind: kind as Kind });
+        }}
+      />
+      {row.kind === 'order' ? (
+        <>
+          <SelectField
+            label="First"
+            value={row.before}
+            options={[['', 'Choose a check…'], ...targets]}
+            onChange={(before) => {
+              onChange({ before });
+            }}
+          />
+          <SelectField
+            label="Then"
+            value={row.after}
+            options={[['', 'Choose a check…'], ...targets]}
+            onChange={(after) => {
+              onChange({ after });
+            }}
+          />
+        </>
+      ) : (
+        <label className="bk-field bk-field--wide">
+          {textLabel}
+          <input
+            value={row.text}
+            className={MONO_KINDS.has(row.kind) ? 'bk-mono' : undefined}
+            onChange={(e) => {
+              onChange({ text: e.target.value });
+            }}
+            required
+          />
+        </label>
+      )}
+      {row.kind === 'threshold' && (
+        <SelectField
+          label="Comparison"
+          value={row.comparator}
+          options={COMPARATORS}
+          onChange={(comparator) => {
+            onChange({ comparator });
+          }}
+        />
+      )}
+      {extraLabel && (
+        <label className="bk-field">
+          {extraLabel}
+          <input
+            value={row.extra}
+            onChange={(e) => {
+              onChange({ extra: e.target.value });
+            }}
+            required={row.kind === 'threshold'}
+            inputMode={row.kind === 'threshold' ? 'decimal' : undefined}
+          />
+        </label>
+      )}
+      {row.kind === 'threshold' && (
+        <SelectField
+          label="Unit"
+          value={row.unit}
+          options={UNITS}
+          onChange={(unit) => {
+            onChange({ unit });
+          }}
+        />
+      )}
+      {rows.length > 1 && (
+        <button type="button" className="bk-button--subtle bk-editor__remove" onClick={onRemove}>
+          Remove check
+        </button>
+      )}
+    </fieldset>
+  );
+}
 
 export function CreateTestForm({
   onCreated,
@@ -124,7 +269,9 @@ export function CreateTestForm({
     >
       <div className="bk-editor__head">
         <h3 className="bk-editor__title">{heading ?? 'New test'}</h3>
-        <span className="bk-muted">Saved as a draft. Only approved tests run.</span>
+        <span className="bk-muted">
+          Saves a draft. An editor approves it on the runbook page before it runs.
+        </span>
       </div>
       <label className="bk-field">
         Title
@@ -148,135 +295,24 @@ export function CreateTestForm({
           maxLength={1000}
         />
       </label>
-      <p className="bk-caption">Checks</p>
-      {rows.map((row) => (
-        <fieldset key={row.id} className="bk-editor__row">
-          <legend className="bk-editor__legend">
-            <code>{row.id}</code>
-            {checkOf(row.id) && (
-              <StatusLight
-                status={resultStatus({ outcome: checkOf(row.id)?.outcome ?? 'FAIL' })}
-                label={matchLabel(checkOf(row.id)?.reason ?? 'NOT_FOUND')}
-              />
-            )}
-          </legend>
-          <select
-            aria-label="Kind of check"
-            value={row.kind}
-            onChange={(e) => {
-              update(row.id, { kind: e.target.value as Kind });
+      <div className="bk-editor__checks">
+        <h4 className="bk-caption">Checks</h4>
+        {rows.map((row) => (
+          <CheckFields
+            key={row.id}
+            row={row}
+            rows={rows}
+            found={checkOf(row.id)}
+            onChange={(patch) => {
+              update(row.id, patch);
             }}
-          >
-            <option value="action">Action is instructed</option>
-            <option value="command">Command is instructed</option>
-            <option value="configKey">Config value</option>
-            <option value="threshold">Threshold</option>
-            <option value="absent">Action is not instructed</option>
-            <option value="order">Order of two checks</option>
-          </select>
-          {row.kind === 'order' ? (
-            <>
-              <select
-                aria-label="Before"
-                value={row.before}
-                onChange={(e) => {
-                  update(row.id, { before: e.target.value });
-                }}
-              >
-                <option value="">First…</option>
-                {orderTargets(rows, row.id).map((target) => (
-                  <option key={target.id} value={target.id}>
-                    {target.id}: {target.text || target.kind}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="After"
-                value={row.after}
-                onChange={(e) => {
-                  update(row.id, { after: e.target.value });
-                }}
-              >
-                <option value="">Then…</option>
-                {orderTargets(rows, row.id).map((target) => (
-                  <option key={target.id} value={target.id}>
-                    {target.id}: {target.text || target.kind}
-                  </option>
-                ))}
-              </select>
-            </>
-          ) : (
-            <input
-              aria-label={LABELS[row.kind][0]}
-              placeholder={LABELS[row.kind][0]}
-              value={row.text}
-              onChange={(e) => {
-                update(row.id, { text: e.target.value });
-              }}
-              required
-            />
-          )}
-          {LABELS[row.kind][1] && (
-            <input
-              aria-label={LABELS[row.kind][1]}
-              placeholder={LABELS[row.kind][1]}
-              value={row.extra}
-              onChange={(e) => {
-                update(row.id, { extra: e.target.value });
-              }}
-              required={row.kind === 'threshold'}
-              inputMode={row.kind === 'threshold' ? 'decimal' : undefined}
-            />
-          )}
-          {row.kind === 'threshold' && (
-            <>
-              <select
-                aria-label="Comparator"
-                value={row.comparator}
-                onChange={(e) => {
-                  update(row.id, { comparator: e.target.value });
-                }}
-              >
-                {['>=', '>', '<=', '<', '='].map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-              <select
-                aria-label="Unit"
-                value={row.unit}
-                onChange={(e) => {
-                  update(row.id, { unit: e.target.value });
-                }}
-              >
-                {['INR', 'USD', 'EUR', 'second', 'percent', 'count'].map((u) => (
-                  <option key={u}>{u}</option>
-                ))}
-              </select>
-            </>
-          )}
-          {rows.length > 1 && (
-            <button
-              type="button"
-              className="bk-button--subtle bk-editor__remove"
-              onClick={() => {
-                setRows((r) => removeRow(r, row.id));
-              }}
-            >
-              Remove
-            </button>
-          )}
-        </fieldset>
-      ))}
-      {preview && (
-        <p className="bk-muted" role="status">
-          Preview on v{preview.pageVersion}: {preview.checks.filter((c) => c.outcome === 'PASS').length} of{' '}
-          {preview.checks.length} checks found. Nothing is saved or run until the test is approved.
-        </p>
-      )}
-      <div className="bk-actions">
+            onRemove={() => {
+              setRows((r) => removeRow(r, row.id));
+            }}
+          />
+        ))}
         {rows.length < MAX_ROWS && (
           <button
-            className="bk-button--subtle"
             type="button"
             onClick={() => {
               setRows((r) => [...r, newRow(sequence)]);
@@ -286,6 +322,20 @@ export function CreateTestForm({
             Add check
           </button>
         )}
+      </div>
+      {preview && (
+        <p className="bk-muted bk-flush" role="status">
+          Preview only: {preview.checks.filter((c) => c.outcome === 'PASS').length} of {preview.checks.length}{' '}
+          checks found in v{preview.pageVersion}. This is not a test result; nothing runs until the test is
+          approved.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="bk-error">
+          {error}
+        </p>
+      )}
+      <div className="bk-actions bk-editor__footer">
         <button type="submit" className="bk-button--primary" disabled={busy}>
           {busy ? 'Saving…' : 'Save draft'}
         </button>
@@ -295,11 +345,6 @@ export function CreateTestForm({
           </button>
         )}
       </div>
-      {error && (
-        <p role="alert" className="bk-error">
-          {error}
-        </p>
-      )}
     </form>
   );
 }

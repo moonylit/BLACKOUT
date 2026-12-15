@@ -7,25 +7,9 @@ import { PageView } from './PageView';
 import { ReportScreen } from './report/Report';
 import { Skeleton } from './ui/EmptyState';
 
-type State =
-  { kind: 'loading' } | { kind: 'ready'; moduleType: string; reportBase?: string } | { kind: 'error' };
+type State = { kind: 'loading' } | { kind: 'ready'; moduleType: string } | { kind: 'error' };
 
-/** The global page's route in the manifest. */
-const GLOBAL_ROUTE = 'blackout';
 const REPORT_PATH = /^\/runbook\/(\d{1,20})\/?$/;
-
-/**
- * Where the global page lives, from the module's context: /wiki/apps/{appId}/{envId}/{route}.
- * Unknown when the context does not carry both IDs; the report link is then left out.
- */
-function reportBaseOf(context: { localId?: unknown; environmentId?: unknown }): string | undefined {
-  const match = /extension\/([0-9a-f-]{36})\/([0-9a-z-]+)\//.exec(
-    typeof context.localId === 'string' ? context.localId : '',
-  );
-  const appId = match?.[1];
-  const envId = typeof context.environmentId === 'string' ? context.environmentId : match?.[2];
-  return appId && envId ? `/wiki/apps/${appId}/${envId}/${GLOBAL_ROUTE}` : undefined;
-}
 
 interface MinimalHistory {
   readonly location: { readonly pathname: string };
@@ -88,12 +72,7 @@ export function App() {
     Promise.all([view.getContext(), invoke('getAppInfo')])
       .then(([context, info]) => {
         AppInfoSchema.parse(info);
-        const base = reportBaseOf(context);
-        setState({
-          kind: 'ready',
-          moduleType: String(context.extension.type),
-          ...(base ? { reportBase: base } : {}),
-        });
+        setState({ kind: 'ready', moduleType: String(context.extension.type) });
       })
       .catch(() => {
         setState({ kind: 'error' });
@@ -113,9 +92,7 @@ export function App() {
         BLACKOUT could not load. Reload the page to try again.
       </p>
     );
-  const base = state.reportBase;
-  if (state.moduleType === 'confluence:contentBylineItem')
-    return <PageView reportPath={base ? (pageId) => `${base}/runbook/${pageId}` : undefined} />;
+  if (state.moduleType === 'confluence:contentBylineItem') return <PageView />;
   if (state.moduleType === 'confluence:globalPage') return <GlobalPage />;
   if (state.moduleType === 'jira:issuePanel') return <IncidentPanel />;
   return (

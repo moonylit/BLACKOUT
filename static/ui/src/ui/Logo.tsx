@@ -1,7 +1,9 @@
-// The BLACKOUT mark: a dark tile with a lamp, and the spaced wordmark. The lamp's amber is the
-// one colour that is not a design token: it is the brand, and it reads on both themes.
+// The BLACKOUT mark: the amber B monogram and the spaced wordmark. Its amber is the one colour
+// that is not a design token. In light mode the mark sits on a neutral ground for contrast.
 
-const LAMP = '#F5A524';
+const AMBER = '#F5A524';
+const MONOGRAM =
+  'M23 18 H57 L77 35 L62 49 L80 66 L58 82 H23 Z M35 30 V43 H53 L63 35 L53 30 Z M35 56 V70 H54 L65 65 L54 56 Z';
 
 interface Props {
   readonly wordmark?: boolean;
@@ -10,9 +12,10 @@ interface Props {
 export function Logo({ wordmark = true }: Props) {
   return (
     <span className="bk-logo">
-      <svg className="bk-logo__mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
-        <rect width="20" height="20" rx="5" className="bk-logo__tile" />
-        <circle cx="10" cy="10" r="3.6" fill={LAMP} />
+      {/* The artwork's own 100-unit grid, cropped to the letter so it stays legible when small. */}
+      <svg className="bk-logo__mark" viewBox="11.5 10 80 80" width="24" height="24" aria-hidden="true">
+        <rect x="11.5" y="10" width="80" height="80" className="bk-logo__ground" />
+        <path d={MONOGRAM} fill={AMBER} fillRule="evenodd" />
       </svg>
       {wordmark && <span className="bk-logo__word">BLACKOUT</span>}
     </span>

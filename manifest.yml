@@ -132,6 +132,7 @@ modules:
         function: ui
       title: BLACKOUT
       tooltip: Runbook regression tests
+      icon: resource:ui;icon.svg
       dynamicProperties:
         function: byline-status
   confluence:globalPage:
@@ -141,6 +142,7 @@ modules:
         function: ui
       title: BLACKOUT
       route: blackout
+      icon: resource:ui;icon.svg
   jira:issuePanel:
     - key: blackout-incident
       resource: ui
@@ -163,6 +165,7 @@ modules:
   rovo:agent:
     - key: blackout-agent
       name: BLACKOUT
+      icon: resource:ui;icon.svg
       description: >
         Turns the recovery in resolved Jira incidents into draft regression tests for Confluence
         runbooks, and explains runbook health, regressions, corrections and remediation tickets.

@@ -4,7 +4,7 @@ import tokenNames from '@atlaskit/tokens/token-names';
 import { describe, expect, test } from 'vitest';
 
 // Styles use Atlassian design tokens only: every --ds-* variable must exist, and no colour is
-// written as hex except the brand lamp in the logo (and the harness, which is not shipped).
+// written as hex except the brand monogram in the logo (and the harness, which is not shipped).
 
 const SRC = join(import.meta.dirname, '../../static/ui/src');
 const KNOWN = new Set<string>(Object.values(tokenNames));

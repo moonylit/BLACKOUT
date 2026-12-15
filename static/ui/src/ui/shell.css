@@ -94,8 +94,17 @@
   flex: none;
 }
 
-.bk-logo__tile {
-  fill: var(--ds-background-accent-gray-bolder, var(--ds-text));
+.bk-logo__ground {
+  fill: var(--ds-background-neutral-bold);
+}
+
+/* On a dark surface the letter needs no ground; it is pulled out to the text's left edge. */
+[data-color-mode='dark'] .bk-logo__ground {
+  fill: transparent;
+}
+
+[data-color-mode='dark'] .bk-logo__mark {
+  margin-inline: -3px;
 }
 
 .bk-logo__word {

@@ -1,15 +1,17 @@
-import { router } from '@forge/bridge';
 import { useCallback, useEffect, useState } from 'react';
 import { describeAssertion } from '../../../src/domain/assertionText';
 import type { PageReport, ResultView, TestView } from '../../../src/domain/records';
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
 import { Remediation } from './Remediation';
-import { failingResults, headline, requirementText } from './report/model';
+import { coverageSegments, failingResults, firstFailing, headline, requirementText } from './report/model';
+import { openReport } from './report/navigation';
 import { RovoAsk } from './RovoAsk';
 import { AnchorChip } from './ui/AnchorChip';
 import { CheckRow } from './ui/CheckRow';
+import { CoverageStrip } from './ui/CoverageStrip';
 import { EmptyState, Skeleton } from './ui/EmptyState';
+import { Facts } from './ui/Facts';
 import { PanelShell } from './ui/PanelShell';
 import { StatusLight } from './ui/StatusLight';
 import { resultStatus, timeLabel, versionStatus, type Status } from './ui/status';
@@ -30,27 +32,32 @@ const RUN_NOTICE: Readonly<Record<string, string>> = {
 /** The project of an issue key such as BLK-2, or empty. */
 const projectOf = (keys: readonly string[] | undefined): string => keys?.[0]?.split('-')[0] ?? '';
 
-const BOX_LABEL: Partial<Record<Status, string>> = { gap: 'Gap', review: 'Review', fail: 'Regression' };
+const BOX_LABEL: Partial<Record<Status, string>> = {
+  gap: 'Gap: never passed',
+  review: 'Needs review',
+  fail: 'Verified regression',
+};
 
 function FailingBox({
   result,
   test,
   canRemediate,
+  isNew,
   onChange,
 }: {
   readonly result: ResultView;
   readonly test: TestView | undefined;
   readonly canRemediate: boolean;
+  /** It appeared while this dialog was open. */
+  readonly isNew: boolean;
   readonly onChange: () => void;
 }) {
   const status = resultStatus(result);
   const failed = result.assertions.filter((a) => a.outcome !== 'PASS');
+  const first = firstFailing(result);
   return (
-    <div className={`bk-mini bk-tone--${status}`}>
-      <div className="bk-mini__head">
-        <StatusLight status={status} label={BOX_LABEL[status] ?? 'Failing'} />
-        <code className="bk-check__id">{result.testId}</code>
-      </div>
+    <div className={`bk-mini${isNew ? ' bk-enter' : ''}`}>
+      <StatusLight status={status} label={BOX_LABEL[status] ?? 'Failing'} />
       <p className="bk-mini__title">{test?.title ?? 'Retired test'}</p>
       <ul className="bk-mini__checks">
         {failed.map((a) => {
@@ -58,14 +65,14 @@ function FailingBox({
           return <li key={a.id}>{definition ? requirementText(definition) : a.id}</li>;
         })}
       </ul>
-      <div className="bk-inline">
-        {result.lastPassingVersion !== undefined && (
-          <AnchorChip tone="pass">passed v{result.lastPassingVersion}</AnchorChip>
-        )}
-        {result.attribution?.status === 'VERIFIED' && (
-          <AnchorChip tone="fail">changed in v{result.attribution.version}</AnchorChip>
-        )}
-      </div>
+      {result.lastPassingVersion !== undefined && (
+        <Facts
+          items={[
+            { label: 'Last passing', value: `v${String(result.lastPassingVersion)}` },
+            ...(first ? [{ label: 'First failing', value: first }] : []),
+          ]}
+        />
+      )}
       <Remediation
         result={result}
         canCreate={canRemediate}
@@ -188,6 +195,9 @@ function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolea
         </div>
       )}
       {test.procedure && <p className="bk-plain">{test.procedure}</p>}
+      <p className="bk-muted bk-flush">
+        Test ID <code>{test.testId}</code>
+      </p>
       {canEdit && <DraftApproval test={test} onChange={onChange} />}
       {canEdit && (
         <div className="bk-actions">
@@ -205,13 +215,23 @@ function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolea
   );
 }
 
-interface Props {
-  /** Where the full report of a page opens, when known. */
-  readonly reportPath?: ((pageId: string) => string) | undefined;
+interface Loaded {
+  readonly report: PageReport;
+  /** Failing tests that were not failing in the report shown before this one. */
+  readonly appeared: ReadonlySet<string>;
 }
 
-export function PageView({ reportPath }: Props) {
-  const [report, setReport] = useState<PageReport | null>(null);
+const failingIds = (report: PageReport): readonly string[] =>
+  failingResults(report.state).map((r) => r.testId);
+
+function nextLoaded(previous: Loaded | null, report: PageReport): Loaded {
+  const now = failingIds(report);
+  const before = previous ? failingIds(previous.report) : now;
+  return { report, appeared: new Set(now.filter((id) => !before.includes(id))) };
+}
+
+export function PageView() {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -220,7 +240,7 @@ export function PageView({ reportPath }: Props) {
   const load = useCallback(() => {
     call<PageReport>('getPageState')
       .then((r) => {
-        setReport(r);
+        setLoaded((previous) => nextLoaded(previous, r));
         setError(null);
       })
       .catch((e: unknown) => {
@@ -245,7 +265,7 @@ export function PageView({ reportPath }: Props) {
     }
   }
 
-  if (!report) {
+  if (!loaded) {
     return (
       <PanelShell context="dialog">
         {error ? (
@@ -267,20 +287,25 @@ export function PageView({ reportPath }: Props) {
     );
   }
 
-  const { state, history } = report;
+  const { state, history } = loaded.report;
   const run = state.latestRun;
   const tests = new Map(state.tests.map((t) => [t.testId, t]));
   const failing = failingResults(state);
   const first = failing[0];
   const drafts = state.tests.filter((t) => t.status === 'DRAFT').length;
   const overall: Status = !run ? 'none' : !run.current ? 'pending' : first ? resultStatus(first) : 'pass';
-  const reportUrl = reportPath?.(state.pageId);
+  const showReport = () => {
+    setError(null);
+    openReport(state.pageId).catch(() => {
+      setError('The full report could not open. Open BLACKOUT from the Confluence apps menu instead.');
+    });
+  };
 
   return (
     <PanelShell
       context="dialog"
       title={state.runbook?.title ?? 'Runbook tests'}
-      meta={run ? `v${String(run.pageVersion)} · ${timeLabel(run.finishedAt)}` : undefined}
+      meta={run ? `v${String(run.pageVersion)} evaluated ${timeLabel(run.finishedAt)}` : undefined}
     >
       {error && (
         <p role="alert" className="bk-error">
@@ -294,6 +319,7 @@ export function PageView({ reportPath }: Props) {
           label={run ? `${String(run.summary.pass)}/${String(run.summary.total)} passing` : 'No results yet'}
         />
         <p className="bk-summary__sentence">{headline(state)}</p>
+        {run && <CoverageStrip segments={coverageSegments(state)} />}
       </div>
       {run?.current &&
         failing
@@ -304,11 +330,12 @@ export function PageView({ reportPath }: Props) {
               result={r}
               test={tests.get(r.testId)}
               canRemediate={state.canEdit}
+              isNew={loaded.appeared.has(r.testId)}
               onChange={load}
             />
           ))}
       {run?.current && failing.length > 2 && (
-        <p className="bk-muted">and {failing.length - 2} more in the full report.</p>
+        <p className="bk-muted bk-flush">{failing.length - 2} more in the full report.</p>
       )}
       {run?.warnings.includes('UNEVALUATED_INCLUDED_CONTENT') && (
         <p className="bk-muted">Content included from other pages was not checked.</p>
@@ -322,14 +349,8 @@ export function PageView({ reportPath }: Props) {
         </div>
       )}
       <div className="bk-actions">
-        {reportUrl && (
-          <button
-            type="button"
-            className="bk-button--primary"
-            onClick={() => {
-              void router.navigate(reportUrl);
-            }}
-          >
+        {run && (
+          <button type="button" className="bk-button--primary" onClick={showReport}>
             Open full report
           </button>
         )}

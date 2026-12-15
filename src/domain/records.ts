@@ -163,6 +163,8 @@ export interface RemediationView {
   readonly status: 'PENDING' | 'UNCONFIRMED' | 'OPEN' | 'RESOLVED';
   /** Only when the user can browse the ticket in Jira. */
   readonly issueKey?: string;
+  /** The failing page version the ticket was created for: it ties the ticket to its regression. */
+  readonly pageVersion?: number;
   /** The page version on which the test passed again. */
   readonly resolvedVersion?: number;
 }

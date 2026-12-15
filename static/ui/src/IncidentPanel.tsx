@@ -8,7 +8,6 @@ import { CreateTestForm, type TestFields } from './CreateTestForm';
 import { requirementText } from './report/model';
 import { RovoAsk } from './RovoAsk';
 import { rowFromProposal, toAssertions } from './testForm';
-import { AnchorChip } from './ui/AnchorChip';
 import { EmptyState, Skeleton } from './ui/EmptyState';
 import { EvidenceQuote } from './ui/EvidenceQuote';
 import { PanelShell } from './ui/PanelShell';
@@ -108,6 +107,11 @@ function RunbookChoice({ value, onChange }: { value: string; onChange: (page: st
           />
         </label>
       </div>
+      {!pageIdFrom(value) && (
+        <p className="bk-muted bk-flush">
+          Choose a runbook to save drafts and see which steps it already covers.
+        </p>
+      )}
     </fieldset>
   );
 }
@@ -177,13 +181,9 @@ function ReviewCard({
   return (
     <article className={`bk-review${saved ? ' is-saved' : ''}`}>
       <header className="bk-review__head">
-        {saved ? (
-          <AnchorChip tone="pass">Saved as draft</AnchorChip>
-        ) : (
-          <AnchorChip tone="remediation">To review</AnchorChip>
-        )}
+        {saved ? <StatusLight status="pending" label="Saved as draft" /> : <strong>To review</strong>}
         <span className="bk-muted">
-          From the {candidate.field === 'comment' ? 'comments' : 'description'}
+          Evidence from the incident {candidate.field === 'comment' ? 'comments' : 'description'}
         </span>
         {!saved && (
           <label className="bk-confirm bk-review__select">
@@ -206,7 +206,7 @@ function ReviewCard({
       {found !== undefined && (
         <StatusLight
           status={found ? 'pass' : 'gap'}
-          label={found ? 'Found in the runbook' : 'Not in the runbook: a gap this test will catch'}
+          label={found ? 'Preview: found in the runbook' : 'Preview: missing from the runbook'}
         />
       )}
       {!saved && (
@@ -240,7 +240,7 @@ function LinkedTests({ view }: { view: IncidentView }) {
   if (view.tests.length === 0) return null;
   return (
     <section className="bk-section" aria-labelledby="bk-linked">
-      <h2 id="bk-linked" className="bk-caption">
+      <h2 id="bk-linked" className="bk-heading">
         Tests from this incident
       </h2>
       <ul className="bk-checks">
@@ -350,7 +350,7 @@ export function IncidentPanel() {
     <PanelShell
       context="panel"
       title="Recovery steps from this incident"
-      meta={`${view.issueKey} · ${view.summary}`}
+      meta={`${view.issueKey}: ${view.summary}`}
       actions={
         view.resolved && view.candidates.length > 0 ? (
           <RovoAsk
@@ -374,8 +374,8 @@ export function IncidentPanel() {
       ) : (
         <>
           <p className="bk-counts">
-            <strong>{toReview}</strong> to review · <strong>{drafts}</strong> draft{drafts === 1 ? '' : 's'} ·{' '}
-            <strong>{approved}</strong> approved <span className="bk-muted">· Only approved tests run.</span>
+            <strong>{toReview}</strong> to review, <strong>{drafts}</strong> draft{drafts === 1 ? '' : 's'},{' '}
+            <strong>{approved}</strong> approved. Only approved tests run.
           </p>
           <RunbookChoice value={page} onChange={setPage} />
           <div className="bk-reviews">
@@ -428,9 +428,6 @@ export function IncidentPanel() {
               </button>
             </div>
           )}
-          {!pageId && (
-            <p className="bk-muted">Choose a runbook to save drafts and see which steps it already covers.</p>
-          )}
         </>
       )}
       {editing && (
@@ -458,7 +455,7 @@ export function IncidentPanel() {
       )}
       {saved && (
         <p role="status" className="bk-notice">
-          <StatusLight status="pass" />
+          <StatusLight status="pending" />
           <span>
             Saved as a draft. Approve it on the{' '}
             <button type="button" className="bk-link" onClick={pageLink(saved)}>

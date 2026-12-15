@@ -3,6 +3,7 @@ import '@fontsource-variable/jetbrains-mono';
 import '../src/styles/base.css';
 import '../src/ui/shell.css';
 import '../src/ui/components.css';
+import '../src/ui/timeline.css';
 import { view } from '@forge/bridge';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -12,9 +13,9 @@ import { CoverageStrip } from '../src/ui/CoverageStrip';
 import { EmptyState, Skeleton } from '../src/ui/EmptyState';
 import { EvidenceQuote } from '../src/ui/EvidenceQuote';
 import { EvidenceTrace } from '../src/ui/EvidenceTrace';
+import { Facts } from '../src/ui/Facts';
 import { PanelShell } from '../src/ui/PanelShell';
-import { RegressionCard } from '../src/ui/RegressionCard';
-import { RemovedStep } from '../src/ui/RemovedStep';
+import { RecoveredRow, RegressionCard } from '../src/ui/RegressionCard';
 import { StatusLight } from '../src/ui/StatusLight';
 import { timelineOf } from '../src/ui/timeline';
 import { VersionDots } from '../src/ui/VersionDots';
@@ -24,6 +25,7 @@ import { pageReport } from './fixtures';
 // Every component on one sheet, for visual checks in both themes and at each width.
 
 const report = pageReport('remediation');
+const TITLES = new Map(report.state.tests.map((t) => [t.testId, t.title]));
 const STATUSES = ['pass', 'fail', 'gap', 'review', 'remediation', 'pending', 'none'] as const;
 
 function Kit() {
@@ -45,9 +47,15 @@ function Kit() {
         <AnchorChip tone="pass">tc-drain</AnchorChip>
       </div>
       <p className="bk-caption">Version timeline</p>
-      <VersionTimeline nodes={timelineOf(report.history.versions, report.state.latestRun)} />
       <VersionTimeline
-        nodes={timelineOf(pageReport('recovered').history.versions, pageReport('recovered').state.latestRun)}
+        nodes={timelineOf(report.history.versions, report.state.latestRun)}
+        titles={TITLES}
+        onOpenIssue={() => undefined}
+      />
+      <VersionTimeline
+        nodes={timelineOf(pageReport('episodes').history.versions, pageReport('episodes').state.latestRun)}
+        titles={TITLES}
+        onOpenIssue={() => undefined}
       />
       <p className="bk-caption">Version dots and coverage</p>
       <VersionDots
@@ -66,22 +74,24 @@ function Kit() {
       <p className="bk-caption">Regression card</p>
       <RegressionCard
         title="Drain the payment queue"
-        testId="tc-drain"
-        anchors={
-          <>
-            <AnchorChip tone="pass">passed v8</AnchorChip>
-            <AnchorChip tone="fail">failing v9</AnchorChip>
-          </>
+        kind="regression"
+        facts={
+          <Facts
+            items={[
+              { label: 'Last passing version', value: 'v8' },
+              { label: 'First failing version', value: 'v9' },
+            ]}
+          />
         }
         actions={
           <button type="button" className="bk-button--primary">
-            Create remediation
+            Create remediation ticket
           </button>
         }
       >
-        <RemovedStep requirement="the page instructs the action “drain the payment queue”" version={9} />
+        <p>Drain the payment queue before any restart so no captures are lost.</p>
       </RegressionCard>
-      <RegressionCard title="Drain the payment queue" testId="tc-drain" recoveredIn={10} />
+      <RecoveredRow title="Drain the payment queue" version={10} regressedIn={9} />
       <p className="bk-caption">Checks</p>
       <ul className="bk-checks">
         <CheckRow status="pass" title="Restart the payments deployment" note="Matched" id="tc-restart" />

@@ -96,13 +96,7 @@ export const view = {
       await setGlobalTheme({ colorMode: theme });
     },
   },
-  getContext: () =>
-    later({
-      localId:
-        'ari:cloud:ecosystem::extension/83928662-3151-4435-abdf-b4048e98be77/env-preview/static/blackout',
-      environmentId: 'env-preview',
-      extension: { type: MODULE[screen] },
-    }),
+  getContext: () => later({ extension: { type: MODULE[screen] } }),
   createHistory: () => Promise.resolve(memoryHistory(screen === 'report' ? `/runbook/${PAGE_ID}` : '/')),
 };
 
@@ -114,8 +108,10 @@ const note = (what: string) => {
 
 export const router = {
   open: (url: string) => note(`open ${url}`),
-  navigate: (url: string) => note(`navigate ${url}`),
+  navigate: (to: unknown) => note(`navigate ${typeof to === 'string' ? to : JSON.stringify(to)}`),
 };
+
+export const NavigationTarget = { Module: 'module' } as const;
 
 export const rovo = {
   isEnabled: () => Promise.resolve(params.get('rovo') !== 'off'),

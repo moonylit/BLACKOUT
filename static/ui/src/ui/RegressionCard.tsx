@@ -1,56 +1,53 @@
 import type { ReactNode } from 'react';
 import { StatusLight } from './StatusLight';
 
-// A failing approved test, led by a red strip. Once a later version passes it collapses to a
-// single green row.
+// A failing approved test: what failed, the recorded facts, then the requirement against the
+// evaluation. Once a later version passes it collapses to a single row.
 
 interface Props {
   readonly title: string;
-  readonly testId: string;
-  /** Version references: last passing, failing since. */
-  readonly anchors?: ReactNode;
-  readonly recoveredIn?: number;
-  readonly kind?: 'regression' | 'gap';
-  readonly children?: ReactNode;
-  readonly actions?: ReactNode;
+  readonly kind: 'regression' | 'gap' | 'review';
+  readonly facts: ReactNode;
+  readonly children: ReactNode;
+  readonly actions: ReactNode;
 }
 
-export function RegressionCard({
-  title,
-  testId,
-  anchors,
-  recoveredIn,
-  kind = 'regression',
-  children,
-  actions,
-}: Props) {
-  if (recoveredIn !== undefined) {
-    return (
-      <section className="bk-regression bk-regression--recovered" aria-label={`${title}: recovered`}>
-        <div className="bk-regression__strip">
-          <StatusLight status="pass" label={`Recovered in v${String(recoveredIn)}`} />
-          <span className="bk-regression__title">{title}</span>
-          {anchors}
-        </div>
-      </section>
-    );
-  }
-  const gap = kind === 'gap';
+const KIND = {
+  regression: { status: 'fail', label: 'Verified regression' },
+  gap: { status: 'gap', label: 'Gap: never passed' },
+  review: { status: 'review', label: 'Needs review' },
+} as const;
+
+export function RegressionCard({ title, kind, facts, children, actions }: Props) {
+  const { status, label } = KIND[kind];
   return (
-    <section
-      className={`bk-regression bk-regression--${kind}`}
-      aria-label={`${title}: ${gap ? 'gap' : 'regression'}`}
-    >
-      <div className="bk-regression__strip">
-        <StatusLight status={gap ? 'gap' : 'fail'} label={gap ? 'Gap' : 'Regression'} />
-        <code className="bk-regression__id">{testId}</code>
-      </div>
-      <div className="bk-regression__body">
+    <article className="bk-regression" aria-label={`${title}: ${label}`}>
+      <header className="bk-regression__head">
+        <StatusLight status={status} label={label} />
         <h3 className="bk-regression__title">{title}</h3>
-        {anchors !== undefined && <div className="bk-regression__anchors">{anchors}</div>}
-        {children}
-        {actions !== undefined && <div className="bk-actions">{actions}</div>}
-      </div>
-    </section>
+      </header>
+      {facts}
+      {children}
+      <div className="bk-actions">{actions}</div>
+    </article>
+  );
+}
+
+interface RecoveredProps {
+  readonly title: string;
+  readonly version: number;
+  /** The first failing version of this episode, when the history still holds it. */
+  readonly regressedIn?: number | undefined;
+  readonly ticket?: ReactNode;
+}
+
+export function RecoveredRow({ title, version, regressedIn, ticket }: RecoveredProps) {
+  return (
+    <div className="bk-recovered">
+      <StatusLight status="pass" label={`Recovered in v${String(version)}`} />
+      <span className="bk-recovered__title">{title}</span>
+      {regressedIn !== undefined && <span className="bk-muted">Regressed in v{regressedIn}</span>}
+      {ticket}
+    </div>
   );
 }

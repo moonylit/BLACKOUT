@@ -1,6 +1,7 @@
 import { describeAssertion } from '../../../../src/domain/assertionText';
 import type { PageState, ResultView, TestView } from '../../../../src/domain/records';
 import type { Assertion, ReasonCode } from '../../../../src/domain/schemas';
+import type { CoverageSegment } from '../ui/CoverageStrip';
 import { matchLabel, resultStatus, type Status } from '../ui/status';
 
 // What the report shows, derived only from the page view: one line per check of each approved
@@ -11,6 +12,8 @@ export interface CheckLine {
   readonly key: string;
   readonly testId: string;
   readonly testTitle: string;
+  readonly procedure?: string;
+  readonly revision: number;
   readonly checkId: string;
   readonly requirement: string;
   readonly status: Status;
@@ -21,13 +24,33 @@ export interface CheckLine {
   readonly sources: readonly string[];
 }
 
+export const capitalised = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** An assertion as plain words, without its "id: " prefix. */
 export function requirementText(assertion: Assertion): string {
   const text = describeAssertion(assertion);
   const prefix = `${assertion.id}: `;
   const plain = text.startsWith(prefix) ? text.slice(prefix.length) : text;
-  return plain.charAt(0).toUpperCase() + plain.slice(1);
+  return capitalised(plain);
 }
+
+/**
+ * The version a test was first seen failing in, only as far as it is recorded: exact when every
+ * version in between was evaluated, otherwise the range it lies in.
+ */
+export function firstFailing(result: Pick<ResultView, 'attribution'>): string | undefined {
+  const a = result.attribution;
+  if (!a) return undefined;
+  return a.status === 'VERIFIED'
+    ? `v${String(a.version)}`
+    : `After v${String(a.afterVersion)}, by v${String(a.byVersion)}`;
+}
+
+const MISSING: ReadonlySet<ReasonCode> = new Set(['NOT_FOUND', 'NO_CONTENT', 'SCOPE_NOT_FOUND']);
+
+/** The evaluator's verdict on a failed check: the requirement is missing, or how it differs. */
+export const findingLabel = (reason: ReasonCode): string =>
+  MISSING.has(reason) ? 'Missing requirement' : matchLabel(reason);
 
 function checkStatus(result: ResultView, outcome: ResultView['outcome']): Status {
   return resultStatus({ outcome, lastPassingVersion: result.lastPassingVersion });
@@ -46,6 +69,8 @@ export function checkLines(state: PageState): CheckLine[] {
         key: `${result.testId}:${a.id}`,
         testId: result.testId,
         testTitle: test?.title ?? 'Retired test',
+        ...(test?.procedure ? { procedure: test.procedure } : {}),
+        revision: result.revision,
         checkId: a.id,
         requirement: definition ? requirementText(definition) : a.id,
         status: checkStatus(result, a.outcome),
@@ -57,6 +82,17 @@ export function checkLines(state: PageState): CheckLine[] {
       };
     });
   });
+}
+
+/** One coverage segment per approved test, in the page's order. */
+export function coverageSegments(state: PageState): CoverageSegment[] {
+  const results = new Map((state.latestRun?.results ?? []).map((r) => [r.testId, r]));
+  return state.tests
+    .filter((t) => t.status === 'APPROVED')
+    .map((t) => {
+      const r = results.get(t.testId);
+      return { key: t.testId, label: t.title, status: r ? resultStatus(r) : 'pending' };
+    });
 }
 
 /** Failing results, regressions first, then gaps (never passed), then reviews. */

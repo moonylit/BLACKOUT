@@ -3,6 +3,7 @@ import '@fontsource-variable/jetbrains-mono';
 import './styles/base.css';
 import './ui/shell.css';
 import './ui/components.css';
+import './ui/timeline.css';
 import './screens.css';
 import { view } from '@forge/bridge';
 import { StrictMode } from 'react';

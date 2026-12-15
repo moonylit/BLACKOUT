@@ -59,8 +59,8 @@ function Incidents() {
 
   return (
     <section className="bk-section" aria-labelledby="bk-incidents">
-      <h2 id="bk-incidents" className="bk-caption">
-        Resolved incidents
+      <h2 id="bk-incidents" className="bk-heading">
+        Create tests from incidents
       </h2>
       <p className="bk-plain">
         Open a resolved incident and use the BLACKOUT panel to turn its recovery steps into tests.
@@ -198,35 +198,57 @@ function remediationText(history: RunHistory | undefined): string {
   return parts.length > 0 ? parts.join(', ') : '—';
 }
 
+/** What changed in a run, by count; the tests themselves are named in the report. */
+function changeText(v: RunSummaryView): string | undefined {
+  const parts = [
+    v.regressed.length > 0 ? `${String(v.regressed.length)} regressed` : '',
+    v.fixed.length > 0 ? `${String(v.fixed.length)} recovered` : '',
+  ].filter((p) => p !== '');
+  return parts.length > 0 ? parts.join(', ') : undefined;
+}
+
+/** Why a runbook needs a look, from its latest run. */
+function attentionText(latest: RunSummaryView | undefined): string | undefined {
+  if (!latest) return undefined;
+  const version = `v${String(latest.pageVersion)}`;
+  const change = changeText(latest);
+  if (change) return `${change} in ${version}`;
+  const regressions = latest.summary.fail - latest.gaps;
+  if (regressions > 0) return `${String(regressions)} still failing in ${version}`;
+  return latest.gaps > 0 ? `${String(latest.gaps)} never passed` : undefined;
+}
+
 function RecentRuns({ rows }: { readonly rows: readonly Row[] }) {
   const runs = rows
-    .flatMap((row) => (row.history?.versions ?? []).map((v) => ({ v, title: row.item.title })))
+    .flatMap((row) =>
+      (row.history?.versions ?? []).map((v) => ({ v, title: row.item.title, pageId: row.item.pageId })),
+    )
     .sort((a, b) => b.v.finishedAt.localeCompare(a.v.finishedAt))
     .slice(0, 12);
   if (runs.length === 0) return null;
   return (
     <section className="bk-section" aria-labelledby="bk-runs">
-      <h2 id="bk-runs" className="bk-caption">
+      <h2 id="bk-runs" className="bk-heading">
         Recent runs
       </h2>
       <ol className="bk-log">
-        {runs.map(({ v, title }) => {
+        {runs.map(({ v, title, pageId }) => {
           const status = versionStatus(v);
+          const change = changeText(v);
           return (
-            <li key={`${title}-${String(v.pageVersion)}`} className={`bk-log__line bk-tone--${status}`}>
-              <time className="bk-log__time" dateTime={v.finishedAt}>
-                {timeLabel(v.finishedAt)}
-              </time>
-              <span className="bk-log__status">{STATUS_LABEL[status].toUpperCase()}</span>
+            <li key={`${pageId}-${String(v.pageVersion)}`} className={`bk-log__line bk-tone--${status}`}>
+              <StatusLight status={status} label={STATUS_LABEL[status]} />
               <span className="bk-log__version">v{v.pageVersion}</span>
               <span className="bk-log__count">
                 {v.summary.pass}/{v.summary.total}
               </span>
-              <span className="bk-log__title">{title}</span>
-              {v.regressed.length > 0 && (
-                <span className="bk-log__note">regressed {v.regressed.join(' ')}</span>
-              )}
-              {v.fixed.length > 0 && <span className="bk-log__note">fixed {v.fixed.join(' ')}</span>}
+              <span className="bk-log__title">
+                {title}
+                {change && <span className="bk-log__note"> {change}</span>}
+              </span>
+              <time className="bk-log__time" dateTime={v.finishedAt}>
+                {timeLabel(v.finishedAt)}
+              </time>
             </li>
           );
         })}
@@ -243,6 +265,7 @@ function RunbookRow({
   readonly onOpen?: ((pageId: string) => void) | undefined;
 }) {
   const { item, history, latest } = row;
+  const attention = attentionText(latest);
   return (
     <tr>
       <td>
@@ -259,6 +282,7 @@ function RunbookRow({
         ) : (
           <span>{item.title}</span>
         )}
+        {attention && <span className="bk-muted">{attention}</span>}
       </td>
       <td className="bk-nowrap">
         <StatusLight
@@ -314,7 +338,7 @@ export function Overview({ onOpen }: Props) {
       title="Runbooks"
       meta={
         items
-          ? `${String(items.length)} runbook${items.length === 1 ? '' : 's'} you can view · ${String(failing)} failing`
+          ? `${String(items.length)} runbook${items.length === 1 ? '' : 's'} you can view, ${String(failing)} failing`
           : 'Documentation coverage of your runbooks'
       }
     >

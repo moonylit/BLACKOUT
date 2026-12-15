@@ -25,6 +25,10 @@
   color: var(--ds-text);
 }
 
+.bk-flush {
+  margin: 0;
+}
+
 .bk-error {
   margin: 0;
   color: var(--ds-text-danger);
@@ -121,17 +125,38 @@
 .bk-editor__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--ds-space-075);
-  padding: var(--ds-space-100) 0 var(--ds-space-150);
-  border-bottom: 1px solid var(--ds-border);
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-150);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-small);
+}
+
+.bk-editor__checks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-100);
+}
+
+.bk-editor__checks > .bk-editor__row {
+  width: 100%;
+}
+
+.bk-editor__footer {
+  padding-top: var(--ds-space-150);
+  border-top: 1px solid var(--ds-border);
+}
+
+/* The command or phrase under test is the widest thing here, so it gets a row of its own. */
+.bk-field--wide {
+  grid-column: 1 / -1;
 }
 
 .bk-editor__legend {
   display: flex;
   align-items: center;
   gap: var(--ds-space-100);
-  padding: 0;
-  margin-bottom: var(--ds-space-050);
+  padding: 0 var(--ds-space-050);
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
 }
@@ -142,34 +167,31 @@
 
 @container shell (min-width: 520px) {
   .bk-editor__row {
-    grid-template-columns: minmax(10rem, 0.8fr) minmax(0, 1.6fr) minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .bk-editor__legend,
-  .bk-editor__remove {
-    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
   }
 }
 
 /* ---------- report ---------- */
 
 .bk-score {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--ds-space-100) var(--ds-space-300);
-  padding-bottom: var(--ds-space-300);
-  border-bottom: 1px solid var(--ds-border);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ds-space-150) var(--ds-space-200);
+}
+
+.bk-score > .bk-coverage {
+  grid-column: 1 / -1;
 }
 
 .bk-score__value {
   margin: 0;
   color: var(--ds-text);
   font-family: var(--bk-mono);
-  font-size: 64px;
+  font-size: 40px;
   font-weight: var(--ds-font-weight-semibold);
-  line-height: 0.9;
+  line-height: 1;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
@@ -177,14 +199,6 @@
 .bk-score__total {
   color: var(--ds-text-subtlest);
   font-weight: var(--ds-font-weight-medium);
-}
-
-.bk-score__text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-050);
-  min-width: 0;
-  padding-bottom: var(--ds-space-050);
 }
 
 .bk-score__label {
@@ -245,17 +259,6 @@
   font: var(--ds-font-body-small);
 }
 
-.bk-requirement {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-025);
-  margin: 0;
-}
-
-.bk-requirement strong {
-  font-weight: var(--ds-font-weight-medium);
-}
-
 .bk-table-wrap {
   max-width: 100%;
   overflow-x: auto;
@@ -292,6 +295,10 @@
   border-bottom: 0;
 }
 
+.bk-table tbody tr {
+  transition: background-color var(--bk-motion);
+}
+
 .bk-table tbody tr:hover {
   background: var(--ds-background-neutral-subtle-hovered);
 }
@@ -312,8 +319,25 @@
   font: var(--ds-font-body-small);
 }
 
+.bk-table--runbooks td {
+  height: 48px;
+  padding-block: var(--ds-space-050);
+  vertical-align: middle;
+}
+
 .bk-table--runbooks td:first-child {
   min-width: 14rem;
+}
+
+.bk-table--runbooks td .bk-muted {
+  margin-top: 0;
+}
+
+/* The section is also in the evidence trace below the table, so a narrow frame leaves it out. */
+@container shell (max-width: 520px) {
+  .bk-table--checks :is(th, td):last-child {
+    display: none;
+  }
 }
 
 /* ---------- byline dialog ---------- */
@@ -341,16 +365,9 @@
   flex-direction: column;
   gap: var(--ds-space-100);
   padding: var(--ds-space-150);
-  border: 1px solid var(--bk-tone-border);
-  border-inline-start-width: 4px;
+  border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-medium);
   background: var(--ds-surface-raised);
-}
-
-.bk-mini__head {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--ds-space-100);
 }
 
 .bk-mini__title {
@@ -475,50 +492,64 @@
   text-align: center;
 }
 
+/* One run per line; on a narrow frame the runbook moves under its result. Never scrolls. */
 .bk-log {
   margin: 0;
-  padding: var(--ds-space-150) var(--ds-space-200);
-  border-radius: var(--ds-radius-medium);
-  background: var(--ds-surface-sunken);
+  padding: 0;
+  border-top: 1px solid var(--ds-border);
   list-style: none;
-  font-family: var(--bk-mono);
-  font-size: 12px;
-  line-height: 22px;
-  overflow-x: auto;
 }
 
 .bk-log__line {
-  display: flex;
-  gap: var(--ds-space-150);
-  white-space: nowrap;
-}
-
-.bk-log__time {
-  flex: none;
-  min-width: 11rem;
-  color: var(--ds-text-subtlest);
-}
-
-.bk-log__status {
-  flex: none;
-  min-width: 6rem;
-  color: var(--bk-tone-text);
-  font-weight: var(--ds-font-weight-semibold);
+  display: grid;
+  grid-template-columns: 5.5rem 2rem 2rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0 var(--ds-space-100);
+  margin: 0;
+  padding: var(--ds-space-075) 0;
+  border-bottom: 1px solid var(--ds-border);
 }
 
 .bk-log__version,
 .bk-log__count {
-  flex: none;
-  min-width: 2.5rem;
-  color: var(--ds-text);
+  color: var(--ds-text-subtle);
+  font-family: var(--bk-mono);
+  font-size: 12px;
 }
 
 .bk-log__title {
-  color: var(--ds-text);
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .bk-log__note {
+  white-space: nowrap;
+  margin-inline-start: var(--ds-space-050);
   color: var(--bk-tone-text);
+}
+
+.bk-log__time {
+  grid-column: 4;
+  grid-row: 1;
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+  text-align: end;
+}
+
+@container shell (min-width: 720px) {
+  .bk-log__line {
+    grid-template-columns: 7rem 3rem 3rem minmax(0, 1fr) auto;
+  }
+
+  .bk-log__title {
+    grid-column: 4;
+    grid-row: 1;
+  }
+
+  .bk-log__time {
+    grid-column: 5;
+  }
 }
 
 /* ---------- incident panel ---------- */
@@ -569,13 +600,10 @@
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-medium);
   background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-raised);
-  transition: opacity var(--bk-motion);
 }
 
 .bk-review.is-saved {
-  box-shadow: none;
-  opacity: 0.72;
+  background: var(--ds-surface-sunken);
 }
 
 .bk-review__head {

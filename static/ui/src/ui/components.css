@@ -64,12 +64,16 @@
 .bk-caption {
   margin: 0;
   font-family: var(--ds-font-family-body);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: var(--ds-font-weight-semibold);
   line-height: 16px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ds-text-subtlest);
+  color: var(--ds-text-subtle);
+}
+
+.bk-heading {
+  margin: 0;
+  color: var(--ds-text);
+  font: var(--ds-font-heading-small);
 }
 
 .bk-muted {
@@ -215,6 +219,12 @@
   min-width: 0;
   color: var(--bk-tone-text);
   font-weight: var(--ds-font-weight-semibold);
+  transition: color var(--bk-motion);
+}
+
+.bk-light > span {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .bk-light__glyph {
@@ -230,6 +240,7 @@
 
 .bk-light__fill {
   fill: var(--bk-tone);
+  transition: fill var(--bk-motion);
 }
 
 .bk-light__ring {
@@ -305,8 +316,9 @@
 
 .bk-check__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--ds-space-100);
+  gap: var(--ds-space-025) var(--ds-space-100);
   min-width: 0;
   padding: var(--ds-space-100) var(--ds-space-150);
   list-style: none;
@@ -346,15 +358,15 @@ summary.bk-check__head:hover {
 }
 
 .bk-check__title {
-  flex: 1 1 auto;
+  flex: 1 1 7rem;
   min-width: 0;
   color: var(--ds-text);
   font-weight: var(--ds-font-weight-medium);
 }
 
 .bk-check__note {
-  flex: none;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: break-word;
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
 }
@@ -481,121 +493,11 @@ summary.bk-check__head:hover {
   margin: 0;
 }
 
-/* ---------- VersionTimeline (signature) ---------- */
-
-.bk-timeline {
-  --bk-node: 14px;
-  display: flex;
-  margin: 0;
-  padding: var(--ds-space-100) 0 var(--ds-space-050);
-  list-style: none;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-.bk-timeline__node {
-  position: relative;
-  display: flex;
-  flex: 1 0 76px;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--ds-space-075);
-  min-width: 76px;
-  text-align: center;
-}
-
-/* The rail into each node takes the state it leaves: red while failing, green while passing. */
-.bk-timeline__node[data-from]::before {
-  content: '';
-  position: absolute;
-  top: calc(var(--bk-node) / 2 - 1px);
-  right: 50%;
-  left: -50%;
-  height: 2px;
-  background: var(--ds-border);
-}
-
-.bk-timeline__node[data-from='pass']::before {
-  background: var(--ds-icon-success);
-}
-
-.bk-timeline__node[data-from='fail']::before {
-  background: var(--ds-icon-danger);
-}
-
-.bk-timeline__node[data-from='remediation']::before {
-  background: var(--ds-icon-information);
-}
-
-.bk-timeline__node[data-from='gap']::before {
-  background: var(--ds-icon-warning);
-}
-
-.bk-timeline__node--pending[data-from]::before {
-  height: 0;
-  border-top: 2px dashed var(--ds-border-bold);
-  background: none;
-}
-
-.bk-timeline__marker {
-  position: relative;
-  z-index: 1;
-  width: var(--bk-node);
-  height: var(--bk-node);
-  border: 2px solid var(--bk-tone);
-  border-radius: var(--ds-radius-full);
-  background: var(--bk-tone);
-  box-shadow: 0 0 0 3px var(--ds-surface);
-  transition:
-    background-color var(--bk-motion),
-    border-color var(--bk-motion);
-}
-
-.bk-timeline__node--version.bk-tone--fail .bk-timeline__marker {
-  width: 18px;
-  height: 18px;
-  margin-top: -2px;
-  margin-bottom: -2px;
-}
-
-.bk-timeline__node--remediation .bk-timeline__marker {
-  border-radius: var(--ds-radius-xsmall);
-  transform: rotate(45deg) scale(0.86);
-}
-
-.bk-timeline__node--pending .bk-timeline__marker {
-  border-style: dashed;
-  border-color: var(--ds-border-bold);
-  background: var(--ds-surface);
-}
-
-.bk-timeline__label {
-  color: var(--ds-text);
-  font-family: var(--bk-mono);
-  font-size: 12px;
-  font-weight: var(--ds-font-weight-semibold);
-}
-
-.bk-timeline__node--pending .bk-timeline__label {
-  color: var(--ds-text-subtlest);
-}
-
-.bk-timeline__caption {
-  max-width: 120px;
-  padding-inline: var(--ds-space-050);
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-}
-
-.bk-timeline__node.bk-tone--fail .bk-timeline__caption,
-.bk-timeline__node--remediation .bk-timeline__caption {
-  color: var(--bk-tone-text);
-}
-
 /* ---------- VersionDots ---------- */
 
 .bk-dots {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-050);
 }
@@ -605,6 +507,7 @@ summary.bk-check__head:hover {
   height: 10px;
   border-radius: var(--ds-radius-xsmall);
   background: var(--bk-tone);
+  transition: background-color var(--bk-motion);
 }
 
 .bk-dots__dot.bk-tone--fail {
@@ -626,137 +529,168 @@ summary.bk-check__head:hover {
 
 .bk-coverage {
   display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-075);
-}
-
-.bk-coverage__bar {
-  display: flex;
   gap: 2px;
   height: 8px;
 }
 
 .bk-coverage__segment {
   flex: 1 1 0;
+  min-width: 2px;
   border-radius: var(--ds-radius-xsmall);
   background: var(--bk-tone);
+  transition: background-color var(--bk-motion);
 }
 
-.bk-coverage__text {
+/* ---------- Facts ---------- */
+
+.bk-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100) var(--ds-space-300);
+  min-width: 0;
   margin: 0;
-  color: var(--ds-text-subtle);
+  padding: 0;
+}
+
+.bk-facts__item {
+  min-width: 0;
+}
+
+.bk-facts dt {
+  color: var(--ds-text-subtlest);
   font: var(--ds-font-body-small);
 }
 
-.bk-coverage__text strong {
-  color: var(--ds-text);
-}
-
-/* ---------- RemovedStep ---------- */
-
-.bk-removed {
+.bk-facts dd {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--ds-space-050) var(--ds-space-100);
-  padding: var(--ds-space-100) var(--ds-space-150);
-  border: 1px dashed var(--ds-border-danger);
-  border-radius: var(--ds-radius-small);
-  background: var(--ds-background-danger);
-  min-width: 0;
-}
-
-.bk-removed__tag {
-  flex: none;
-  color: var(--ds-text-danger);
-  font-family: var(--bk-mono);
-  font-size: 12px;
-  font-weight: var(--ds-font-weight-semibold);
-}
-
-.bk-removed__text {
-  flex: 1 1 12rem;
-  min-width: 0;
-  color: var(--ds-text-subtle);
-  text-decoration-color: var(--ds-border-danger);
-  text-decoration-thickness: 1.5px;
-}
-
-.bk-removed__anchors {
-  display: inline-flex;
-  flex-wrap: wrap;
   gap: var(--ds-space-050);
+  margin: 0;
+  color: var(--ds-text);
+  font-weight: var(--ds-font-weight-medium);
 }
 
 /* ---------- RegressionCard ---------- */
 
 .bk-regression {
-  overflow: hidden;
-  border: 1px solid var(--ds-border-danger);
-  border-radius: var(--ds-radius-medium);
-  background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-raised);
-}
-
-.bk-regression--gap {
-  border-color: var(--ds-border-warning);
-}
-
-.bk-regression__strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ds-space-100);
-  padding: var(--ds-space-075) var(--ds-space-150);
-  background: var(--ds-background-danger);
-}
-
-.bk-regression--gap .bk-regression__strip {
-  background: var(--ds-background-warning);
-}
-
-.bk-regression__id {
-  color: var(--ds-text-subtle);
-  font-family: var(--bk-mono);
-  font-size: 12px;
-}
-
-.bk-regression__body {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-150);
-  padding: var(--ds-space-150) var(--ds-space-150) var(--ds-space-200);
+  gap: var(--ds-space-200);
   min-width: 0;
+  padding: var(--ds-space-200);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-surface-raised);
+}
+
+.bk-regression__head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-050);
 }
 
 .bk-regression__title {
   margin: 0;
   color: var(--ds-text);
-  font: var(--ds-font-heading-xsmall);
+  font: var(--ds-font-heading-small);
 }
 
-.bk-regression__anchors {
+/* What was approved beside what the evaluator found: two statements, never one struck out. */
+.bk-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-200);
+  padding-block: var(--ds-space-200);
+  border-block: 1px solid var(--ds-border);
+}
+
+@container shell (min-width: 720px) {
+  .bk-compare {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--ds-space-400);
+  }
+}
+
+.bk-compare__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  min-width: 0;
+}
+
+.bk-compare__side p {
+  margin: 0;
+}
+
+.bk-finding {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+}
+
+.bk-finding + .bk-finding {
+  margin-top: var(--ds-space-100);
+}
+
+.bk-finding__label {
+  color: var(--ds-text-danger);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.bk-finding--gap .bk-finding__label,
+.bk-finding--review .bk-finding__label {
+  color: var(--ds-text-warning);
+}
+
+.bk-recovered {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ds-space-075);
+  align-items: center;
+  gap: var(--ds-space-050) var(--ds-space-150);
+  padding: var(--ds-space-150) var(--ds-space-200);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
 }
 
-.bk-regression--recovered {
-  border-color: var(--ds-border-success);
-  box-shadow: none;
-}
-
-.bk-regression--recovered .bk-regression__strip {
-  justify-content: flex-start;
-  background: var(--ds-background-success);
-}
-
-.bk-regression--recovered .bk-regression__title {
+.bk-recovered__title {
   flex: 1 1 10rem;
   min-width: 0;
-  font: var(--ds-font-body);
   font-weight: var(--ds-font-weight-medium);
+}
+
+/* ---------- technical details ---------- */
+
+.bk-tech > summary {
+  width: fit-content;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}
+
+.bk-tech > summary:hover {
+  color: var(--ds-text);
+}
+
+.bk-tech > .bk-facts {
+  margin-top: var(--ds-space-100);
+}
+
+.bk-tech dd {
+  font: var(--ds-font-body-small);
+  font-family: var(--bk-mono);
+}
+
+/* A failure that appeared while the dialog was open. It is readable from the first frame. */
+.bk-enter {
+  animation: bk-enter 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes bk-enter {
+  from {
+    opacity: 0.4;
+    transform: translateY(-4px);
+  }
 }
 
 /* ---------- EmptyState and Skeleton ---------- */
