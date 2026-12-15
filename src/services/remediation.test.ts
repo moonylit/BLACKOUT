@@ -126,6 +126,7 @@ describe('createRemediation', () => {
       expect(await createRemediation(deps, editor, jira, PAGE, input, SITE)).toEqual({
         status: 'OPEN',
         issueKey: 'OPS-1',
+        pageVersion: 2,
         created: false,
       });
     }
@@ -133,6 +134,7 @@ describe('createRemediation', () => {
     const blind = fakeAccess('eve', { version: 2 });
     expect(await createRemediation(deps, blind, jira, PAGE, input, SITE)).toEqual({
       status: 'OPEN',
+      pageVersion: 2,
       created: false,
     });
     expect(created).toHaveLength(1);
@@ -223,6 +225,7 @@ describe('createRemediation', () => {
     const { jira, created } = fakeJira();
     expect(await createRemediation(deps, editor, jira, PAGE, input, SITE)).toEqual({
       status: 'PENDING',
+      pageVersion: 2,
       created: false,
     });
     const later = {
@@ -291,6 +294,7 @@ describe('resolution and the page view', () => {
     expect((await shown(2)).latestRun?.results[0]?.remediation).toEqual({
       status: 'OPEN',
       issueKey: 'OPS-1',
+      pageVersion: 2,
     });
 
     pages.publish(PAYMENTS_VERSIONS.v1, 'alice'); // v3: the drain step is back
@@ -300,6 +304,7 @@ describe('resolution and the page view', () => {
     expect((await shown(3)).latestRun?.results[0]?.remediation).toEqual({
       status: 'RESOLVED',
       issueKey: 'OPS-1',
+      pageVersion: 2,
       resolvedVersion: 3,
     });
 
@@ -318,6 +323,35 @@ describe('resolution and the page view', () => {
     await createRemediation(deps, editor, fakeJira().jira, PAGE, input, SITE);
     const access = fakeAccess('vic', { edit: false, version: 2, incidents: [] });
     const state = await withRemediations(deps, access, await pageState(authoring, access, PAGE));
-    expect(state.latestRun?.results[0]?.remediation).toEqual({ status: 'OPEN' });
+    expect(state.latestRun?.results[0]?.remediation).toEqual({
+      status: 'OPEN',
+      pageVersion: 2,
+    });
+  });
+
+  test('a ticket keeps the version it was created for when a later episode recovers without one', async () => {
+    const { pages, runs, deps, editor, input, authoring } = await regressed();
+    await createRemediation(deps, editor, fakeJira().jira, PAGE, input, SITE);
+    const { v1, v2 } = PAYMENTS_VERSIONS;
+    for (const content of [v1, v2]) {
+      pages.publish(content, 'alice');
+      await runPage(runs, PAGE, 'EVENT');
+    }
+    const shown = async (version: number) => {
+      const access = fakeAccess('vic', { edit: false, version, incidents: ['20001'] });
+      const state = await withRemediations(deps, access, await pageState(authoring, access, PAGE));
+      return state.latestRun?.results[0]?.remediation;
+    };
+    // v4 failed again: the earlier ticket is not this regression's.
+    expect(await shown(4)).toBeUndefined();
+
+    pages.publish(v1, 'alice'); // v5 recovers with no ticket of its own
+    await runPage(runs, PAGE, 'EVENT');
+    expect(await shown(5)).toEqual({
+      status: 'RESOLVED',
+      issueKey: 'OPS-1',
+      pageVersion: 2,
+      resolvedVersion: 3,
+    });
   });
 });

@@ -1,11 +1,16 @@
 import { router } from '@forge/bridge';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { IncidentListItem } from '../../../src/domain/incidents';
-import type { RunbookListItem } from '../../../src/domain/records';
+import type { RunbookListItem, RunHistory, RunSummaryView } from '../../../src/domain/records';
 import { call, messageOf } from './api';
+import { EmptyState, Skeleton } from './ui/EmptyState';
+import { PanelShell } from './ui/PanelShell';
+import { StatusLight } from './ui/StatusLight';
+import { STATUS_LABEL, timeLabel, versionStatus, type Status } from './ui/status';
+import { VersionDots } from './ui/VersionDots';
 
-// Global page: runbooks the user can view, with their latest health, and the resolved incidents
-// tests can be made from.
+// Global page: every runbook the user can view, like a CI dashboard, with the recent runs, and
+// the resolved incidents tests can be made from. Columns show only what the resolvers return.
 
 interface DemoResult {
   readonly created: readonly string[];
@@ -53,43 +58,56 @@ function Incidents() {
     });
 
   return (
-    <section>
-      <h2>Resolved incidents</h2>
-      <p>Open a resolved incident and use the BLACKOUT panel to turn its recovery steps into tests.</p>
-      <label>
-        Jira project key{' '}
-        <input
-          value={projectKey}
-          onChange={(e) => {
-            setProjectKey(e.target.value.toUpperCase());
-          }}
-          size={10}
-        />
-      </label>{' '}
-      <button type="button" disabled={busy} onClick={() => void list()}>
-        Show incidents
-      </button>{' '}
-      <button type="button" disabled={busy} onClick={() => void createDemo()}>
-        Create demo incidents
-      </button>
-      {message && <p role="status">{message}</p>}
+    <section className="bk-section" aria-labelledby="bk-incidents">
+      <h2 id="bk-incidents" className="bk-heading">
+        Create tests from incidents
+      </h2>
+      <p className="bk-plain">
+        Open a resolved incident and use the BLACKOUT panel to turn its recovery steps into tests.
+      </p>
+      <div className="bk-toolbar">
+        <label className="bk-field bk-field--short">
+          Jira project key
+          <input
+            value={projectKey}
+            className="bk-mono"
+            onChange={(e) => {
+              setProjectKey(e.target.value.toUpperCase());
+            }}
+          />
+        </label>
+        <button type="button" disabled={busy} onClick={() => void list()}>
+          Show incidents
+        </button>
+        <button type="button" className="bk-button--subtle" disabled={busy} onClick={() => void createDemo()}>
+          Create demo incidents
+        </button>
+      </div>
+      {message && (
+        <p role="status" className="bk-muted">
+          {message}
+        </p>
+      )}
       {items &&
         (items.length === 0 ? (
-          <p>No resolved incidents in {projectKey}.</p>
+          <p className="bk-muted">No resolved incidents in {projectKey}.</p>
         ) : (
-          <ul>
+          <ul className="bk-checks">
             {items.map((i) => (
-              <li key={i.issueKey}>
-                <a
-                  href="#"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    void router.open(`/browse/${i.issueKey}`);
-                  }}
-                >
-                  {i.issueKey}
-                </a>{' '}
-                {i.summary}
+              <li key={i.issueKey} className="bk-check">
+                <div className="bk-check__head">
+                  <button
+                    type="button"
+                    className="bk-chip bk-chip--neutral bk-chip--link"
+                    onClick={() => {
+                      void router.open(`/browse/${i.issueKey}`);
+                    }}
+                  >
+                    <code>{i.issueKey}</code>
+                  </button>
+                  <span className="bk-check__title">{i.summary}</span>
+                  {i.resolvedAt && <span className="bk-check__note">resolved {timeLabel(i.resolvedAt)}</span>}
+                </div>
               </li>
             ))}
           </ul>
@@ -98,50 +116,299 @@ function Incidents() {
   );
 }
 
-export function Overview() {
+type Tab = 'all' | 'failing' | 'gaps' | 'unset';
+const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'failing', label: 'Failing' },
+  { id: 'gaps', label: 'Gaps' },
+  { id: 'unset', label: 'No tests' },
+];
+
+const HISTORY_CONCURRENCY = 4;
+
+/** Histories of the listed runbooks, a few at a time; a missing history just leaves dots out. */
+function useHistories(items: readonly RunbookListItem[] | null): ReadonlyMap<string, RunHistory> {
+  const [histories, setHistories] = useState<ReadonlyMap<string, RunHistory>>(new Map());
+  useEffect(() => {
+    if (!items) return undefined;
+    let cancelled = false;
+    const queue = items.filter((r) => r.health.total > 0).map((r) => r.pageId);
+    const worker = async () => {
+      for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+        const history = await call<RunHistory>('getRunHistory', { pageId: id }).catch(() => undefined);
+        if (cancelled || !history) continue;
+        setHistories((current) => new Map(current).set(history.pageId, history));
+      }
+    };
+    void Promise.all(Array.from({ length: HISTORY_CONCURRENCY }, worker));
+    return () => {
+      cancelled = true;
+    };
+  }, [items]);
+  return histories;
+}
+
+interface Row {
+  readonly item: RunbookListItem;
+  readonly latest?: RunSummaryView;
+  readonly status: Status;
+  readonly history?: RunHistory;
+}
+
+function statusOf(item: RunbookListItem, latest: RunSummaryView | undefined): Status {
+  const h = item.health;
+  if (h.total === 0) return 'none';
+  if (item.status !== 'ACTIVE') return 'pending';
+  if (latest) return versionStatus(latest);
+  if (h.fail > 0) return 'fail';
+  return h.review > 0 ? 'review' : 'pass';
+}
+
+function rowOf(item: RunbookListItem, history: RunHistory | undefined): Row {
+  const latest = history?.versions.at(-1);
+  return {
+    item,
+    status: statusOf(item, latest),
+    ...(latest ? { latest } : {}),
+    ...(history ? { history } : {}),
+  };
+}
+
+const inTab = (row: Row, tab: Tab): boolean => {
+  switch (tab) {
+    case 'all':
+      return true;
+    case 'failing':
+      return row.status === 'fail';
+    case 'gaps':
+      return (row.latest?.gaps ?? 0) > 0;
+    case 'unset':
+      return row.item.health.total === 0;
+  }
+};
+
+function remediationText(history: RunHistory | undefined): string {
+  if (!history) return '—';
+  const r = history.remediations;
+  const parts = [
+    r.open > 0 ? `${String(r.open)} open` : '',
+    r.pending > 0 ? `${String(r.pending)} pending` : '',
+    r.resolved > 0 ? `${String(r.resolved)} resolved` : '',
+  ].filter((p) => p !== '');
+  return parts.length > 0 ? parts.join(', ') : '—';
+}
+
+/** What changed in a run, by count; the tests themselves are named in the report. */
+function changeText(v: RunSummaryView): string | undefined {
+  const parts = [
+    v.regressed.length > 0 ? `${String(v.regressed.length)} regressed` : '',
+    v.fixed.length > 0 ? `${String(v.fixed.length)} recovered` : '',
+  ].filter((p) => p !== '');
+  return parts.length > 0 ? parts.join(', ') : undefined;
+}
+
+/** Why a runbook needs a look, from its latest run. */
+function attentionText(latest: RunSummaryView | undefined): string | undefined {
+  if (!latest) return undefined;
+  const version = `v${String(latest.pageVersion)}`;
+  const change = changeText(latest);
+  if (change) return `${change} in ${version}`;
+  const regressions = latest.summary.fail - latest.gaps;
+  if (regressions > 0) return `${String(regressions)} still failing in ${version}`;
+  return latest.gaps > 0 ? `${String(latest.gaps)} never passed` : undefined;
+}
+
+function RecentRuns({ rows }: { readonly rows: readonly Row[] }) {
+  const runs = rows
+    .flatMap((row) =>
+      (row.history?.versions ?? []).map((v) => ({ v, title: row.item.title, pageId: row.item.pageId })),
+    )
+    .sort((a, b) => b.v.finishedAt.localeCompare(a.v.finishedAt))
+    .slice(0, 12);
+  if (runs.length === 0) return null;
+  return (
+    <section className="bk-section" aria-labelledby="bk-runs">
+      <h2 id="bk-runs" className="bk-heading">
+        Recent runs
+      </h2>
+      <ol className="bk-log">
+        {runs.map(({ v, title, pageId }) => {
+          const status = versionStatus(v);
+          const change = changeText(v);
+          return (
+            <li key={`${pageId}-${String(v.pageVersion)}`} className={`bk-log__line bk-tone--${status}`}>
+              <StatusLight status={status} label={STATUS_LABEL[status]} />
+              <span className="bk-log__version">v{v.pageVersion}</span>
+              <span className="bk-log__count">
+                {v.summary.pass}/{v.summary.total}
+              </span>
+              <span className="bk-log__title">
+                {title}
+                {change && <span className="bk-log__note"> {change}</span>}
+              </span>
+              <time className="bk-log__time" dateTime={v.finishedAt}>
+                {timeLabel(v.finishedAt)}
+              </time>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function RunbookRow({
+  row,
+  onOpen,
+}: {
+  readonly row: Row;
+  readonly onOpen?: ((pageId: string) => void) | undefined;
+}) {
+  const { item, history, latest } = row;
+  const attention = attentionText(latest);
+  return (
+    <tr>
+      <td>
+        {onOpen && item.health.total > 0 ? (
+          <button
+            type="button"
+            className="bk-row-link"
+            onClick={() => {
+              onOpen(item.pageId);
+            }}
+          >
+            {item.title}
+          </button>
+        ) : (
+          <span>{item.title}</span>
+        )}
+        {attention && <span className="bk-muted">{attention}</span>}
+      </td>
+      <td className="bk-nowrap">
+        <StatusLight
+          status={row.status}
+          label={item.status === 'ACTIVE' ? STATUS_LABEL[row.status] : 'Unreadable'}
+        />
+      </td>
+      <td className="bk-mono bk-nowrap">
+        {item.health.total > 0 ? `${String(item.health.pass)}/${String(item.health.total)}` : '—'}
+      </td>
+      <td>
+        {history ? (
+          <VersionDots
+            versions={history.versions.map((v) => ({ version: v.pageVersion, status: versionStatus(v) }))}
+          />
+        ) : (
+          <span className="bk-muted">—</span>
+        )}
+      </td>
+      <td className="bk-nowrap">{remediationText(history)}</td>
+      <td className="bk-nowrap bk-muted">{latest ? timeLabel(latest.finishedAt) : '—'}</td>
+    </tr>
+  );
+}
+
+interface Props {
+  readonly onOpen?: (pageId: string) => void;
+}
+
+export function Overview({ onOpen }: Props) {
   const [items, setItems] = useState<RunbookListItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('all');
+  const histories = useHistories(items);
 
-  useEffect(() => {
+  const load = () => {
+    setError(null);
     call<RunbookListItem[]>('listRunbooks')
       .then(setItems)
       .catch((e: unknown) => {
         setError(messageOf(e));
       });
-  }, []);
+  };
+  useEffect(load, []);
 
-  if (error) return <p role="alert">{error}</p>;
-  if (!items) return <p>Loading…</p>;
+  const rows = useMemo(() => (items ?? []).map((i) => rowOf(i, histories.get(i.pageId))), [items, histories]);
+  const shown = rows.filter((r) => inTab(r, tab));
+  const failing = rows.filter((r) => r.status === 'fail').length;
+
   return (
-    <main>
-      <h1>Runbooks</h1>
-      {items.length === 0 ? (
-        <p>No runbooks with tests yet. Open a runbook page and add a test from the BLACKOUT byline.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Runbook</th>
-              <th>Status</th>
-              <th>Passed</th>
-              <th>Failed</th>
-              <th>Review</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((r) => (
-              <tr key={r.pageId}>
-                <td>{r.title}</td>
-                <td>{r.status}</td>
-                <td>{r.health.pass}</td>
-                <td>{r.health.fail}</td>
-                <td>{r.health.review}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <PanelShell
+      context="page"
+      title="Runbooks"
+      meta={
+        items
+          ? `${String(items.length)} runbook${items.length === 1 ? '' : 's'} you can view, ${String(failing)} failing`
+          : 'Documentation coverage of your runbooks'
+      }
+    >
+      {error && (
+        <EmptyState
+          title="Runbooks could not load"
+          tone="error"
+          action={
+            <button type="button" onClick={load}>
+              Try again
+            </button>
+          }
+        >
+          <p>{error}</p>
+        </EmptyState>
       )}
+      {!items && !error && <Skeleton lines={6} />}
+      {items && items.length === 0 && (
+        <EmptyState title="No runbooks with tests yet">
+          <p>
+            Open a runbook page and add a test from the BLACKOUT byline, or turn a resolved incident into
+            tests.
+          </p>
+        </EmptyState>
+      )}
+      {items && items.length > 0 && (
+        <section className="bk-section" aria-label="Runbooks">
+          <div className="bk-tabs" role="tablist" aria-label="Filter runbooks">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                className="bk-tab"
+                aria-selected={tab === t.id}
+                onClick={() => {
+                  setTab(t.id);
+                }}
+              >
+                {t.label} <span className="bk-tab__count">{rows.filter((r) => inTab(r, t.id)).length}</span>
+              </button>
+            ))}
+          </div>
+          {shown.length === 0 ? (
+            <p className="bk-muted">No runbooks in this view.</p>
+          ) : (
+            <div className="bk-table-wrap">
+              <table className="bk-table bk-table--runbooks">
+                <thead>
+                  <tr>
+                    <th scope="col">Runbook</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Tests</th>
+                    <th scope="col">Last versions</th>
+                    <th scope="col">Remediation</th>
+                    <th scope="col">Last evaluated</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((row) => (
+                    <RunbookRow key={row.item.pageId} row={row} onOpen={onOpen} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+      <RecentRuns rows={rows} />
       <Incidents />
-    </main>
+    </PanelShell>
   );
 }

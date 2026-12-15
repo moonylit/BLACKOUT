@@ -59,6 +59,8 @@ export interface Store {
   commitTestChange(change: TestChange): Promise<boolean>;
 
   getRun(runKey: string): Promise<TestRun | undefined>;
+  /** A page's most recent runs, newest first, at most `limit` (one query page). */
+  listRecentRuns(pageId: string, limit: number): Promise<TestRun[]>;
   /** Create-if-absent; false when the run key exists (duplicate run). */
   createRun(run: TestRun): Promise<boolean>;
 

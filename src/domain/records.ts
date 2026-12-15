@@ -163,6 +163,8 @@ export interface RemediationView {
   readonly status: 'PENDING' | 'UNCONFIRMED' | 'OPEN' | 'RESOLVED';
   /** Only when the user can browse the ticket in Jira. */
   readonly issueKey?: string;
+  /** The failing page version the ticket was created for: it ties the ticket to its regression. */
+  readonly pageVersion?: number;
   /** The page version on which the test passed again. */
   readonly resolvedVersion?: number;
 }
@@ -199,4 +201,48 @@ export interface RunbookListItem {
   readonly title: string;
   readonly status: Runbook['status'];
   readonly health: Health;
+}
+
+/** One page version in a runbook's history: the latest run of that version, without evidence. */
+export interface RunSummaryView {
+  readonly pageVersion: number;
+  readonly finishedAt: string;
+  readonly trigger: RunTrigger;
+  readonly summary: TestRun['summary'];
+  /** Failing tests that never passed before: requirements the page has not met yet. */
+  readonly gaps: number;
+  readonly regressed: readonly string[];
+  readonly fixed: readonly string[];
+  readonly failing: readonly string[];
+}
+
+/** Remediation records of a page by status; keys are never included here. */
+export interface RemediationCounts {
+  readonly open: number;
+  readonly pending: number;
+  readonly resolved: number;
+}
+
+export interface RunHistory {
+  readonly pageId: string;
+  /** Oldest first, at most the latest ten page versions of the current history. */
+  readonly versions: readonly RunSummaryView[];
+  readonly remediations: RemediationCounts;
+}
+
+/** The page view plus its history, for the byline and the full report. */
+export interface PageReport {
+  readonly state: PageState;
+  readonly history: RunHistory;
+}
+
+/** How a check evaluates on the page's current version: a preview, never stored. */
+export interface ChecksPreview {
+  readonly pageVersion: number;
+  readonly outcome: TestRun['results'][number]['outcome'];
+  readonly checks: readonly {
+    readonly id: string;
+    readonly outcome: TestRun['results'][number]['outcome'];
+    readonly reason: TestRun['results'][number]['assertions'][number]['reason'];
+  }[];
 }

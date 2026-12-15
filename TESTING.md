@@ -13,6 +13,7 @@
 | Golden | Vitest + ADF fixtures | Payments runbook v1–v4 and other runbooks; guards `EVALUATOR_VERSION` |
 | Service integration | Vitest with mocked `@forge/api`, `@forge/kvs`, `@forge/events` | Run service, event handling, remediation dedupe, permissions, retries |
 | UI | React Testing Library | Byline popup, issue panel, global page states and keyboard paths |
+| Visual | Local preview harness (`npm run preview -w static/ui`) and Playwright screenshots | Every screen from typed resolver fixtures (passing, regression, remediation, recovered, gap, pending, not set up, loading, empty, error) at 360, 600 and 1320 px, light and dark; design-token names checked by a test |
 | Platform smoke | Scripted manual checklist on the dev site | Install, events, Run now, remediation, Rovo, demo setup and cleanup |
 | Fresh install | Clean site | Install link → demo → full walkthrough |
 

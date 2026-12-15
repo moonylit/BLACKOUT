@@ -297,6 +297,7 @@ async function viewOf(
   const visible = record.issueId ? await access.canBrowseIssues([record.issueId]).catch(() => false) : false;
   return {
     status,
+    pageVersion: record.pageVersion,
     ...(visible && record.issueKey ? { issueKey: record.issueKey } : {}),
     ...(status === 'RESOLVED' && record.resolvedVersion ? { resolvedVersion: record.resolvedVersion } : {}),
   };

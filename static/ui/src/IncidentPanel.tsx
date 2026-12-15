@@ -1,55 +1,70 @@
 import { router } from '@forge/bridge';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { describeAssertion } from '../../../src/domain/assertionText';
-import type { Candidate, IncidentView } from '../../../src/domain/incidents';
-import type { RunbookListItem } from '../../../src/domain/records';
+import { pageIdFrom, type Candidate, type IncidentView } from '../../../src/domain/incidents';
+import type { ChecksPreview, RunbookListItem } from '../../../src/domain/records';
+import type { Assertion } from '../../../src/domain/schemas';
 import { call, messageOf } from './api';
 import { CreateTestForm, type TestFields } from './CreateTestForm';
-import { askRovo, useRovoEnabled } from './rovoAgent';
-import { rowFromProposal } from './testForm';
+import { requirementText } from './report/model';
+import { RovoAsk } from './RovoAsk';
+import { rowFromProposal, toAssertions } from './testForm';
+import { EmptyState, Skeleton } from './ui/EmptyState';
+import { EvidenceQuote } from './ui/EvidenceQuote';
+import { PanelShell } from './ui/PanelShell';
+import { StatusLight } from './ui/StatusLight';
 
-// Jira issue panel (ARCHITECTURE §7.4): the incident's recovery steps become draft tests for a
-// runbook. Drafts are approved on the runbook page with the existing approval flow.
+// Jira issue panel (ARCHITECTURE §7.4): each recovery step found in the incident is reviewed on
+// its own card and saved as a draft test for a runbook. Drafts are approved on the runbook page
+// with the existing approval flow; nothing here approves or runs a test.
 
 const MAX_TITLE = 120;
 const MAX_PROCEDURE = 1000;
+const MAX_CHECKS = 10;
+const PREVIEW_DELAY_MS = 600;
 
 const clip = (text: string, max: number): string =>
   text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-function Steps({
-  candidates,
-  chosen,
-  toggle,
-}: {
-  candidates: readonly Candidate[];
-  chosen: ReadonlySet<string>;
-  toggle: (id: string) => void;
-}) {
-  return (
-    <fieldset>
-      <legend>Recovery steps found in this incident</legend>
-      {candidates.map((c) => (
-        <label key={c.id} style={{ display: 'block', marginBottom: 8 }}>
-          <input
-            type="checkbox"
-            checked={chosen.has(c.id)}
-            onChange={() => {
-              toggle(c.id);
-            }}
-          />{' '}
-          <q>{c.excerpt}</q>
-          <br />
-          <small>
-            From the {c.field}. Proposed check: {describeAssertion(c.proposal)}
-          </small>
-        </label>
-      ))}
-    </fieldset>
-  );
+/** A short title for a test made from one step. */
+function titleOf(p: Assertion): string {
+  switch (p.kind) {
+    case 'action':
+      return capital(p.phrase);
+    case 'command':
+      return `Run ${p.command}`;
+    case 'threshold':
+      return `${capital(p.subject)} ${p.comparator} ${String(p.value)} ${p.unit}`;
+    case 'configKey':
+      return `Set ${p.key}${p.value === undefined ? '' : ` to ${p.value}`}`;
+    case 'absent':
+      return `Never ${p.match.kind === 'action' ? p.match.phrase : p.match.command}`;
+    case 'order':
+      return 'Order of recovery steps';
+  }
 }
 
-function RunbookChoice({ value, onChange }: { value: string; onChange: (pageId: string) => void }) {
+/** The words of a step the check looks for, highlighted in the quote. */
+function highlightOf(p: Assertion): string | undefined {
+  switch (p.kind) {
+    case 'action':
+      return p.phrase;
+    case 'command':
+      return p.command;
+    case 'threshold':
+      return p.subject;
+    case 'configKey':
+      return p.key;
+    default:
+      return undefined;
+  }
+}
+
+const pageLink = (pageId: string) => () => {
+  void router.open(`/wiki/pages/viewpage.action?pageId=${pageId}`);
+};
+
+function RunbookChoice({ value, onChange }: { value: string; onChange: (page: string) => void }) {
   const [runbooks, setRunbooks] = useState<RunbookListItem[]>([]);
   useEffect(() => {
     // Listing is a convenience; a page link always works.
@@ -60,59 +75,188 @@ function RunbookChoice({ value, onChange }: { value: string; onChange: (pageId: 
       });
   }, []);
   return (
-    <fieldset>
-      <legend>Runbook</legend>
-      {runbooks.length > 0 && (
-        <label>
-          Existing runbook{' '}
-          <select
-            value={runbooks.some((r) => r.pageId === value) ? value : ''}
+    <fieldset className="bk-choice">
+      <legend className="bk-caption">Runbook for the new tests</legend>
+      <div className="bk-choice__fields">
+        {runbooks.length > 0 && (
+          <label className="bk-field">
+            Existing runbook
+            <select
+              value={runbooks.some((r) => r.pageId === value) ? value : ''}
+              onChange={(e) => {
+                onChange(e.target.value);
+              }}
+            >
+              <option value="">Choose…</option>
+              {runbooks.map((r) => (
+                <option key={r.pageId} value={r.pageId}>
+                  {r.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="bk-field">
+          Or a Confluence page link or ID
+          <input
+            value={value}
             onChange={(e) => {
               onChange(e.target.value);
             }}
-          >
-            <option value="">Choose…</option>
-            {runbooks.map((r) => (
-              <option key={r.pageId} value={r.pageId}>
-                {r.title}
-              </option>
-            ))}
-          </select>
+            placeholder="https://…/wiki/spaces/…/pages/123"
+          />
         </label>
+      </div>
+      {!pageIdFrom(value) && (
+        <p className="bk-muted bk-flush">
+          Choose a runbook to save drafts and see which steps it already covers.
+        </p>
       )}
-      <label style={{ display: 'block' }}>
-        Confluence page link or ID{' '}
-        <input
-          value={value}
-          onChange={(e) => {
-            onChange(e.target.value);
-          }}
-          required
-          size={40}
-        />
-      </label>
     </fieldset>
+  );
+}
+
+/** Whether each step is already in the chosen runbook, on its current version. */
+function useStepPreview(candidates: readonly Candidate[], page: string): ReadonlyMap<string, boolean> | null {
+  const [found, setFound] = useState<ReadonlyMap<string, boolean> | null>(null);
+  useEffect(() => {
+    setFound(null);
+    if (!pageIdFrom(page) || candidates.length === 0) return undefined;
+    const shown = candidates.slice(0, MAX_CHECKS);
+    const built = toAssertions(shown.map((c, i) => rowFromProposal(c.proposal, i + 1)));
+    if (!built.ok) return undefined;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      call<ChecksPreview | null>('previewChecks', { page, assertions: built.assertions })
+        .then((preview) => {
+          if (cancelled || !preview) return;
+          setFound(new Map(shown.map((c, i) => [c.id, preview.checks[i]?.outcome === 'PASS'])));
+        })
+        .catch(() => undefined);
+    }, PREVIEW_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [candidates, page]);
+  return found;
+}
+
+interface CardProps {
+  readonly candidate: Candidate;
+  readonly found: boolean | undefined;
+  readonly canSave: boolean;
+  readonly saved: boolean;
+  readonly selected: boolean;
+  readonly onSave: () => Promise<void>;
+  readonly onEdit: () => void;
+  readonly onDismiss: () => void;
+  readonly onSelect: (selected: boolean) => void;
+}
+
+function ReviewCard({
+  candidate,
+  found,
+  canSave,
+  saved,
+  selected,
+  onSave,
+  onEdit,
+  onDismiss,
+  onSelect,
+}: CardProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <article className={`bk-review${saved ? ' is-saved' : ''}`}>
+      <header className="bk-review__head">
+        {saved ? <StatusLight status="pending" label="Saved as draft" /> : <strong>To review</strong>}
+        <span className="bk-muted">
+          Evidence from the incident {candidate.field === 'comment' ? 'comments' : 'description'}
+        </span>
+        {!saved && (
+          <label className="bk-confirm bk-review__select">
+            <input
+              type="checkbox"
+              checked={selected}
+              onChange={(e) => {
+                onSelect(e.target.checked);
+              }}
+            />
+            <span>Combine</span>
+          </label>
+        )}
+      </header>
+      <EvidenceQuote text={candidate.excerpt} highlight={highlightOf(candidate.proposal)} />
+      <p className="bk-review__check">
+        <span className="bk-caption">Proposed check</span>
+        <span>{requirementText(candidate.proposal)}</span>
+      </p>
+      {found !== undefined && (
+        <StatusLight
+          status={found ? 'pass' : 'gap'}
+          label={found ? 'Preview: found in the runbook' : 'Preview: missing from the runbook'}
+        />
+      )}
+      {!saved && (
+        <div className="bk-actions">
+          <button
+            type="button"
+            className="bk-button--primary"
+            disabled={!canSave || busy}
+            onClick={() => void save()}
+          >
+            {busy ? 'Saving…' : 'Save draft'}
+          </button>
+          <button type="button" onClick={onEdit}>
+            Edit
+          </button>
+          <button type="button" className="bk-button--subtle" onClick={onDismiss}>
+            Not this step
+          </button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="bk-error">
+          {error}
+        </p>
+      )}
+    </article>
   );
 }
 
 function LinkedTests({ view }: { view: IncidentView }) {
   if (view.tests.length === 0) return null;
   return (
-    <section>
-      <h3>Tests from this incident</h3>
-      <ul>
+    <section className="bk-section" aria-labelledby="bk-linked">
+      <h2 id="bk-linked" className="bk-heading">
+        Tests from this incident
+      </h2>
+      <ul className="bk-checks">
         {view.tests.map((t) => (
-          <li key={t.testId}>
-            {t.title} <small>({t.status.toLowerCase()})</small> in{' '}
-            <a
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                void router.open(`/wiki/pages/viewpage.action?pageId=${t.pageId}`);
-              }}
-            >
-              {t.pageTitle}
-            </a>
+          <li key={t.testId} className="bk-check">
+            <div className="bk-check__head">
+              <StatusLight
+                status={t.status === 'APPROVED' ? 'pass' : t.status === 'DRAFT' ? 'pending' : 'none'}
+                label={t.status === 'APPROVED' ? 'Approved' : t.status === 'DRAFT' ? 'Draft' : 'Retired'}
+              />
+              <span className="bk-check__title">{t.title}</span>
+              <button type="button" className="bk-link bk-check__note" onClick={pageLink(t.pageId)}>
+                {t.pageTitle}
+              </button>
+              <code className="bk-check__id">{t.testId}</code>
+            </div>
           </li>
         ))}
       </ul>
@@ -120,120 +264,219 @@ function LinkedTests({ view }: { view: IncidentView }) {
   );
 }
 
+type Editing = { readonly ids: readonly string[] } | null;
+
 export function IncidentPanel() {
   const [view, setView] = useState<IncidentView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const [pageId, setPageId] = useState('');
+  const [page, setPage] = useState('');
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(new Set());
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [editing, setEditing] = useState<Editing>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const rovoEnabled = useRovoEnabled();
 
   const load = useCallback(() => {
+    setError(null);
     call<IncidentView>('getIncident')
-      .then((v) => {
-        setView(v);
-        setChosen(new Set(v.candidates.map((c) => c.id)));
-      })
+      .then(setView)
       .catch((e: unknown) => {
         setError(messageOf(e));
       });
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useEffect(load, [load]);
 
-  const selected = useMemo(() => view?.candidates.filter((c) => chosen.has(c.id)) ?? [], [view, chosen]);
-  const initial = useMemo(
-    () => ({
-      title: clip(view ? `Recovery: ${view.summary}` : '', MAX_TITLE),
-      procedure: clip(selected.map((c) => c.excerpt).join(' '), MAX_PROCEDURE),
-      rows: selected.slice(0, 10).map((c, i) => rowFromProposal(c.proposal, i + 1)),
-    }),
-    [view, selected],
+  const visible = useMemo(
+    () => view?.candidates.filter((c) => !dismissed.has(c.id)) ?? [],
+    [view, dismissed],
   );
+  const found = useStepPreview(visible, page);
+  const pageId = pageIdFrom(page);
 
-  if (error) return <p role="alert">{error}</p>;
-  if (!view) return <p>Loading…</p>;
+  if (!view) {
+    return (
+      <PanelShell context="panel" title="Recovery steps from this incident">
+        {error ? (
+          <EmptyState
+            title="The incident could not load"
+            tone="error"
+            action={
+              <button type="button" onClick={load}>
+                Try again
+              </button>
+            }
+          >
+            <p>{error}</p>
+          </EmptyState>
+        ) : (
+          <Skeleton lines={5} />
+        )}
+      </PanelShell>
+    );
+  }
 
-  const toggle = (id: string) => {
-    setChosen((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const save = async (fields: TestFields) => {
+  const create = async (fields: TestFields, candidateIds: readonly string[]) => {
     const created = await call<{ testId: string; pageId: string }>('createIncidentTest', {
       ...fields,
-      pageId,
-      candidateIds: selected.map((c) => c.id),
+      pageId: page,
+      candidateIds,
     });
     setSaved(created.pageId);
+    setSavedIds((current) => new Set([...current, ...candidateIds]));
+    setSelected(new Set());
   };
 
+  const saveOne = (c: Candidate) => {
+    const built = toAssertions([rowFromProposal(c.proposal, 1)]);
+    if (!built.ok) return Promise.reject(new Error(built.error));
+    return create(
+      {
+        title: clip(titleOf(c.proposal), MAX_TITLE),
+        procedure: clip(c.excerpt, MAX_PROCEDURE),
+        assertions: built.assertions,
+      },
+      [c.id],
+    ).then(load);
+  };
+
+  const editingIds = editing ? editing.ids : [];
+  const chosen = view.candidates.filter((c) => editingIds.includes(c.id));
+  const drafts = view.tests.filter((t) => t.status === 'DRAFT').length;
+  const approved = view.tests.filter((t) => t.status === 'APPROVED').length;
+  const toReview = visible.filter((c) => !savedIds.has(c.id)).length;
+
   return (
-    <main>
-      <p>
-        <strong>{view.issueKey}</strong> {view.summary} <small>({view.status})</small>
-      </p>
+    <PanelShell
+      context="panel"
+      title="Recovery steps from this incident"
+      meta={`${view.issueKey}: ${view.summary}`}
+      actions={
+        view.resolved && view.candidates.length > 0 ? (
+          <RovoAsk
+            label="Propose with Rovo"
+            prompt={`Analyze incident ${view.issueKey} and propose regression tests${pageId ? ` for the runbook ${pageId}` : ''}.`}
+          />
+        ) : undefined
+      }
+    >
       {!view.resolved ? (
-        <p role="status">BLACKOUT proposes tests from resolved incidents. Resolve this incident first.</p>
+        <EmptyState title="Resolve this incident first">
+          <p>BLACKOUT proposes tests from resolved incidents, once the recovery is known.</p>
+        </EmptyState>
       ) : view.candidates.length === 0 ? (
-        <p role="status">
-          No recovery steps found. Document them under a heading such as “Resolution” or “Recovery”, or in a
-          comment that starts with “Recovery:”, then reload.
-        </p>
+        <EmptyState title="No recovery steps found">
+          <p>
+            Document them under a heading such as “Resolution” or “Recovery”, or in a comment that starts with
+            “Recovery:”, then reload.
+          </p>
+        </EmptyState>
       ) : (
         <>
-          <Steps candidates={view.candidates} chosen={chosen} toggle={toggle} />
-          <RunbookChoice value={pageId} onChange={setPageId} />
-          {rovoEnabled && (
-            <p>
+          <p className="bk-counts">
+            <strong>{toReview}</strong> to review, <strong>{drafts}</strong> draft{drafts === 1 ? '' : 's'},{' '}
+            <strong>{approved}</strong> approved. Only approved tests run.
+          </p>
+          <RunbookChoice value={page} onChange={setPage} />
+          <div className="bk-reviews">
+            {visible.map((c) => (
+              <ReviewCard
+                key={c.id}
+                candidate={c}
+                found={found?.get(c.id)}
+                canSave={pageId !== undefined}
+                saved={savedIds.has(c.id)}
+                selected={selected.has(c.id)}
+                onSave={() => saveOne(c)}
+                onEdit={() => {
+                  setEditing({ ids: [c.id] });
+                }}
+                onDismiss={() => {
+                  setDismissed((current) => new Set([...current, c.id]));
+                }}
+                onSelect={(on) => {
+                  setSelected((current) => {
+                    const next = new Set(current);
+                    if (on) next.add(c.id);
+                    else next.delete(c.id);
+                    return next;
+                  });
+                }}
+              />
+            ))}
+          </div>
+          {dismissed.size > 0 && (
+            <button
+              type="button"
+              className="bk-link"
+              onClick={() => {
+                setDismissed(new Set());
+              }}
+            >
+              Show {dismissed.size} hidden step{dismissed.size === 1 ? '' : 's'}
+            </button>
+          )}
+          {selected.size > 1 && (
+            <div className="bk-actions">
               <button
                 type="button"
                 onClick={() => {
-                  askRovo(
-                    `Analyze incident ${view.issueKey} and propose regression tests${pageId ? ` for the runbook ${pageId}` : ''}.`,
-                  );
+                  setEditing({ ids: [...selected] });
                 }}
               >
-                Propose with Rovo
-              </button>{' '}
-              <small>Rovo saves drafts too; you review them the same way.</small>
-            </p>
-          )}
-          {selected.length === 0 ? (
-            <p>Select at least one recovery step.</p>
-          ) : (
-            <CreateTestForm
-              key={[...chosen].sort().join(',')}
-              heading="Draft test from this incident"
-              initial={initial}
-              save={save}
-              onCreated={load}
-            />
-          )}
-          {saved && (
-            <p role="status">
-              Saved as a draft. Approve it on the{' '}
-              <a
-                href="#"
-                onClick={(e) => {
-                  e.preventDefault();
-                  void router.open(`/wiki/pages/viewpage.action?pageId=${saved}`);
-                }}
-              >
-                runbook page
-              </a>{' '}
-              from the BLACKOUT byline; it runs once approved.
-            </p>
+                Draft one test from {selected.size} steps
+              </button>
+            </div>
           )}
         </>
       )}
+      {editing && (
+        <CreateTestForm
+          key={editing.ids.join(',')}
+          heading={`Draft from ${String(chosen.length)} step${chosen.length === 1 ? '' : 's'}`}
+          previewPage={pageId}
+          initial={{
+            title: clip(
+              chosen.length === 1 && chosen[0] ? titleOf(chosen[0].proposal) : `Recovery: ${view.summary}`,
+              MAX_TITLE,
+            ),
+            procedure: clip(chosen.map((c) => c.excerpt).join(' '), MAX_PROCEDURE),
+            rows: chosen.slice(0, MAX_CHECKS).map((c, i) => rowFromProposal(c.proposal, i + 1)),
+          }}
+          save={(fields) => create(fields, editingIds)}
+          onCancel={() => {
+            setEditing(null);
+          }}
+          onCreated={() => {
+            setEditing(null);
+            load();
+          }}
+        />
+      )}
+      {saved && (
+        <p role="status" className="bk-notice">
+          <StatusLight status="pending" />
+          <span>
+            Saved as a draft. Approve it on the{' '}
+            <button type="button" className="bk-link" onClick={pageLink(saved)}>
+              runbook page
+            </button>{' '}
+            from the BLACKOUT byline; it runs once approved.
+          </span>
+        </p>
+      )}
       <LinkedTests view={view} />
-    </main>
+      <p className="bk-footnote">
+        To write a test by hand,{' '}
+        {pageId ? (
+          <button type="button" className="bk-link" onClick={pageLink(pageId)}>
+            open the runbook
+          </button>
+        ) : (
+          'open the runbook'
+        )}{' '}
+        and use the BLACKOUT byline.
+      </p>
+    </PanelShell>
   );
 }

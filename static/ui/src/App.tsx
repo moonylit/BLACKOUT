@@ -1,35 +1,103 @@
 import { invoke, view } from '@forge/bridge';
 import { useEffect, useState } from 'react';
-import { AppInfoSchema, type AppInfo } from '../../../src/domain/appInfo';
+import { AppInfoSchema } from '../../../src/domain/appInfo';
 import { IncidentPanel } from './IncidentPanel';
 import { Overview } from './Overview';
 import { PageView } from './PageView';
+import { ReportScreen } from './report/Report';
+import { Skeleton } from './ui/EmptyState';
 
-type State = { kind: 'loading' } | { kind: 'ready'; moduleType: string; info: AppInfo } | { kind: 'error' };
+type State = { kind: 'loading' } | { kind: 'ready'; moduleType: string } | { kind: 'error' };
+
+const REPORT_PATH = /^\/runbook\/(\d{1,20})\/?$/;
+
+interface MinimalHistory {
+  readonly location: { readonly pathname: string };
+  push(path: string): void;
+  listen(listener: (update: unknown) => void): unknown;
+}
+
+/** The global page: the runbook list, or one runbook's report at /runbook/{pageId}. */
+function GlobalPage() {
+  const [history, setHistory] = useState<MinimalHistory | null>(null);
+  const [path, setPath] = useState('/');
+
+  useEffect(() => {
+    view
+      .createHistory()
+      .then((created) => {
+        const h = created as unknown as MinimalHistory;
+        setHistory(h);
+        setPath(h.location.pathname);
+        // history 4 passes the location, history 5 an update holding it.
+        h.listen((update) => {
+          const next = update as { pathname?: string; location?: { pathname: string } };
+          setPath(next.location?.pathname ?? next.pathname ?? '/');
+        });
+      })
+      .catch(() => {
+        setPath('/');
+      });
+  }, []);
+
+  const open = (to: string) => {
+    if (history) history.push(to);
+    else setPath(to);
+  };
+  const report = REPORT_PATH.exec(path)?.[1];
+  if (report) {
+    return (
+      <ReportScreen
+        key={report}
+        pageId={report}
+        onBack={() => {
+          open('/');
+        }}
+      />
+    );
+  }
+  return (
+    <Overview
+      onOpen={(pageId) => {
+        open(`/runbook/${pageId}`);
+      }}
+    />
+  );
+}
 
 export function App() {
   const [state, setState] = useState<State>({ kind: 'loading' });
 
   useEffect(() => {
-    void view.theme.enable();
     Promise.all([view.getContext(), invoke('getAppInfo')])
       .then(([context, info]) => {
-        setState({
-          kind: 'ready',
-          moduleType: String(context.extension.type),
-          info: AppInfoSchema.parse(info),
-        });
+        AppInfoSchema.parse(info);
+        setState({ kind: 'ready', moduleType: String(context.extension.type) });
       })
       .catch(() => {
         setState({ kind: 'error' });
       });
   }, []);
 
-  if (state.kind === 'loading') return <p>Loading…</p>;
+  if (state.kind === 'loading') {
+    return (
+      <div className="bk-boot">
+        <Skeleton lines={3} />
+      </div>
+    );
+  }
   if (state.kind === 'error')
-    return <p role="alert">BLACKOUT could not load. Reload the page to try again.</p>;
+    return (
+      <p role="alert" className="bk-boot">
+        BLACKOUT could not load. Reload the page to try again.
+      </p>
+    );
   if (state.moduleType === 'confluence:contentBylineItem') return <PageView />;
-  if (state.moduleType === 'confluence:globalPage') return <Overview />;
+  if (state.moduleType === 'confluence:globalPage') return <GlobalPage />;
   if (state.moduleType === 'jira:issuePanel') return <IncidentPanel />;
-  return <p role="alert">BLACKOUT does not support this location.</p>;
+  return (
+    <p role="alert" className="bk-boot">
+      BLACKOUT does not support this location.
+    </p>
+  );
 }

@@ -24,3 +24,7 @@ Thumbs.db
 # Third-party Forge skills (reinstall: forge skills install -a claude codex --scope project)
 .claude/skills/
 .agents/skills/
+
+# Local design tools (skills CLI lock file and project MCP servers)
+skills-lock.json
+.mcp.json

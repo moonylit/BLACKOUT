@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>BLACKOUT preview: widths</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        font:
+          13px system-ui,
+          sans-serif;
+        background: Canvas;
+        color: CanvasText;
+      }
+      .row {
+        display: flex;
+        gap: 24px;
+        align-items: flex-start;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        margin-bottom: 6px;
+        opacity: 0.7;
+      }
+      iframe {
+        border: 1px solid GrayText;
+        height: 1600px;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="row" id="row"></div>
+    <script type="module">
+      // One screen side by side at the byline dialog, issue panel and full page widths.
+      const query = window.location.search;
+      for (const width of [360, 600, 1320]) {
+        const figure = document.createElement('figure');
+        const caption = document.createElement('figcaption');
+        caption.textContent = `${width}px`;
+        const frame = document.createElement('iframe');
+        frame.src = `./index.html${query}`;
+        frame.width = String(width);
+        figure.append(caption, frame);
+        document.getElementById('row').append(figure);
+      }
+    </script>
+  </body>
+</html>

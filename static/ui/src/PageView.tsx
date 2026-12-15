@@ -1,23 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PageState, ResultView, TestView } from '../../../src/domain/records';
 import { describeAssertion } from '../../../src/domain/assertionText';
-import type { TestResult } from '../../../src/domain/schemas';
+import type { PageReport, ResultView, TestView } from '../../../src/domain/records';
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
 import { Remediation } from './Remediation';
-import { askRovo, useRovoEnabled } from './rovoAgent';
+import { coverageSegments, failingResults, firstFailing, headline, requirementText } from './report/model';
+import { openReport } from './report/navigation';
+import { RovoAsk } from './RovoAsk';
+import { AnchorChip } from './ui/AnchorChip';
+import { CheckRow } from './ui/CheckRow';
+import { CoverageStrip } from './ui/CoverageStrip';
+import { EmptyState, Skeleton } from './ui/EmptyState';
+import { Facts } from './ui/Facts';
+import { PanelShell } from './ui/PanelShell';
+import { StatusLight } from './ui/StatusLight';
+import { resultStatus, timeLabel, versionStatus, type Status } from './ui/status';
+import { VersionDots } from './ui/VersionDots';
 
-// Byline view: latest run, Run now, the page's tests, drafts and approval.
-
-const OUTCOME_LABEL: Record<TestResult['outcome'], string> = {
-  PASS: 'PASS',
-  FAIL: 'FAIL',
-  REVIEW_REQUIRED: 'REVIEW REQUIRED',
-};
+// Byline dialog: the latest result in one glance, the failing test and its remediation, then
+// the page's tests, drafts and approval under "Manage tests".
 
 /** What Run now did, when the result alone would not show it. */
 const RUN_NOTICE: Readonly<Record<string, string>> = {
-  EXISTING: 'This page version was already tested with the current tests; showing that result.',
+  EXISTING: 'This version was already evaluated with the current tests; showing that result.',
   SUPERSEDED: 'A newer run already covers this page.',
   SKIPPED: 'Nothing to run: this page has no approved tests, or its content cannot be evaluated.',
   UNAVAILABLE:
@@ -27,89 +32,75 @@ const RUN_NOTICE: Readonly<Record<string, string>> = {
 /** The project of an issue key such as BLK-2, or empty. */
 const projectOf = (keys: readonly string[] | undefined): string => keys?.[0]?.split('-')[0] ?? '';
 
-function attributionText(result: ResultView): string | null {
-  const a = result.attribution;
-  if (!a) return null;
-  return a.status === 'VERIFIED'
-    ? `Changed in page version ${String(a.version)}.`
-    : `Changed after version ${String(a.afterVersion)}, by version ${String(a.byVersion)} (not verified).`;
-}
+const BOX_LABEL: Partial<Record<Status, string>> = {
+  gap: 'Gap: never passed',
+  review: 'Needs review',
+  fail: 'Verified regression',
+};
 
-interface ResultProps {
+function FailingBox({
+  result,
+  test,
+  canRemediate,
+  isNew,
+  onChange,
+}: {
   readonly result: ResultView;
-  readonly title: string;
+  readonly test: TestView | undefined;
   readonly canRemediate: boolean;
-  readonly suggestedProject: string;
+  /** It appeared while this dialog was open. */
+  readonly isNew: boolean;
   readonly onChange: () => void;
-}
-
-function ResultItem({ result, title, canRemediate, suggestedProject, onChange }: ResultProps) {
-  const attribution = attributionText(result);
+}) {
+  const status = resultStatus(result);
+  const failed = result.assertions.filter((a) => a.outcome !== 'PASS');
+  const first = firstFailing(result);
   return (
-    <li>
-      <details>
-        <summary>
-          <strong>{OUTCOME_LABEL[result.outcome]}</strong> {title}{' '}
-          <small>({result.transition.replace('_', ' ')})</small>
-          {result.remediation?.issueKey && <small> · Jira {result.remediation.issueKey}</small>}
-        </summary>
-        <Remediation
-          result={result}
-          canCreate={canRemediate}
-          suggestedProject={suggestedProject}
-          onCreated={onChange}
+    <div className={`bk-mini${isNew ? ' bk-enter' : ''}`}>
+      <StatusLight status={status} label={BOX_LABEL[status] ?? 'Failing'} />
+      <p className="bk-mini__title">{test?.title ?? 'Retired test'}</p>
+      <ul className="bk-mini__checks">
+        {failed.map((a) => {
+          const definition = test?.assertions?.find((d) => d.id === a.id);
+          return <li key={a.id}>{definition ? requirementText(definition) : a.id}</li>;
+        })}
+      </ul>
+      {result.lastPassingVersion !== undefined && (
+        <Facts
+          items={[
+            { label: 'Last passing', value: `v${String(result.lastPassingVersion)}` },
+            ...(first ? [{ label: 'First failing', value: first }] : []),
+          ]}
         />
-        <p>{result.explanation}</p>
-        {attribution && <p>{attribution}</p>}
-        {result.lastPassingVersion !== undefined && (
-          <p>Last passed on version {result.lastPassingVersion}.</p>
-        )}
-        <ul>
-          {result.assertions.map((a) => (
-            <li key={a.id}>
-              {a.id}: {OUTCOME_LABEL[a.outcome]} ({a.reason}){a.detail ? `: ${a.detail}` : ''}
-              {a.matched.map((ref) => (
-                <blockquote key={`m${ref.blockId}`}>
-                  {ref.section && <small>{ref.section}: </small>}
-                  {ref.snippet}
-                </blockquote>
-              ))}
-              {a.negated.map((ref) => (
-                <blockquote key={`n${ref.blockId}`}>
-                  <small>Prohibited: </small>
-                  {ref.snippet}
-                </blockquote>
-              ))}
-            </li>
-          ))}
-        </ul>
-      </details>
-    </li>
+      )}
+      <Remediation
+        result={result}
+        canCreate={canRemediate}
+        suggestedProject={projectOf(test?.sources)}
+        onCreated={onChange}
+      />
+    </div>
   );
 }
 
-function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolean; onChange: () => void }) {
+function DraftApproval({ test, onChange }: { readonly test: TestView; readonly onChange: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const [confirmIncident, setConfirmIncident] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const draft = test.draft;
+  if (!draft) return null;
+  const sourced = draft.sourceCount > 0;
 
-  const sourced = (test.draft?.sourceCount ?? 0) > 0;
-
-  async function act(name: 'approveTest' | 'retireTest') {
+  async function approve() {
     setBusy(true);
     setError(null);
     try {
-      await call(
-        name,
-        name === 'approveTest'
-          ? {
-              testId: test.testId,
-              publishToPageAudience: confirm,
-              ...(sourced ? { publishIncidentContent: confirmIncident } : {}),
-            }
-          : { testId: test.testId },
-      );
+      await call('approveTest', {
+        testId: test.testId,
+        publishToPageAudience: confirm,
+        ...(sourced ? { publishIncidentContent: confirmIncident } : {}),
+      });
       onChange();
     } catch (e) {
       setError(messageOf(e));
@@ -119,74 +110,137 @@ function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolea
   }
 
   return (
-    <li>
-      <strong>{test.title}</strong>{' '}
-      <small>{test.status === 'APPROVED' ? `approved, revision ${String(test.revision)}` : 'draft'}</small>
-      {test.sources && <small> · from incident {test.sources.join(', ')}</small>}
-      {test.procedure && <p>{test.procedure}</p>}
-      {test.draft && canEdit && (
-        <div>
-          <p>Pending draft: {test.draft.procedure}</p>
-          <p>Approving publishes exactly these checks:</p>
-          <ul>
-            {test.draft.assertions.map((a) => (
-              <li key={a.id}>{describeAssertion(a)}</li>
-            ))}
-          </ul>
-          <label>
-            <input
-              type="checkbox"
-              checked={confirm}
-              onChange={(e) => {
-                setConfirm(e.target.checked);
-              }}
-            />{' '}
-            Publish this test's title, procedure and checks to everyone who can view this page
-          </label>
-          {sourced && (
-            <label>
-              <input
-                type="checkbox"
-                checked={confirmIncident}
-                onChange={(e) => {
-                  setConfirmIncident(e.target.checked);
-                }}
-              />{' '}
-              This test was derived from {test.draft.sourceCount} incident(s). Publish that content to the
-              page audience too
-            </label>
-          )}
-          <button
-            type="button"
-            disabled={!confirm || (sourced && !confirmIncident) || busy}
-            onClick={() => void act('approveTest')}
-          >
-            Approve
-          </button>
-        </div>
+    <div className="bk-form bk-form--inset">
+      <p className="bk-caption">Pending draft</p>
+      <p className="bk-plain">{draft.procedure}</p>
+      <p className="bk-muted">Approving publishes exactly these checks:</p>
+      <ul className="bk-mini__checks">
+        {draft.assertions.map((a) => (
+          <li key={a.id}>{describeAssertion(a)}</li>
+        ))}
+      </ul>
+      <label className="bk-confirm">
+        <input
+          type="checkbox"
+          checked={confirm}
+          onChange={(e) => {
+            setConfirm(e.target.checked);
+          }}
+        />
+        <span>Publish this test&apos;s title, procedure and checks to everyone who can view this page</span>
+      </label>
+      {sourced && (
+        <label className="bk-confirm">
+          <input
+            type="checkbox"
+            checked={confirmIncident}
+            onChange={(e) => {
+              setConfirmIncident(e.target.checked);
+            }}
+          />
+          <span>
+            This test was derived from {draft.sourceCount} incident(s). Publish that content to the page
+            audience too
+          </span>
+        </label>
       )}
-      {canEdit && (
-        <button type="button" disabled={busy} onClick={() => void act('retireTest')}>
-          Retire
+      <div className="bk-actions">
+        <button
+          type="button"
+          className="bk-button--primary"
+          disabled={!confirm || (sourced && !confirmIncident) || busy}
+          onClick={() => void approve()}
+        >
+          Approve
         </button>
+      </div>
+      {error && (
+        <p role="alert" className="bk-error">
+          {error}
+        </p>
       )}
-      {error && <p role="alert">{error}</p>}
-    </li>
+    </div>
   );
 }
 
+function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolean; onChange: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function retire() {
+    setBusy(true);
+    setError(null);
+    try {
+      await call('retireTest', { testId: test.testId });
+      onChange();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <CheckRow
+      status={test.status === 'APPROVED' ? 'pass' : 'pending'}
+      title={test.title}
+      note={test.status === 'APPROVED' ? `rev ${String(test.revision)}` : 'Draft'}
+    >
+      {test.sources && (
+        <div className="bk-inline">
+          <span className="bk-muted">From</span>
+          {test.sources.map((key) => (
+            <AnchorChip key={key}>{key}</AnchorChip>
+          ))}
+        </div>
+      )}
+      {test.procedure && <p className="bk-plain">{test.procedure}</p>}
+      <p className="bk-muted bk-flush">
+        Test ID <code>{test.testId}</code>
+      </p>
+      {canEdit && <DraftApproval test={test} onChange={onChange} />}
+      {canEdit && (
+        <div className="bk-actions">
+          <button type="button" className="bk-button--subtle" disabled={busy} onClick={() => void retire()}>
+            Retire
+          </button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="bk-error">
+          {error}
+        </p>
+      )}
+    </CheckRow>
+  );
+}
+
+interface Loaded {
+  readonly report: PageReport;
+  /** Failing tests that were not failing in the report shown before this one. */
+  readonly appeared: ReadonlySet<string>;
+}
+
+const failingIds = (report: PageReport): readonly string[] =>
+  failingResults(report.state).map((r) => r.testId);
+
+function nextLoaded(previous: Loaded | null, report: PageReport): Loaded {
+  const now = failingIds(report);
+  const before = previous ? failingIds(previous.report) : now;
+  return { report, appeared: new Set(now.filter((id) => !before.includes(id))) };
+}
+
 export function PageView() {
-  const [state, setState] = useState<PageState | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const rovoEnabled = useRovoEnabled();
 
   const load = useCallback(() => {
-    call<PageState>('getPageState')
-      .then((s) => {
-        setState(s);
+    call<PageReport>('getPageState')
+      .then((r) => {
+        setLoaded((previous) => nextLoaded(previous, r));
         setError(null);
       })
       .catch((e: unknown) => {
@@ -211,99 +265,155 @@ export function PageView() {
     }
   }
 
-  if (!state) return error ? <p role="alert">{error}</p> : <p>Loading…</p>;
-  const titles = new Map(state.tests.map((t) => [t.testId, t.title]));
-  const sources = new Map(state.tests.map((t) => [t.testId, t.sources]));
-  const run = state.latestRun;
-  return (
-    <main>
-      <h1>Runbook tests</h1>
-      {error && <p role="alert">{error}</p>}
-      {state.runbook?.status && state.runbook.status !== 'ACTIVE' && (
-        <p role="status">Runbook status: {state.runbook.status}</p>
-      )}
-      {run ? (
-        <section aria-label="Latest run">
-          <p>
-            Version {run.pageVersion}: {run.summary.pass} passed, {run.summary.fail} failed,{' '}
-            {run.summary.review} need review
-            {run.summary.regressions > 0 ? `, ${String(run.summary.regressions)} regressed` : ''}.{' '}
-            {run.trigger.replace('_', ' ')} run, {new Date(run.finishedAt).toLocaleString()}.
-          </p>
-          {!run.current && (
-            <p role="status">
-              These results are from before the latest change to the tests or the page. A new run is pending.
-            </p>
-          )}
-          {run.warnings.includes('UNEVALUATED_INCLUDED_CONTENT') && (
-            <p role="status">This page includes content from other pages that was not checked.</p>
-          )}
-          {run.warnings.includes('EVIDENCE_TRIMMED') && (
-            <p role="status">Some evidence was shortened to fit storage limits.</p>
-          )}
-          <ul>
-            {run.results.map((r) => (
-              <ResultItem
-                key={r.testId}
-                result={r}
-                title={titles.get(r.testId) ?? 'Retired test'}
-                canRemediate={state.canEdit && run.current}
-                suggestedProject={projectOf(sources.get(r.testId))}
-                onChange={load}
-              />
-            ))}
-          </ul>
-        </section>
-      ) : (
-        <p>No runs yet.</p>
-      )}
-      <button type="button" onClick={() => void runNow()} disabled={running}>
-        {running ? 'Running…' : 'Run now'}
-      </button>
-      {rovoEnabled && run && (
-        <>
-          {' '}
-          <button
-            type="button"
-            onClick={() => {
-              askRovo(`Explain the BLACKOUT results for runbook ${state.pageId}.`);
-            }}
+  if (!loaded) {
+    return (
+      <PanelShell context="dialog">
+        {error ? (
+          <EmptyState
+            title="Results could not load"
+            tone="error"
+            action={
+              <button type="button" onClick={load}>
+                Try again
+              </button>
+            }
           >
-            Ask Rovo
-          </button>
-        </>
+            <p>{error}</p>
+          </EmptyState>
+        ) : (
+          <Skeleton lines={4} />
+        )}
+      </PanelShell>
+    );
+  }
+
+  const { state, history } = loaded.report;
+  const run = state.latestRun;
+  const tests = new Map(state.tests.map((t) => [t.testId, t]));
+  const failing = failingResults(state);
+  const first = failing[0];
+  const drafts = state.tests.filter((t) => t.status === 'DRAFT').length;
+  const overall: Status = !run ? 'none' : !run.current ? 'pending' : first ? resultStatus(first) : 'pass';
+  const showReport = () => {
+    setError(null);
+    openReport(state.pageId).catch(() => {
+      setError('The full report could not open. Open BLACKOUT from the Confluence apps menu instead.');
+    });
+  };
+
+  return (
+    <PanelShell
+      context="dialog"
+      title={state.runbook?.title ?? 'Runbook tests'}
+      meta={run ? `v${String(run.pageVersion)} evaluated ${timeLabel(run.finishedAt)}` : undefined}
+    >
+      {error && (
+        <p role="alert" className="bk-error">
+          {error}
+        </p>
       )}
-      {notice && <p role="status">{notice}</p>}
-      <section aria-label="Tests">
-        <h2>Tests</h2>
-        {state.tests.length === 0 && <p>No tests for this page yet.</p>}
-        <ul>
-          {state.tests.map((t) => (
-            <TestItem key={t.testId} test={t} canEdit={state.canEdit} onChange={load} />
-          ))}
-        </ul>
-        {state.canEdit &&
-          (creating ? (
-            <CreateTestForm
-              onCreated={() => {
-                setCreating(false);
-                load();
-              }}
+      <div className="bk-summary">
+        <StatusLight
+          status={overall}
+          size="medium"
+          label={run ? `${String(run.summary.pass)}/${String(run.summary.total)} passing` : 'No results yet'}
+        />
+        <p className="bk-summary__sentence">{headline(state)}</p>
+        {run && <CoverageStrip segments={coverageSegments(state)} />}
+      </div>
+      {run?.current &&
+        failing
+          .slice(0, 2)
+          .map((r) => (
+            <FailingBox
+              key={r.testId}
+              result={r}
+              test={tests.get(r.testId)}
+              canRemediate={state.canEdit}
+              isNew={loaded.appeared.has(r.testId)}
+              onChange={load}
             />
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setCreating(true);
-              }}
-            >
-              New test
-            </button>
           ))}
-      </section>
-      <footer>
-        <small>Evaluator {state.evaluatorVersion}</small>
-      </footer>
-    </main>
+      {run?.current && failing.length > 2 && (
+        <p className="bk-muted bk-flush">{failing.length - 2} more in the full report.</p>
+      )}
+      {run?.warnings.includes('UNEVALUATED_INCLUDED_CONTENT') && (
+        <p className="bk-muted">Content included from other pages was not checked.</p>
+      )}
+      {history.versions.length > 0 && (
+        <div className="bk-inline bk-inline--spread">
+          <span className="bk-caption">Last {history.versions.length} versions</span>
+          <VersionDots
+            versions={history.versions.map((v) => ({ version: v.pageVersion, status: versionStatus(v) }))}
+          />
+        </div>
+      )}
+      <div className="bk-actions">
+        {run && (
+          <button type="button" className="bk-button--primary" onClick={showReport}>
+            Open full report
+          </button>
+        )}
+        {run && <RovoAsk prompt={`Explain the BLACKOUT results for runbook ${state.pageId}.`} />}
+        <button type="button" className="bk-button--subtle" onClick={() => void runNow()} disabled={running}>
+          {running ? 'Running…' : 'Run now'}
+        </button>
+      </div>
+      {notice && (
+        <p role="status" className="bk-muted">
+          {notice}
+        </p>
+      )}
+      <details className="bk-disclosure" open={state.tests.length === 0 || undefined}>
+        <summary>
+          Manage tests{' '}
+          <span className="bk-muted">
+            {state.tests.length - drafts} approved{drafts > 0 ? `, ${String(drafts)} draft` : ''}
+          </span>
+        </summary>
+        <div className="bk-disclosure__body">
+          {state.tests.length === 0 && (
+            <EmptyState title="No tests for this page yet">
+              <p>
+                Write a test by hand, or open a resolved incident in Jira and turn its recovery steps into
+                tests.
+              </p>
+            </EmptyState>
+          )}
+          {state.tests.length > 0 && (
+            <ul className="bk-checks">
+              {state.tests.map((t) => (
+                <TestItem key={t.testId} test={t} canEdit={state.canEdit} onChange={load} />
+              ))}
+            </ul>
+          )}
+          {state.canEdit &&
+            (creating ? (
+              <CreateTestForm
+                previewPage={state.pageId}
+                onCancel={() => {
+                  setCreating(false);
+                }}
+                onCreated={() => {
+                  setCreating(false);
+                  load();
+                }}
+              />
+            ) : (
+              <div className="bk-actions">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreating(true);
+                  }}
+                >
+                  Write a test
+                </button>
+              </div>
+            ))}
+        </div>
+      </details>
+      <p className="bk-footnote">Evaluator {state.evaluatorVersion}</p>
+    </PanelShell>
   );
 }
