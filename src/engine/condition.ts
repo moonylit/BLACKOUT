@@ -3,7 +3,7 @@ import type { Block } from './adf';
 import { comparatorAt, parseQuantities, type QuantityUnit, type StatedComparator } from './quantity';
 import { findPhrase, tokenize, type Span } from './text';
 
-// Condition scopes (H1): which condition governs a piece of evidence, and whether it is the
+// Condition scopes: which condition governs a piece of evidence, and whether it is the
 // condition an assertion is limited to. Only simple conditions are supported: a subject, an
 // optional comparison with one quantity, "unless" and "otherwise". Anything else is UNCERTAIN.
 

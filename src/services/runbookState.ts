@@ -3,7 +3,7 @@ import { TransientError } from './errors';
 import type { Store } from './store';
 import { suiteRevisionOf } from './suite';
 
-// The mutable state of a runbook and the only ways it changes (H3). Every write replaces the
+// The mutable state of a runbook and the only ways it changes. Every write replaces the
 // whole runbook conditionally on the `updatedAt` that was read, so concurrent writers never
 // overwrite each other's fields; the loser re-reads and re-applies its change. The changes
 // themselves are monotonic: the suite sequence only grows, the published run only moves to a
@@ -28,7 +28,7 @@ const sameMember = (m: SuiteMember, r: { testId: string; revision: number }): bo
 /**
  * Health of the current suite from a run. Only results for current members at the same revision
  * count; members the run did not evaluate are pending (counted in `total` only). Retired tests
- * never count (H5).
+ * never count.
  */
 export function healthOf(suite: readonly SuiteMember[], run: TestRun | undefined): Health {
   const health = { ...EMPTY_HEALTH, total: suite.length };
@@ -73,7 +73,7 @@ export function withStatus(runbook: Runbook, status: Runbook['status'], observed
 }
 
 /**
- * Publishes a run (H4): moves the runbook to it if it is the newest run of the epoch, and marks
+ * Publishes a run: moves the runbook to it if it is the newest run of the epoch, and marks
  * the page active if reading it succeeded more recently than any other observation. Publishing
  * the already published run again repairs its health. Null when nothing changes.
  */
@@ -110,7 +110,7 @@ export function withRun(
   return changed ? next : null;
 }
 
-/** Starts a new epoch after the page's version history was rewritten (H8). */
+/** Starts a new epoch after the page's version history was rewritten. */
 export function withNewEpoch(runbook: Runbook, suite: readonly SuiteMember[]): Runbook {
   const next: Runbook = {
     ...runbook,

@@ -5,7 +5,7 @@ import { runPage } from '../services/runs';
 import { runDeps } from '../services/runtime';
 
 // Consumer: one run per job, as the app. Transient Confluence errors, lost storage races and
-// versions not yet visible are retried by the queue (M6); other errors are retried by the platform.
+// versions not yet visible are retried by the queue; other errors are retried by the platform.
 
 const DEFAULT_RETRY_SECONDS = 60;
 

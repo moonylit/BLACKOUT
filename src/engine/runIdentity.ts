@@ -1,8 +1,8 @@
 // Run identity (D-017): the run key decides whether a run already exists; the run order
 // decides which run is the latest for a page. Pure and deterministic.
 // The key includes the suite sequence, so returning to an earlier suite (A → A+B → A) makes a
-// new run instead of reusing one that was never the latest (H5). The epoch changes when the
-// page's version history was rewritten (H8); it leads the order, so a new epoch always sorts
+// new run instead of reusing one that was never the latest. The epoch changes when the
+// page's version history was rewritten; it leads the order, so a new epoch always sorts
 // above every earlier run, including orders stored before epochs existed (they start with a digit).
 
 const NUMERIC_ID = /^\d+$/;

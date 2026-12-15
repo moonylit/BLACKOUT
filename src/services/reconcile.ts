@@ -2,7 +2,7 @@ import type { RunJob } from '../domain/pageEvent';
 import type { Runbook } from '../domain/records';
 import type { Store } from './store';
 
-// Reconciliation (M6, ARCHITECTURE §7.1): missed page events, approvals whose run was never
+// Reconciliation (ARCHITECTURE §7.1): missed page events, approvals whose run was never
 // queued, runs stored without publication and pages whose access was restored all converge on
 // the next sweep, because a run repairs whatever is incomplete and is a no-op otherwise.
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { FakeKvs } from '../../test/fakes/fakeKvs';
 
-// Page events reach every runbook that can recover, not only active ones (M6).
+// Page events reach every runbook that can recover, not only active ones.
 
 const enqueued: unknown[] = [];
 vi.mock('../services/runtime', () => ({

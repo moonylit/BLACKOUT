@@ -77,7 +77,7 @@ const latestRunOf = (store: Store, runbook: Runbook): Promise<TestRun | undefine
   runbook.latestRunKey ? store.getRun(runbook.latestRunKey) : Promise.resolve(undefined);
 
 /**
- * Commits a test change together with the runbook's new suite (H3, H4): one transaction, retried
+ * Commits a test change together with the runbook's new suite: one transaction, retried
  * while only the runbook moved. `change` returns the new suite, or null if the runbook already
  * has it. A conflict on the test itself is reported to the user.
  */
@@ -238,7 +238,7 @@ export async function approveTest(
   if (!draft || testCase.status === 'RETIRED')
     throw new ServiceError('CONFLICT', 'There is nothing to approve.');
   if (draft.sources.length > 0) {
-    // Incident-derived content needs source-level access and its own confirmation (D-019, M9).
+    // Incident-derived content needs source-level access and its own confirmation (D-019).
     if (!(await canSeeSources(access, draft))) {
       throw new ServiceError('FORBIDDEN', 'You need access to every source incident to approve this test.');
     }
@@ -327,7 +327,7 @@ export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId:
     access.canEdit(pageId),
   ]);
   const suite = runbook ? await suiteMembers(deps.store, runbook) : [];
-  // The index may lag (H6): suite members it does not show yet are read directly.
+  // The index may lag: suite members it does not show yet are read directly.
   const missing = suite.filter((m) => !listed.some((t) => t.testId === m.testId));
   const direct = await Promise.all(missing.map((m) => deps.store.getTestCase(m.testId)));
   const heads = [...listed, ...direct.filter((t): t is TestCase => t !== undefined)];
@@ -424,7 +424,7 @@ function withoutEditor(result: TestResult): ResultView {
 }
 
 /**
- * The published run as the page view shows it (H5, H8): results of retired or replaced tests are
+ * The published run as the page view shows it: results of retired or replaced tests are
  * left out, and evidence is shown only when the run evaluated the content the user is viewing now
  * (`verified`: same version and same content). The editor is never shown.
  */

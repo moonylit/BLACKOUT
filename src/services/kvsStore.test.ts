@@ -50,7 +50,7 @@ const ranRun = (outcome: Awaited<ReturnType<typeof runPage>>): TestRun => {
   return outcome.run;
 };
 
-describe('concurrent writes to one runbook (H3)', () => {
+describe('concurrent writes to one runbook', () => {
   test('a suite change racing a run publication keeps both', async () => {
     const { authoring, run } = deps();
     await addTest(authoring, 0);
@@ -116,7 +116,7 @@ describe('concurrent writes to one runbook (H3)', () => {
   });
 });
 
-describe('index delays (H6)', () => {
+describe('index delays', () => {
   test('a lagging test index never drops an approved test from a run', async () => {
     const { authoring, run } = deps();
     await addTest(authoring, 0);
@@ -137,7 +137,7 @@ describe('index delays (H6)', () => {
   });
 });
 
-describe('partial failures converge on retry (H4)', () => {
+describe('partial failures converge on retry', () => {
   test('an approval whose response was lost succeeds on retry, once', async () => {
     const { authoring } = deps();
     const testId = await addTest(authoring, 0, false);
@@ -163,7 +163,7 @@ describe('partial failures converge on retry (H4)', () => {
   });
 });
 
-describe('pagination (M5)', () => {
+describe('pagination', () => {
   test('pages with more tests than one query page are read completely', async () => {
     const { authoring } = deps();
     await addTest(authoring, 0, false);

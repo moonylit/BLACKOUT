@@ -37,10 +37,10 @@ Five equally weighted criteria; technical implementation is the first tie-breake
 ## Platform and cost
 | Item | Status |
 | --- | --- |
-| Shared installation ID across Confluence (required) and Jira (optional) | Verified in docs; shared storage to be proven (F1) |
+| Shared installation ID across Confluence (required) and Jira (optional) | Verified in docs and on the development site (ARCHITECTURE §13, F1) |
 | No payment method needed within free thresholds | Verified (developer-space billing docs); stay within them (D-016) |
 | No Forge LLM or other paid capability | D-006, D-016 |
-| Runs on Atlassian (no egress) | Planned (F8) |
+| Runs on Atlassian (no egress) | Eligible: `forge eligibility` passes for the development deployment (ARCHITECTURE §13, F8) |
 | Rovo agent follows Atlassian Acceptable Use Policy | Agent rules in ARCHITECTURE §8 |
 
 ## Before submitting

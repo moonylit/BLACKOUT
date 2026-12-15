@@ -1,7 +1,7 @@
 import type { ActionMatch, Assertion, CommandMatch, Scope } from './schemas';
 
 // Plain-language rendering of a stored assertion, field by field, so an approver sees exactly
-// what will be checked (M7). Every field that affects evaluation appears in the text.
+// what will be checked. Every field that affects evaluation appears in the text.
 
 const quote = (s: string): string => `"${s}"`;
 

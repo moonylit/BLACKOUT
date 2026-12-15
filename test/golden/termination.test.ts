@@ -3,7 +3,7 @@ import { TestRevisionSchema } from '../../src/domain/schemas';
 import { doc, h, p, type Node } from '../fixtures/adf';
 import { evaluateBounded } from '../support/bounded';
 
-// H9: every evaluation must terminate quickly, whatever the page contains. Each case runs in a
+// Every evaluation must terminate quickly, whatever the page contains. Each case runs in a
 // worker that is killed at the deadline; start-up is allowed separately (support/bounded.ts).
 
 const DEADLINE_MS = 5000;

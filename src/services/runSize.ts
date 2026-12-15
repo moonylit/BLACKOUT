@@ -2,7 +2,7 @@ import type { TestRun } from '../domain/records';
 import type { AssertionResult, BlockRef, TestResult } from '../domain/schemas';
 
 // Keeps a stored run under the Custom Entity Store object limit (240 KiB) with room to spare
-// (M5). Outcomes, reasons and transitions are always kept; evidence is trimmed step by step,
+//. Outcomes, reasons and transitions are always kept; evidence is trimmed step by step,
 // and the run says so with an EVIDENCE_TRIMMED warning.
 
 export const MAX_RUN_BYTES = 200_000;

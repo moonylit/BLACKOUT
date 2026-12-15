@@ -174,7 +174,7 @@ resolver.define('createTest', (request: Request) =>
 
 /**
  * Queues a run after a suite change. The change is already committed, so a failure here does not
- * fail the request: the hourly reconciliation runs the page instead (H4).
+ * fail the request: the hourly reconciliation runs the page instead.
  */
 async function queueTestChange(pageId: string): Promise<boolean> {
   try {

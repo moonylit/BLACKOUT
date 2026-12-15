@@ -18,12 +18,11 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# Local agent state
-.claude/settings.local.json
-
-# Third-party Forge skills (reinstall: forge skills install -a claude codex --scope project)
-.claude/skills/
-.agents/skills/
+# Local development tooling (editor, agent and MCP configuration stays on each machine)
+.claude/
+.codex/
+CLAUDE.md
+.agents/
 
 # Local design tools (skills CLI lock file and project MCP servers)
 skills-lock.json

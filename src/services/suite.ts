@@ -4,7 +4,7 @@ import { TransientError } from './errors';
 import type { Store } from './store';
 
 // The approved suite of a page and its identity (ARCHITECTURE §5: suite, suiteRevision, suiteSeq).
-// The runbook holds the suite; revisions are read directly, never through an index (H6).
+// The runbook holds the suite; revisions are read directly, never through an index.
 
 const SUITE_HASH_CHARS = 32;
 /** A snapshot that cannot be completed yet; retried later rather than run partially. */
