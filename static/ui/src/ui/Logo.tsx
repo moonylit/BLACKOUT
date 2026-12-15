@@ -1,5 +1,5 @@
 // The BLACKOUT mark: the amber B monogram and the spaced wordmark. Its amber is the one colour
-// that is not a design token. In light mode the mark sits on a neutral ground for contrast.
+// that is not a design token. The mark has no ground; the wordmark follows the host theme.
 
 const AMBER = '#F5A524';
 const MONOGRAM =
@@ -12,9 +12,8 @@ interface Props {
 export function Logo({ wordmark = true }: Props) {
   return (
     <span className="bk-logo">
-      {/* The artwork's own 100-unit grid, cropped to the letter so it stays legible when small. */}
-      <svg className="bk-logo__mark" viewBox="11.5 10 80 80" width="24" height="24" aria-hidden="true">
-        <rect x="11.5" y="10" width="80" height="80" className="bk-logo__ground" />
+      {/* The artwork's own 100-unit grid, cropped to the letter's edges. */}
+      <svg className="bk-logo__mark" viewBox="23 18 57 64" width="18" height="20" aria-hidden="true">
         <path d={MONOGRAM} fill={AMBER} fillRule="evenodd" />
       </svg>
       {wordmark && <span className="bk-logo__word">BLACKOUT</span>}
