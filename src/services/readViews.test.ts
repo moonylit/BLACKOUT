@@ -125,18 +125,20 @@ describe('previewChecks', () => {
 
 describe('bylineProperties', () => {
   test('keeps the static byline for users who cannot view the page', async () => {
-    const { store } = await approved();
-    expect(await bylineProperties(store, fakeAccess('eve', { view: false }), PAGE)).toEqual({});
+    const { store, pages } = await approved();
+    expect(await bylineProperties(store, pages, fakeAccess('eve', { view: false }), PAGE)).toEqual({});
   });
 
   test('invites setup on a page without approved tests', async () => {
     const store = new MemoryStore();
-    expect(await bylineProperties(store, fakeAccess('alice'), PAGE)).toMatchObject({ title: 'Set up tests' });
+    expect(await bylineProperties(store, new FakePages(PAGE), fakeAccess('alice'), PAGE)).toMatchObject({
+      title: 'Set up tests',
+    });
   });
 
   test('shows passing counts for the version being viewed', async () => {
-    const { store } = await approved();
-    expect(await bylineProperties(store, fakeAccess('alice'), PAGE)).toMatchObject({
+    const { store, pages } = await approved();
+    expect(await bylineProperties(store, pages, fakeAccess('alice'), PAGE)).toMatchObject({
       title: 'Tests 1/1',
       icon: 'resource:ui;byline/pass.svg',
     });
@@ -146,14 +148,14 @@ describe('bylineProperties', () => {
     const { store, pages, runs } = await approved();
     pages.publish(PAYMENTS_VERSIONS.v2, 'mallory');
     await runPage(runs, PAGE, 'EVENT');
-    const props = await bylineProperties(store, fakeAccess('alice', { version: 2 }), PAGE);
+    const props = await bylineProperties(store, pages, fakeAccess('alice', { version: 2 }), PAGE);
     expect(props).toMatchObject({ title: 'Tests 0/1', icon: 'resource:ui;byline/fail.svg' });
     expect(props.tooltip).toContain('1 approved test failing');
   });
 
   test('reports results as pending when the viewed version has not been evaluated', async () => {
-    const { store } = await approved();
-    expect(await bylineProperties(store, fakeAccess('alice', { version: 2 }), PAGE)).toMatchObject({
+    const { store, pages } = await approved();
+    expect(await bylineProperties(store, pages, fakeAccess('alice', { version: 2 }), PAGE)).toMatchObject({
       title: 'Tests pending',
       tooltip: 'Results pending for version 2',
     });

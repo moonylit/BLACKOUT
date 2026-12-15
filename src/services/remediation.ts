@@ -237,14 +237,15 @@ export async function createRemediation(
 
 /**
  * The page version at which this run shows a regression's test recovered, if it does. A pass shows
- * it at the run's own version. A failure shows it only through verified continuity: a later
- * episode whose last passing version lies after the regression means the test passed there, even
+ * it at the run's own version. A failure or review shows it only through verified continuity: a
+ * later episode whose last passing version lies after the regression means the test passed there, even
  * though that version was never evaluated on its own. Otherwise nothing is guessed.
  */
 function recoveredVersion(record: Remediation, run: TestRun): number | undefined {
   const result = run.results.find((r) => r.testId === record.testId);
   if (result?.outcome === 'PASS') return run.pageVersion > record.pageVersion ? run.pageVersion : undefined;
-  const passedAt = result?.outcome === 'FAIL' ? result.lastPassingVersion : undefined;
+  // A failure or a review: neither is a pass, but either carries the verified last passing version.
+  const passedAt = result?.lastPassingVersion;
   return passedAt !== undefined && passedAt > record.pageVersion ? passedAt : undefined;
 }
 
