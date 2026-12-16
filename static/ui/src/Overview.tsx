@@ -12,26 +12,9 @@ import { VersionDots } from './ui/VersionDots';
 // Global page: every runbook the user can view, like a CI dashboard, with the recent runs, and
 // the resolved incidents tests can be made from. Columns show only what the resolvers return.
 
-interface DemoResult {
-  readonly created: readonly string[];
-  readonly existing: number;
-  readonly unresolved: readonly string[];
-}
-
-function demoMessage(result: DemoResult): string {
-  const parts = [
-    result.created.length > 0 ? `Created ${result.created.join(', ')}.` : 'No new incidents were needed.',
-    `${String(result.existing)} already existed.`,
-  ];
-  if (result.unresolved.length > 0) {
-    parts.push(`Resolve ${result.unresolved.join(', ')} by hand: the workflow has no transition to Done.`);
-  }
-  return parts.join(' ');
-}
-
 /** Resolved incidents of a project, opened in Jira to make tests from them. */
 function Incidents() {
-  const [projectKey, setProjectKey] = useState('BLK');
+  const [projectKey, setProjectKey] = useState('');
   const [items, setItems] = useState<IncidentListItem[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,12 +34,6 @@ function Incidents() {
     run(async () => {
       setItems(await call<IncidentListItem[]>('listIncidents', { projectKey }));
     });
-  const createDemo = () =>
-    run(async () => {
-      setMessage(demoMessage(await call<DemoResult>('createDemoIncidents', { projectKey })));
-      setItems(await call<IncidentListItem[]>('listIncidents', { projectKey }));
-    });
-
   return (
     <section className="bk-section" aria-labelledby="bk-incidents">
       <h2 id="bk-incidents" className="bk-heading">
@@ -76,11 +53,8 @@ function Incidents() {
             }}
           />
         </label>
-        <button type="button" disabled={busy} onClick={() => void list()}>
+        <button type="button" disabled={busy || !projectKey.trim()} onClick={() => void list()}>
           Show incidents
-        </button>
-        <button type="button" className="bk-button--subtle" disabled={busy} onClick={() => void createDemo()}>
-          Create demo incidents
         </button>
       </div>
       {message && (

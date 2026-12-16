@@ -122,6 +122,7 @@ export interface PageAccess {
   canView(pageId: string): Promise<boolean>;
   /** The current version the user can view, or undefined when they cannot view the page. */
   viewedVersion(pageId: string): Promise<number | undefined>;
+  viewedTitle?(pageId: string): Promise<string | undefined>;
   canEdit(pageId: string): Promise<boolean>;
   /** Whether the user can browse every listed Jira issue (source-level access to incident drafts). */
   canBrowseIssues(issueIds: readonly string[]): Promise<boolean>;
@@ -138,6 +139,7 @@ const CommentIdentitySchema = z.object({ id: z.string() });
 const ISSUE_CHECK_CONCURRENCY = 5;
 const ViewedPageSchema = z.object({
   id: z.string(),
+  title: z.string().optional(),
   version: z.object({ number: z.number().int().positive() }),
   _links: z.object({ base: z.string().optional() }).optional(),
 });
@@ -221,6 +223,7 @@ export function userAccess(accountId: string, wait: Wait = realWait): PageAccess
   };
   const views = new Map<string, Promise<number | undefined>>();
   const sites = new Map<string, string>();
+  const titles = new Map<string, string>();
   const viewed = (pageId: string): Promise<number | undefined> => {
     const hit = views.get(pageId);
     if (hit) return hit;
@@ -231,6 +234,7 @@ export function userAccess(accountId: string, wait: Wait = realWait): PageAccess
         const parsed = ViewedPageSchema.safeParse(await res.json().catch(() => null));
         if (!parsed.success || parsed.data.id !== pageId) throw new TransientError(BAD_RESPONSE);
         version = parsed.data.version.number;
+        if (parsed.data.title) titles.set(pageId, parsed.data.title);
         const site = httpsOrigin(parsed.data._links?.base);
         if (site) sites.set(pageId, site);
         return true;
@@ -244,6 +248,7 @@ export function userAccess(accountId: string, wait: Wait = realWait): PageAccess
   return {
     accountId,
     viewedVersion: (pageId) => viewed(pageId),
+    viewedTitle: async (pageId) => ((await viewed(pageId)) === undefined ? undefined : titles.get(pageId)),
     canView: async (pageId) => (await viewed(pageId)) !== undefined,
     siteUrl: async (pageId) => ((await viewed(pageId)) === undefined ? undefined : sites.get(pageId)),
     canEdit: (pageId) =>

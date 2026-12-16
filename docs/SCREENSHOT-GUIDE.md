@@ -11,7 +11,7 @@ The README uses six genuine screenshots. Until each one is captured from a real 
 | Crop | 16:10 for full-page shots. Dialogs and panels may be cropped tighter, but keep 32 CSS px of surrounding UI on every side so the context is recognisable. |
 | Framing | Plain crop, no device frames, drop shadows, annotations or arrows. The README adds no border, so keep the Atlassian chrome that shows where the screen lives (page title, byline, panel header). |
 | Theme | Light (Atlassian default) for shots 02 to 06. Shot 01 is captured twice, light and dark, and shown with `<picture>`. |
-| Data | Only the fictional payments demo: demo incidents labelled `blackout-demo` and the demo runbook text from the judge walkthrough. |
+| Data | Only the fictional payments demo: the resolved example incident and the demo runbook text from the judge walkthrough. |
 | Privacy | Use a dedicated demo site. Hide or crop out real names, email addresses, avatars of other people, site URLs you don't want public and any notification badges. Do not blur: re-capture with a clean account instead. |
 | Browser | Chrome or Firefox, 100% zoom, no extensions visible, bookmarks bar hidden. |
 | Consistency | Same site, same demo account, same runbook, captured in one session so version numbers line up across shots. |

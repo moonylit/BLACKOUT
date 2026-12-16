@@ -4,6 +4,7 @@ import { PAYMENTS_TESTS, PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
 import type { PageState, TestRun } from '../domain/records';
 import { approveTest, createDraft, pageState, type AuthoringDeps } from './authoring';
 import { ServiceError, TransientError } from './errors';
+import { remediationTicket } from './remediationTicket';
 import {
   createRemediation,
   remediationKey,
@@ -80,7 +81,26 @@ const latestRun = (store: MemoryStore): TestRun => {
 };
 
 describe('createRemediation', () => {
-  test('creates one ticket with the failed requirement, verified evidence, link and correction', async () => {
+  test('a ticket with uncertain attribution describes the version range without claiming verification', async () => {
+    const { store, testId } = await regressed();
+    const run = latestRun(store);
+    const result = run.results.find((r) => r.testId === testId);
+    const revision = await store.getRevision(testId, 1);
+    if (!result || !revision) throw Error('missing regression');
+    const ticket = remediationTicket({
+      pageId: PAGE,
+      title: 'Recovery',
+      revision,
+      pageVersion: 3,
+      evaluatorVersion: run.evaluatorVersion,
+      result: { ...result, attribution: { status: 'UNVERIFIED', afterVersion: 1, byVersion: 3 } },
+    });
+    const text = JSON.stringify(ticket.description);
+    expect(text).toContain('Evaluation results');
+    expect(text).toContain('after version 1, by version 3 (not verified)');
+    expect(text).not.toContain('Verified evidence');
+  });
+  test('creates one ticket with the failed requirement, evaluation results, link and correction', async () => {
     const { store, deps, editor, input, testId } = await regressed();
     const { jira, created } = fakeJira();
     const outcome = await createRemediation(deps, editor, jira, PAGE, input, SITE);
@@ -94,6 +114,8 @@ describe('createRemediation', () => {
     expect(issue.labels).toContain(`blackout-${key.slice(0, 12)}`);
     expect(issue.summary).toContain(PAYMENTS_TESTS[0]?.title);
     const text = JSON.stringify(issue.description);
+    expect(text).toContain('Evaluation results');
+    expect(text).not.toContain('Verified evidence');
     expect(text).toContain(PAYMENTS_TESTS[0]?.procedure);
     expect(text).toContain('NOT_FOUND');
     expect(text).toContain('version 2');

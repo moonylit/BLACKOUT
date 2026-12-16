@@ -56,7 +56,7 @@ Never claim absolute originality. Never claim that passing tests guarantee succe
 - Evidence traceability and run history.
 - Native Atlassian UI in Confluence and Jira.
 - Deduplicated Jira remediation tasks.
-- One-click, idempotent demo setup with safe cleanup.
+- Use existing resolved Jira incidents for demonstrations.
 - Reliable installation.
 
 ### P1 — after P0 is complete

@@ -233,7 +233,7 @@ modules:
         before saving. If it returns chooseRunbook, ask which runbook they mean.
       conversationStarters:
         - Analyze this incident and propose regression tests
-        - Is our payments recovery runbook healthy?
+        - Are all approved tests passing for this runbook?
         - What broke in this runbook, and when did it stop passing?
         - What should I change in the runbook to fix this regression?
         - Is there already a remediation ticket for this regression?
@@ -254,7 +254,7 @@ modules:
           title: Incident key
           type: string
           required: false
-          description: Key of the incident, such as BLK-12. Not needed when the user is viewing the incident.
+          description: Key of the incident, such as OPS-12. Not needed when the user is viewing the incident.
     - key: propose-tests
       name: Propose a regression test
       function: rovo-propose-tests
@@ -267,7 +267,7 @@ modules:
           title: Incident key
           type: string
           required: false
-          description: Key of the incident, such as BLK-12. Not needed when the user is viewing the incident.
+          description: Key of the incident, such as OPS-12. Not needed when the user is viewing the incident.
         page:
           title: Runbook page
           type: string
@@ -318,10 +318,16 @@ modules:
           required: false
           description: A test ID or title words, to report only that test.
   consumer:
+    - key: privacy-consumer
+      queue: privacy
+      function: privacy
     - key: page-runs-consumer
       queue: page-runs
       function: page-runs
   function:
+    - key: privacy
+      handler: handlers/privacy.handler
+      timeoutSeconds: 300
     - key: ui
       handler: handlers/ui.handler
     - key: byline-status
@@ -347,10 +353,11 @@ permissions:
   # Only what current code uses (ARCHITECTURE §3 lists the feature that adds each other scope).
   scopes:
     - storage:app
+    - report:personal-data
     - read:page:confluence
     - read:confluence-content.permission
     - read:confluence-content.summary
-    # Incidents are read as the user (extraction, source checks); demo incidents are created as the user.
+    # Incidents are read as the user (extraction, source checks); only confirmed remediation tickets are created as the user.
     - read:jira-work
     - write:jira-work
   content:

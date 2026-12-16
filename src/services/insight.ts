@@ -38,7 +38,8 @@ export async function visibleRunbooks(store: Store, access: PageAccess): Promise
     const result = await store.listRunbooks(cursor);
     const visible = await mapLimit(result.runbooks, PERMISSION_CONCURRENCY, (r) => access.canView(r.pageId));
     for (const [i, { pageId, title, status, health }] of result.runbooks.entries()) {
-      if (visible[i] && listed.length < MAX_LISTED_RUNBOOKS) listed.push({ pageId, title, status, health });
+      if (visible[i] && listed.length < MAX_LISTED_RUNBOOKS)
+        listed.push({ pageId, title: (await access.viewedTitle?.(pageId)) ?? title, status, health });
     }
     cursor = result.cursor;
     if (!cursor) break;

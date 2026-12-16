@@ -6,14 +6,12 @@ import { RESTART_COMMAND } from './paymentsRunbook';
 // (impact notes, logs, timeline comments) so extraction is exercised honestly.
 
 export interface DemoIncident {
-  /** Stable slug, stored as the label `blackout-demo-<slug>` so setup never creates it twice. */
+  /** Stable identifier for extraction fixtures. */
   readonly slug: string;
   readonly summary: string;
   readonly description: Node;
   readonly comments: readonly Node[];
 }
-
-export const DEMO_LABEL = 'blackout-demo';
 
 export const DEMO_INCIDENTS: readonly DemoIncident[] = [
   {

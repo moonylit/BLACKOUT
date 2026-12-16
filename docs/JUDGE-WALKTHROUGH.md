@@ -1,6 +1,6 @@
 # BLACKOUT: judge installation and demonstration walkthrough
 
-About 15 minutes. Every button label, permission and outcome below comes from the code at `moonylit/BLACKOUT` main `82db670`, and the outcomes were reproduced by running the evaluator against this runbook text.
+Allow about 15 minutes. Use a test project and a Confluence space where you can safely edit a fictional runbook.
 
 ---
 
@@ -11,7 +11,7 @@ About 15 minutes. Every button label, permission and outcome below comes from th
 | A Confluence Cloud and Jira Cloud site where you are **site admin** | To install the app and grant it space access |
 | **Rovo** enabled on the site (optional) | Only for the BLACKOUT agent and **Propose with Rovo**. Everything else works without it; **Ask Rovo** then lets you copy the prompt instead. |
 | A Confluence space you can administer | To give the app the Viewer role and create the runbook |
-| A Jira project where you can **create issues** (and, ideally, transition them to Done) | Demo incidents and remediation tickets are created as you |
+| A Jira project where you can browse resolved issues and create remediation tickets | To use an existing incident or create and resolve a fictional example |
 
 **Permissions the app checks, for the signed-in user** (every check fails closed):
 
@@ -21,9 +21,9 @@ About 15 minutes. Every button label, permission and outcome below comes from th
 | Write or save a draft test | Edit the page |
 | **Approve** a draft | Edit the page, browse every source incident, and read the incident comments the test came from. You also tick the confirmations. |
 | **Create remediation** | Edit the page, and create issues in the chosen Jira project |
-| **Create demo incidents** | Create issues in the project (plus transition them to Done, so they count as resolved) |
+| **Show incidents** | Browse the issues in the project whose key you enter |
 
-The app's own scopes: `storage:app`, `read:page:confluence`, `read:confluence-content.permission`, `read:confluence-content.summary`, `read:jira-work`, `write:jira-work`. It has no external egress.
+The app's own scopes: `storage:app`, `read:page:confluence`, `read:confluence-content.permission`, `read:confluence-content.summary`, `read:jira-work`, `write:jira-work`. The privacy worker in PR #11 also requires `report:personal-data`. The app has no external egress.
 
 ## 2. Install
 
@@ -31,12 +31,23 @@ The app's own scopes: `storage:app`, `read:page:confluence`, `read:confluence-co
 2. Connect **Jira** to the same installation. Confluence is required; Jira is optional, and is needed for incidents and remediation.
 3. **Give the app read access to the runbook space.** Go to *Space settings → Permissions → Apps* and give **BLACKOUT** the **Viewer** role. Background runs read the page as the app. Without this role the runbook cannot be read, and its tests do not run.
 
-## 3. Create the demo incidents
+## 3. Prepare a resolved incident
 
-1. In Confluence, open *Apps → BLACKOUT*.
-2. Under **Create tests from incidents**, enter your **Jira project key** and click **Create demo incidents**.
-3. Five fictional payments incidents are created, labelled `blackout-demo`, and moved to Done if the workflow allows. Clicking again creates no duplicates.
-4. Click **Show incidents** to list them. **If any are not resolved** (your workflow has no Done transition), resolve *"Payment queue backlog blocked checkout for 40 minutes"* by hand. The panel only proposes tests from resolved incidents.
+Use an existing resolved Jira issue with documented recovery steps. To reproduce the exact example below, reuse **Payment queue backlog blocked checkout for 40 minutes** if present. Otherwise, create one fictional issue with that summary in your Jira test project.
+
+In its description add a **Resolution** heading and a numbered list. Put the command in a code block under step 2.
+
+1. Drain the payment queue so no new transactions are accepted.
+2. Restart the payments deployment:
+   ```bash
+   kubectl rollout restart deploy/payments
+   ```
+
+Add the following comment for the third proposal.
+
+> Recovery: we drained the payment queue before the restart. Restarting first replayed stuck transactions and doubled the backlog.
+
+Mark the example resolved or move it to Done. In Confluence, open *Apps → BLACKOUT*. Enter the Jira project key under **Create tests from incidents** and click **Show incidents**. You can also open the resolved issue directly in Jira. BLACKOUT does not create or transition source incidents.
 
 ## 4. Create the runbook
 
@@ -71,7 +82,7 @@ Publish. The byline under the title shows **Set up tests**.
 
 Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. The **BLACKOUT** panel, *Recovery steps from this incident*, shows three cards, each with its evidence and a **Preview** of whether the runbook contains it.
 
-1. Choose **Payments recovery runbook** as the runbook.
+1. Paste the **Payments recovery runbook** link into **Or a Confluence page link or ID**, or select it if already listed.
 2. **Drain card:** click **Edit**. Shorten the action phrase to `drain the payment queue`. Optionally, add `flush the payment queue` under **Aliases (comma separated)**. Click **Save draft**.
 3. **`kubectl rollout restart deploy/payments` card:** click **Save draft**.
 4. **Third card** ("we drained the payment queue before the restart", from a comment): click **Not this step**. Its wording is not in the runbook.

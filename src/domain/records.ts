@@ -64,7 +64,7 @@ export const DraftSchema = z.object({
   assertions: AssertionListSchema,
   sources: z.array(SourceRefSchema).max(10),
   origin: z.enum(['EXTRACTED', 'ROVO', 'MANUAL']),
-  authoredBy: AccountIdSchema,
+  authoredBy: AccountIdSchema.optional(),
   createdAt: IsoSchema,
 });
 export type Draft = z.infer<typeof DraftSchema>;
@@ -78,7 +78,7 @@ export const TestCaseSchema = z.object({
   /** Latest approved revision; 0 while the test has never been approved. */
   revision: z.number().int().nonnegative(),
   draft: DraftSchema.optional(),
-  createdBy: AccountIdSchema,
+  createdBy: AccountIdSchema.optional(),
   createdAt: IsoSchema,
   updatedAt: IsoSchema,
 });

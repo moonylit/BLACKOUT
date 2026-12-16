@@ -210,7 +210,7 @@ TypeScript in strict mode across backend and UI. Every resolver payload, event, 
 - **No stale overwrites.** One run at a time per page, idempotent run keys and conditional writes. An older or duplicate event never replaces a newer result.
 - **Freshness, not version numbers.** A result is shown as current only if the page content at that version still matches the run's content hash. Rewritten history starts a new epoch.
 - **One ticket per regression.** A remediation is claimed with a create-if-absent write before Jira is called, so repeated or concurrent clicks return the same ticket.
-- **Data minimisation.** No full page or incident text is stored, only short snippets, hashes and identifiers. Logs carry IDs and reason codes.
+- **Data minimisation.** BLACKOUT retains approved procedures and checks, source references, evaluation results and account-linked activity. It does not store entire pages or incidents. See the [privacy process](ARCHITECTURE.md#51-privacy-processing-d-034) for reporting and historical redaction limits.
 - **Bounded work.** A termination suite runs pathological pages in a worker that is stopped after five seconds.
 
 ### Release status
@@ -220,7 +220,7 @@ TypeScript in strict mode across backend and UI. Every resolver payload, event, 
 | Production | **2.0.0** |
 | Development | 7.0.0 |
 | Application tests, main | **479 passing**, including golden, adversarial and termination suites |
-| Privacy work | In [PR #11](https://github.com/moonylit/BLACKOUT/pull/11), not merged and not part of the production release. 495 application tests pass on that branch. |
+| Privacy work | In [PR #11](https://github.com/moonylit/BLACKOUT/pull/11), not merged and not part of the production release. 497 application tests pass on that branch. |
 | Tooling tests | 12, for a developer script. Separate from the application tests. |
 | Runs on Atlassian | Production and development eligibility independently verified |
 | Live checks passed | Privacy API reporting. Incident-derived approval and both publication safeguards, in a synthetic verification. Rovo prompt-injection resistance, in the tested scenario. Additional remediation controls. |
@@ -239,7 +239,7 @@ You need a Confluence and Jira Cloud site where you are an administrator. Rovo i
 
 1. Open the installation link (coming soon) <!-- PLACEHOLDER: production installation link -->. Choose your site and install into **Confluence**, then connect **Jira** to the same installation.
 2. In the runbook's space, open *Space settings → Permissions → Apps* and give **BLACKOUT** the **Viewer** role. Background runs read the page as the app.
-3. Follow the [judge walkthrough](#judge-walkthrough) to create demo incidents, a runbook and your first tests.
+3. Follow the [judge walkthrough](#judge-walkthrough) to use a resolved Jira incident, create a runbook and approve your first tests.
 
 ### Local development
 
@@ -266,9 +266,9 @@ npm run preview -w static/ui
 
 About 15 minutes on a site with Confluence and Jira. The complete version, with every button label and expected result, is in [`docs/JUDGE-WALKTHROUGH.md`](docs/JUDGE-WALKTHROUGH.md).
 
-1. **Create demo incidents.** In Confluence, open *Apps → BLACKOUT*, enter a Jira project key and click **Create demo incidents**. Five fictional payments incidents are created and resolved.
+1. **Choose a resolved incident.** Use the [fictional example](docs/JUDGE-WALKTHROUGH.md#3-prepare-a-resolved-incident) or an existing incident you can read. In Confluence, open *Apps → BLACKOUT*, enter its Jira project key and click **Show incidents**.
 2. **Create the runbook.** Create a classic page named *Payments recovery runbook* from the [demo runbook text](docs/JUDGE-WALKTHROUGH.md#4-create-the-runbook).
-3. **Turn an incident into tests.** Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. In the BLACKOUT panel, save drafts for the drain step and the `kubectl` restart command, or click **Propose with Rovo**.
+3. **Turn an incident into tests.** Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. In the BLACKOUT panel, paste the runbook link. Edit the drain check to use `drain the payment queue`, then save drafts for that step and the `kubectl` restart command.
 4. **Approve.** On the runbook's **BLACKOUT** byline, review each draft, tick the publication confirmations and click **Approve**. The byline shows **Tests 2/2**.
 5. **Break it.** Delete the drain step and publish, then click **Run now**. The drain test fails as a verified regression.
 6. **Remediate.** Enter a Jira project key, confirm sharing and click **Create remediation**. Clicking again returns the same ticket.
@@ -279,6 +279,7 @@ Try rewording instead of deleting: "Never drain the payment queue" fails as a pr
 
 ## Limitations
 
+- **Currency thresholds.** BLACKOUT supports INR, USD and EUR only. It treats $ as USD and does not convert currencies. Use explicit currency codes when symbols could be ambiguous.
 - **Documentation, not infrastructure.** A pass means the runbook still contains the approved instructions, not that recovery will succeed.
 - **Exact by design.** Matching uses approved wording and aliases, not semantic similarity. Unapproved paraphrases never pass silently.
 - **English cues.** Prohibition, hedge and condition rules are written for English.

@@ -1,7 +1,6 @@
 import api, { route } from '@forge/api';
 import { z } from 'zod';
 import type { IncidentListItem } from '../domain/incidents';
-import { DEMO_INCIDENTS, DEMO_LABEL } from '../demo/incidents';
 import { isTransientStatus, ServiceError, TransientError } from './errors';
 import type { IncidentText } from './extraction';
 import type { RemediationJira } from './remediation';
@@ -56,7 +55,6 @@ const SearchSchema = z.object({
         fields: z.object({
           summary: z.string().default(''),
           resolutiondate: z.string().nullable().optional(),
-          labels: z.array(z.string()).optional(),
         }),
       }),
     )
@@ -167,20 +165,12 @@ export async function listResolvedIncidents(
   }));
 }
 
-// ---------- demo incidents (D-011) ----------
+// ---------- remediation tickets ----------
 
 const IssueTypesSchema = z.object({
   issueTypes: z.array(z.object({ id: z.string(), name: z.string(), subtask: z.boolean().optional() })),
 });
 const CreatedSchema = z.object({ id: z.string(), key: z.string() });
-const TransitionsSchema = z.object({
-  transitions: z.array(
-    z.object({ id: z.string(), to: z.object({ statusCategory: z.object({ key: z.string() }).optional() }) }),
-  ),
-});
-
-/** Preferred issue types for an incident, in order; otherwise the first standard type. */
-const INCIDENT_TYPES = ['incident', 'bug', 'task'];
 /** Preferred issue types for a remediation ticket. */
 const REMEDIATION_TYPES = ['task', 'bug'];
 
@@ -210,67 +200,6 @@ const post = (requester: JiraRequester, path: ReturnType<typeof route>, body: un
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(body),
   });
-
-/** Moves an issue to a Done-category status; false when its workflow offers none. */
-async function resolve(requester: JiraRequester, issueId: string): Promise<boolean> {
-  const res = await requester.requestJira(route`/rest/api/3/issue/${issueId}/transitions`);
-  if (!res.ok) return false;
-  const done = (await json(res, TransitionsSchema)).transitions.find(
-    (t) => t.to.statusCategory?.key === 'done',
-  );
-  if (!done) return false;
-  return (
-    await post(requester, route`/rest/api/3/issue/${issueId}/transitions`, { transition: { id: done.id } })
-  ).ok;
-}
-
-export interface DemoIncidentResult {
-  readonly created: readonly string[];
-  readonly existing: number;
-  /** Created but left open because the workflow has no transition to a Done status. */
-  readonly unresolved: readonly string[];
-}
-
-/**
- * Creates the demo incidents that do not exist yet in the project, as the user, and resolves
- * them. Each carries `blackout-demo` and `blackout-demo-<slug>`, so a repeat creates nothing.
- */
-export async function createDemoIncidents(
-  requester: JiraRequester,
-  projectKey: string,
-): Promise<DemoIncidentResult> {
-  const existing = await search(
-    requester,
-    `project = "${projectKey}" AND labels = "${DEMO_LABEL}"`,
-    'labels',
-  );
-  const present = new Set(existing.issues.flatMap((i) => i.fields.labels ?? []));
-  const missing = DEMO_INCIDENTS.filter((d) => !present.has(`${DEMO_LABEL}-${d.slug}`));
-  if (missing.length === 0) return { created: [], existing: DEMO_INCIDENTS.length, unresolved: [] };
-  const issueType = await issueTypeFor(requester, projectKey, INCIDENT_TYPES);
-  const created: string[] = [];
-  const unresolved: string[] = [];
-  for (const demo of missing) {
-    const res = await post(requester, route`/rest/api/3/issue`, {
-      fields: {
-        project: { key: projectKey },
-        issuetype: { id: issueType },
-        summary: demo.summary,
-        description: demo.description,
-        labels: [DEMO_LABEL, `${DEMO_LABEL}-${demo.slug}`],
-      },
-    });
-    if (!res.ok) await failed(res, 'create issue');
-    const issue = await json(res, CreatedSchema);
-    created.push(issue.key);
-    for (const body of demo.comments) {
-      const comment = await post(requester, route`/rest/api/3/issue/${issue.id}/comment`, { body });
-      if (!comment.ok) await failed(comment, 'add comment');
-    }
-    if (!(await resolve(requester, issue.id))) unresolved.push(issue.key);
-  }
-  return { created, existing: DEMO_INCIDENTS.length - missing.length, unresolved };
-}
 
 /** Remediation tickets (ARCHITECTURE §7.3), created as the user so Jira enforces the project's permissions. */
 export function remediationJira(requester: JiraRequester): RemediationJira {

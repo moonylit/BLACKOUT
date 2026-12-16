@@ -69,7 +69,7 @@ export function remediationTicket(input: TicketInput): Ticket {
       h(3, 'Failed requirement'),
       p(input.title),
       p(revision.procedure),
-      h(3, 'Verified evidence'),
+      h(3, 'Evaluation results'),
       ul(...evidence.map((line) => li(line))),
       h(3, 'Runbook'),
       pageLink(input),
