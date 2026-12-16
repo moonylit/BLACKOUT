@@ -1,0 +1,135 @@
+# BLACKOUT: judge installation and demonstration walkthrough
+
+About 15 minutes. Every button label, permission and outcome below comes from the code at `moonylit/BLACKOUT` main `82db670`, and the outcomes were reproduced by running the evaluator against this runbook text.
+
+---
+
+## 1. Before you start
+
+| You need | Why |
+|---|---|
+| A Confluence Cloud and Jira Cloud site where you are **site admin** | To install the app and grant it space access |
+| **Rovo** enabled on the site (optional) | Only for the BLACKOUT agent and **Propose with Rovo**. Everything else works without it; **Ask Rovo** then lets you copy the prompt instead. |
+| A Confluence space you can administer | To give the app the Viewer role and create the runbook |
+| A Jira project where you can **create issues** (and, ideally, transition them to Done) | Demo incidents and remediation tickets are created as you |
+
+**Permissions the app checks, for the signed-in user** (every check fails closed):
+
+| Action | Needs |
+|---|---|
+| See results, **Run now** | View the page |
+| Write or save a draft test | Edit the page |
+| **Approve** a draft | Edit the page, browse every source incident, and read the incident comments the test came from. You also tick the confirmations. |
+| **Create remediation** | Edit the page, and create issues in the chosen Jira project |
+| **Create demo incidents** | Create issues in the project (plus transition them to Done, so they count as resolved) |
+
+The app's own scopes: `storage:app`, `read:page:confluence`, `read:confluence-content.permission`, `read:confluence-content.summary`, `read:jira-work`, `write:jira-work`. It has no external egress.
+
+## 2. Install
+
+1. Open the installation link <!-- PLACEHOLDER: production Sharing link -->, choose your site and install into **Confluence**.
+2. Connect **Jira** to the same installation. Confluence is required; Jira is optional, and is needed for incidents and remediation.
+3. **Give the app read access to the runbook space.** Go to *Space settings → Permissions → Apps* and give **BLACKOUT** the **Viewer** role. Background runs read the page as the app. Without this role the runbook cannot be read, and its tests do not run.
+
+## 3. Create the demo incidents
+
+1. In Confluence, open *Apps → BLACKOUT*.
+2. Under **Create tests from incidents**, enter your **Jira project key** and click **Create demo incidents**.
+3. Five fictional payments incidents are created, labelled `blackout-demo`, and moved to Done if the workflow allows. Clicking again creates no duplicates.
+4. Click **Show incidents** to list them. **If any are not resolved** (your workflow has no Done transition), resolve *"Payment queue backlog blocked checkout for 40 minutes"* by hand. The panel only proposes tests from resolved incidents.
+
+## 4. Create the runbook
+
+In the space from step 2.3, create a **classic page** (not a live doc) named *Payments recovery runbook*. Use headings for section titles, numbered lists for steps, a **code block** for the command and a **warning panel** for the warning:
+
+```text
+Use this runbook when payment processing stalls or refunds back up.
+
+## Recovery procedure
+1. Drain the payment queue so no new transactions are accepted.
+2. Restart the payments deployment:
+   [code block] kubectl rollout restart deploy/payments
+3. Set PAYMENT_RETRY_LIMIT=3 until the backlog clears.
+
+## Database failover
+1. If replication lag > 30 s:
+   1. Promote the replica.
+   2. Update the connection string.
+
+## Refunds
+Refund approval is required for refunds of ₹10,000 or more.
+
+[Warning panel] Never restart the primary database during recovery.
+
+## Incident timeline
+14:05 On-call restarted the primary database, which extended the outage.
+```
+
+Publish. The byline under the title shows **Set up tests**.
+
+## 5. Turn an incident into tests
+
+Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. The **BLACKOUT** panel, *Recovery steps from this incident*, shows three cards, each with its evidence and a **Preview** of whether the runbook contains it.
+
+1. Choose **Payments recovery runbook** as the runbook.
+2. **Drain card:** click **Edit**. Shorten the action phrase to `drain the payment queue`. Optionally, add `flush the payment queue` under **Aliases (comma separated)**. Click **Save draft**.
+3. **`kubectl rollout restart deploy/payments` card:** click **Save draft**.
+4. **Third card** ("we drained the payment queue before the restart", from a comment): click **Not this step**. Its wording is not in the runbook.
+
+Why shorten the phrase: with the short phrase, *"Never drain…"* reads as **prohibited** and *"If needed, drain…"* as **hedged**. With the full incident sentence as the phrase, both read as **not found**.
+
+Alternatives: **Propose with Rovo**, or ask the BLACKOUT agent *"Analyze this incident and propose regression tests"*. You can also write a test by hand from the runbook's byline (**Write a test**). Agent proposals are always drafts.
+
+## 6. Approve
+
+1. On the runbook, click the **Set up tests** / **Tests pending** byline.
+2. For each draft, read **"Approving publishes exactly these checks:"**.
+3. Tick **"Publish this test's title, procedure and checks to everyone who can view this page"**, and the second confirmation for content derived from the incident.
+4. Click **Approve**.
+
+The suite runs, and the byline shows **Tests 2/2**.
+
+## 7. Detect a regression
+
+1. Edit the runbook, **delete step 1** ("Drain the payment queue…") and publish.
+2. Page events can take a few minutes. Open the byline and click **Run now** to see the result at once.
+3. Expected: the drain test **FAILS** (reason *not found*) as a **verified regression**, with its last passing version and first failing version. The restart test still **PASSES**, and the byline shows **Tests 1/2**.
+4. Click **Open full report** for the full-page view, or open *Apps → BLACKOUT* and filter by **Failing**.
+
+**Ask Rovo:** click **Ask Rovo**, or ask the agent *"What broke in this runbook, and when did it stop passing?"* The agent reports only what BLACKOUT's actions return. It never decides an outcome.
+
+## 8. Create remediation
+
+1. In the failing test's section of the byline dialog, enter a **Jira project key**.
+2. Tick **"Share this test's title, procedure and failed checks with everyone who can view issues in this project"**.
+3. Click **Create remediation**. A ticket is created that links to the failing page version. It contains no page text, no incident content and no editor names.
+4. Click it again and the **same ticket** comes back; no duplicate is created.
+
+## 9. Recover
+
+Restore step 1 and publish (then **Run now**). If you added the alias in step 5, you can instead add *"Flush the payment queue first."* as a new step 1.
+
+Expected:
+- The drain test is **FIXED** and the byline returns to **Tests 2/2**.
+- The remediation shows **"Resolved in BLACKOUT: the test passes again on page version N"**. BLACKOUT leaves the Jira ticket open for its owner to close; it never closes tickets.
+
+## 10. Try to break it yourself (optional)
+
+Edit the approved drain step instead of deleting it. The results below come from running the evaluator on this exact runbook:
+
+| Change to step 1 | Drain test |
+|---|---|
+| *"Never drain the payment queue; restart the pods instead."* | **FAIL**, prohibited |
+| *"If needed, drain the payment queue."* | **REVIEW_REQUIRED**, hedged |
+| *"Optionally drain the payment queue."* | **REVIEW_REQUIRED**, hedged |
+| Rename `deploy/payments` in the code block | Restart test **FAIL** (commands match exactly) |
+
+A test needs the step *instructed*. Mentioning it in a warning, a timeline or a prohibition does not count.
+
+## Known limits that judges may notice
+
+- Matching is deterministic wording plus approved aliases, not semantic. Paraphrases that use neither show as **FAIL** or **REVIEW_REQUIRED**, never as a silent PASS.
+- Polarity cues ("never", "if needed") are English only.
+- Use classic pages. Live docs have not been verified in the browser.
+- The editor and agent create action, command, config, threshold, absent and order checks. Heading and condition scopes are evaluated by the engine, but cannot be created from the UI.
+- Limits: 100 approved tests per page, 10 checks per test.

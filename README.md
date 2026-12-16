@@ -1,17 +1,313 @@
-# BLACKOUT
+<!--
+  BLACKOUT README, premium edition (package of 16 Dec 2026).
+  Before publishing, search this file for "PLACEHOLDER" and "OWNER" and resolve each one:
+  the demo video link, the installation link, the six genuine screenshots and the developer line.
+-->
 
-**Your code has regression tests. Your operational knowledge should too.**
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branding/hero-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/branding/hero-light.svg">
+    <img src="docs/assets/branding/hero-light.svg" width="100%" alt="BLACKOUT. Unit tests for runbooks. A run history that passes six of six tests, regresses to four of six, then recovers to six of six.">
+  </picture>
+</p>
 
-BLACKOUT turns recovery procedures from resolved Jira incidents into human-approved regression tests for Confluence runbooks. Every time a runbook changes, BLACKOUT runs the tests against the new version, flags instructions that were removed or contradicted, shows the incident evidence, and helps the team fix the page.
+<h3 align="center">Your code has regression tests. Your operational knowledge should too.</h3>
 
-Built on Atlassian Forge for Codegeist 2026. Runs entirely on Atlassian.
+<p align="center">
+BLACKOUT turns the recovery steps from resolved Jira incidents into human-approved regression tests for Confluence runbooks.<br>
+Every new page version is evaluated deterministically, and a silent edit that removes what an incident taught the team is caught before the next incident finds it.
+</p>
 
-**Status:** the regression engine, manual test authoring and approval, automatic and on-demand runs, Jira incident extraction, one-click remediation tickets, the Rovo agent and the runbook report all work on the development site.
+<p align="center">
+  <img src="docs/assets/badges/production.svg" height="24" alt="Production 2.0.0">
+  <img src="docs/assets/badges/tests.svg" height="24" alt="479 application tests passing">
+  <img src="docs/assets/badges/runs-on-atlassian.svg" height="24" alt="Runs on Atlassian: eligible">
+  <img src="docs/assets/badges/runtime.svg" height="24" alt="Runtime: Forge, nodejs24.x">
+</p>
 
-| Document | Contents |
-| --- | --- |
-| [PROJECT.md](PROJECT.md) | Product specification, scope, demo |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Forge modules, data model, regression engine, security |
-| [DECISIONS.md](DECISIONS.md) | Decision log |
-| [TESTING.md](TESTING.md) | Test strategy and scenario catalog |
-| [docs/COMPLIANCE.md](docs/COMPLIANCE.md) | Competition compliance checklist |
+<p align="center">
+  <!-- PLACEHOLDER: replace # with the public YouTube demo link (under 5 minutes) -->
+  <a href="#"><b>Watch the demo</b></a> (link coming soon)
+  &nbsp;·&nbsp;
+  <a href="#install"><b>Install</b></a>
+  &nbsp;·&nbsp;
+  <a href="#judge-walkthrough"><b>Judge walkthrough</b></a>
+  &nbsp;·&nbsp;
+  <a href="#architecture"><b>Architecture</b></a>
+  &nbsp;·&nbsp;
+  <a href="#engineering-reliability"><b>Testing</b></a>
+</p>
+
+<br>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/integrations/integrations-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/integrations/integrations-light.svg">
+    <img src="docs/assets/integrations/integrations-light.svg" width="100%" alt="Built on Atlassian Forge, with Jira for incidents and remediation, Confluence for runbooks under test, and Rovo to propose tests and explain results.">
+  </picture>
+</p>
+
+<!-- PLACEHOLDER: hero screenshot. Replace with the light and dark captures from docs/SCREENSHOT-GUIDE.md, shot 01. -->
+<p align="center">
+  <img src="docs/assets/screenshots/01-regression-report.placeholder.svg" width="100%" alt="Screenshot placeholder: the BLACKOUT byline dialog on the payments runbook after an edit, showing 4 of 6 tests and two verified regressions.">
+</p>
+
+## The operational problem
+
+Most lines in a recovery runbook exist because an incident taught someone a lesson. *Drain the payment queue before restarting. Never restart the primary database during recovery.* The lesson is written down once, then the page keeps changing.
+
+Steps get merged, reworded and moved to new templates. One well-meaning edit can delete the drain step, turn it into "never drain the payment queue", or soften it to "if needed". The page still looks current. Nobody is told that a recovery requirement has gone, and the gap is found by the next person who follows the page during an outage.
+
+Code has regression tests for exactly this. Runbooks don't.
+
+## How BLACKOUT works
+
+BLACKOUT gives runbooks the lifecycle code already has: requirements become tests, every change is evaluated, and a regression is tracked until it is fixed.
+
+1. **Extract.** A resolved Jira incident's recovery steps are extracted deterministically, each with its source excerpt.
+2. **Propose.** The steps become a draft test, in the Jira issue panel, through the native Rovo agent, or by hand. Drafts never run.
+3. **Approve.** A person with edit permission on the runbook and access to every source incident approves the test and explicitly authorizes publishing it.
+4. **Evaluate.** Each new Confluence page version triggers a Forge event, and the deterministic evaluator returns `PASS`, `FAIL` or `REVIEW_REQUIRED` for every approved test.
+5. **Detect.** A test that passed and now fails is a verified regression, with its last passing version and, where every version in between can be read, the first failing one.
+6. **Remediate.** One click creates one Jira ticket for the regression, as the person who clicked.
+7. **Recover.** When a later version satisfies the requirement again, the test shows as fixed and the remediation is resolved in BLACKOUT.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/graphics/regression-lifecycle-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/graphics/regression-lifecycle-light.svg">
+    <img src="docs/assets/graphics/regression-lifecycle-light.svg" width="100%" alt="Explanatory illustration, not a screenshot. Page version 12 passes 6 of 6 tests. Version 13 deletes the drain step, so the drain test and the drain-before-restart test fail: 4 of 6, verified regression, Jira remediation opened. Version 14 restores the step: 6 of 6, remediation resolved.">
+  </picture>
+</p>
+
+## What you see in Jira and Confluence
+
+<!-- PLACEHOLDER: replace each .placeholder.svg with the genuine capture named in docs/SCREENSHOT-GUIDE.md. -->
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/03-incident-extraction.placeholder.svg" width="100%" alt="Screenshot placeholder: recovery steps extracted from a resolved Jira incident.">
+      <p><b>Incident to test.</b> The Jira issue panel lists the incident's recovery steps with their evidence, and previews whether the runbook already contains each one.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/04-human-approval.placeholder.svg" width="100%" alt="Screenshot placeholder: the human approval dialog with its publication confirmations.">
+      <p><b>A person approves.</b> Approval shows exactly which checks will be published, and asks for explicit confirmation before anything runs.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/02-runbook-dashboard.placeholder.svg" width="100%" alt="Screenshot placeholder: the global runbook dashboard filtered to failing runbooks.">
+      <p><b>Every runbook at a glance.</b> The Confluence global page lists runbooks by health: failing, coverage gaps and pages with no tests.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/06-version-timeline-recovery.placeholder.svg" width="100%" alt="Screenshot placeholder: the version timeline showing pass, regression and recovery.">
+      <p><b>Regression to recovery.</b> The full report's version timeline shows when a requirement stopped passing, who changed it, and when it was restored.</p>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/assets/screenshots/05-rovo-investigation.placeholder.svg" width="80%" alt="Screenshot placeholder: Rovo Chat answering what broke in the runbook and when it stopped passing.">
+  <br>
+  <sub><b>Ask Rovo.</b> "What broke in this runbook, and when did it stop passing?" The agent answers from BLACKOUT's own results.</sub>
+</p>
+
+## Rovo proposes. Humans approve. Code decides.
+
+AI helps author tests and explain results. It never decides whether a runbook passes.
+
+| Stage | Who decides |
+|---|---|
+| Extracting recovery steps from an incident | Deterministic code |
+| Proposing a test from those steps | The Rovo agent, the issue panel or a person. Always a **draft**. |
+| Approving and publishing a test | A person with page edit permission and access to every source incident |
+| `PASS`, `FAIL` or `REVIEW_REQUIRED` | The deterministic evaluator |
+| Explaining a regression | The Rovo agent, reporting only what BLACKOUT's actions return |
+| Creating a remediation ticket | A person, on the runbook page |
+
+The evaluator is pure TypeScript with no I/O and no model. Identical inputs return the stored result, and every explanation is generated from reason codes. When the evidence is ambiguous, such as a hedged step, a contradiction or content it could not read, the result is `REVIEW_REQUIRED`, which asks a person and never opens a ticket. BLACKOUT does not use a model of its own: the only AI is the Rovo agent on the customer's site.
+
+**What a pass means.** BLACKOUT verifies that a runbook still documents the approved recovery requirements. It does not run infrastructure commands, and a passing runbook is not a guarantee that a real production recovery will succeed. That still needs drills.
+
+## Architecture
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture/architecture-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture/architecture-light.svg">
+    <img src="docs/assets/architecture/architecture-light.svg" width="100%" alt="Architecture. Test authoring: a resolved Jira incident goes through deterministic recovery extraction or a Rovo proposal, a human approves, and the approved test suite is stored in Forge storage. Continuous evaluation: a Confluence runbook edit raises a Forge event, a queue runs one evaluation per page, the deterministic evaluator writes a regression report, a person opens a Jira remediation, and a later passing version is recorded as recovery. Rovo explains results.">
+  </picture>
+</p>
+
+Everything runs on Atlassian Forge: Custom UI modules in Confluence and Jira, a page-event trigger, a per-page queue, an hourly reconciliation, a Rovo agent with three actions, and Forge-hosted storage. BLACKOUT has no remotes and no external egress. Permission checks run on the server and fail closed.
+
+<details>
+<summary><b>Editable Mermaid version</b></summary>
+
+```mermaid
+flowchart LR
+    subgraph AUTHORING["1 · Test authoring"]
+        INC["Resolved Jira incident<br/>read as the user"]
+        EXT["Recovery extraction<br/>deterministic"]
+        ROVO_P["Rovo proposal<br/>AI · draft only"]
+        APPROVE{{"Human approval<br/>edit permission · source access · publish confirmation"}}
+        SUITE["Approved test suite"]
+        INC --> EXT --> APPROVE
+        INC -.-> ROVO_P -.-> APPROVE
+        APPROVE --> SUITE
+    end
+
+    STORE[("Forge-hosted storage<br/>KVS + Custom Entity Store")]
+    SUITE --> STORE
+
+    subgraph EVALUATION["2 · Continuous evaluation"]
+        EDIT["Confluence runbook edit"]
+        EVENT["Forge event<br/>page updated · snapshotted · published"]
+        Q[["Queue page-runs<br/>one run at a time per page"]]
+        ENGINE["Deterministic evaluator<br/>pure TypeScript"]
+        REPORT["Regression report<br/>PASS · FAIL · REVIEW_REQUIRED"]
+        REM["Jira remediation<br/>one ticket, created by a person"]
+        REC["Recovery<br/>test fixed · remediation resolved"]
+        ROVO_E["Rovo explains<br/>AI · reports actions only"]
+        EDIT --> EVENT --> Q --> ENGINE --> REPORT --> REM --> REC
+        REPORT -.-> ROVO_E
+    end
+
+    RECON["Run now · hourly reconcile"] --> Q
+    STORE <--> ENGINE
+
+    classDef ai stroke-dasharray: 5 5,stroke:#6A55E0
+    classDef human stroke:#F5A524,stroke-width:2px
+    classDef remed stroke:#D92D2D
+    classDef ok stroke:#13894F
+    class ROVO_P,ROVO_E ai
+    class APPROVE human
+    class REM remed
+    class REC ok
+```
+
+The same source is in [`docs/architecture.mmd`](docs/architecture.mmd). The full design is in [`ARCHITECTURE.md`](ARCHITECTURE.md) and the decision record in [`DECISIONS.md`](DECISIONS.md).
+
+</details>
+
+## Technology
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/technologies/tech-stack-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/technologies/tech-stack-light.svg">
+    <img src="docs/assets/technologies/tech-stack-light.svg" width="100%" alt="Technology: TypeScript 6 strict, React 19 Custom UI, Vite 8, Node.js 24, Zod 4 for every input, Vitest 5, Atlassian Forge, GitHub Actions CI on Node 24.">
+  </picture>
+</p>
+
+TypeScript in strict mode across backend and UI. Every resolver payload, event, Rovo action input and REST response is parsed with Zod. The Custom UI uses Atlassian design tokens, so it follows the site's light and dark theme. CI runs lint, format, typecheck, tests and `npm audit` on Node 24.
+
+## Engineering reliability
+
+- **Deterministic by construction.** Runs are keyed by page, history epoch, page version, suite revision and evaluator version, so a repeated event returns the stored result instead of a new one.
+- **No stale overwrites.** One run at a time per page, idempotent run keys and conditional writes. An older or duplicate event never replaces a newer result.
+- **Freshness, not version numbers.** A result is shown as current only if the page content at that version still matches the run's content hash. Rewritten history starts a new epoch.
+- **One ticket per regression.** A remediation is claimed with a create-if-absent write before Jira is called, so repeated or concurrent clicks return the same ticket.
+- **Data minimisation.** No full page or incident text is stored, only short snippets, hashes and identifiers. Logs carry IDs and reason codes.
+- **Bounded work.** A termination suite runs pathological pages in a worker that is stopped after five seconds.
+
+### Release status
+
+| Item | Status |
+|---|---|
+| Production | **2.0.0** |
+| Development | 7.0.0 |
+| Application tests, main | **479 passing**, including golden, adversarial and termination suites |
+| Privacy work | In [PR #11](https://github.com/moonylit/BLACKOUT/pull/11), not merged and not part of the production release. 495 application tests pass on that branch. |
+| Tooling tests | 12, for a developer script. Separate from the application tests. |
+| Runs on Atlassian | Production and development eligibility independently verified |
+| Live checks passed | Privacy API reporting. Incident-derived approval and both publication safeguards, in a synthetic verification. Rovo prompt-injection resistance, in the tested scenario. Additional remediation controls. |
+| Not yet verified live | Cross-user authorization for restricted Jira comments. Simulated authorization testing passed. |
+| Distribution | External distribution is disabled while a privacy question is clarified |
+| Clean-site installation | Pending |
+
+Test design and the recorded site walkthroughs are in [`TESTING.md`](TESTING.md).
+
+## Install
+
+> [!NOTE]
+> **PLACEHOLDER.** The installation link will be added once production installation on a clean site has been confirmed. External distribution is currently disabled.
+
+You need a Confluence and Jira Cloud site where you are an administrator. Rovo is optional: it powers the agent, and everything else works without it.
+
+1. Open the installation link (coming soon) <!-- PLACEHOLDER: production installation link -->. Choose your site and install into **Confluence**, then connect **Jira** to the same installation.
+2. In the runbook's space, open *Space settings → Permissions → Apps* and give **BLACKOUT** the **Viewer** role. Background runs read the page as the app.
+3. Follow the [judge walkthrough](#judge-walkthrough) to create demo incidents, a runbook and your first tests.
+
+### Local development
+
+```bash
+git clone https://github.com/moonylit/BLACKOUT.git
+cd BLACKOUT
+npm ci                      # Node.js 24; also installs the static/ui workspace
+npm run check               # lint, format check, typecheck and all tests
+npm run build               # builds the Custom UI
+
+npm install -g @forge/cli
+forge login
+forge register              # only to deploy your own copy
+forge deploy && forge install
+```
+
+Review every screen without a site through the local preview harness, which uses typed fixtures and a mocked bridge:
+
+```bash
+npm run preview -w static/ui
+```
+
+## Judge walkthrough
+
+About 15 minutes on a site with Confluence and Jira. The complete version, with every button label and expected result, is in [`docs/JUDGE-WALKTHROUGH.md`](docs/JUDGE-WALKTHROUGH.md).
+
+1. **Create demo incidents.** In Confluence, open *Apps → BLACKOUT*, enter a Jira project key and click **Create demo incidents**. Five fictional payments incidents are created and resolved.
+2. **Create the runbook.** Create a classic page named *Payments recovery runbook* from the [demo runbook text](docs/JUDGE-WALKTHROUGH.md#4-create-the-runbook).
+3. **Turn an incident into tests.** Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. In the BLACKOUT panel, save drafts for the drain step and the `kubectl` restart command, or click **Propose with Rovo**.
+4. **Approve.** On the runbook's **BLACKOUT** byline, review each draft, tick the publication confirmations and click **Approve**. The byline shows **Tests 2/2**.
+5. **Break it.** Delete the drain step and publish, then click **Run now**. The drain test fails as a verified regression.
+6. **Remediate.** Enter a Jira project key, confirm sharing and click **Create remediation**. Clicking again returns the same ticket.
+7. **Ask Rovo.** *"What broke in this runbook, and when did it stop passing?"*
+8. **Recover.** Restore the step and publish. The test shows as fixed and the remediation as resolved.
+
+Try rewording instead of deleting: "Never drain the payment queue" fails as a prohibition, and "If needed, drain the payment queue" returns `REVIEW_REQUIRED`.
+
+## Limitations
+
+- **Documentation, not infrastructure.** A pass means the runbook still contains the approved instructions, not that recovery will succeed.
+- **Exact by design.** Matching uses approved wording and aliases, not semantic similarity. Unapproved paraphrases never pass silently.
+- **English cues.** Prohibition, hedge and condition rules are written for English.
+- **Classic pages.** Live docs receive page events but have not been verified in the browser.
+- **Unread content.** Include and excerpt macros are not expanded. Content that cannot be read in scope returns `REVIEW_REQUIRED`.
+- **Limits.** 100 approved tests per page and 10 checks per test. Regression attribution reads at most 10 versions.
+- **Timing.** Page events can arrive minutes late. **Run now** gives the result immediately.
+- **Manual remediation.** Tickets are created by a person, and BLACKOUT never closes Jira tickets.
+- **Rovo.** The agent needs Rovo on the site, and Rovo usage is billed to the customer's organisation.
+
+## Attribution and disclosure
+
+BLACKOUT is an independent project built on Atlassian Forge. It is not affiliated with, endorsed by or certified by Atlassian. Atlassian, Jira, Confluence, Rovo and Forge are trademarks of Atlassian. Product marks in this README are neutral labelled icons, not Atlassian logos. Third-party technology logos are used to identify the software BLACKOUT is built with, and their sources and terms are listed in [`docs/ASSET-ATTRIBUTION.md`](docs/ASSET-ATTRIBUTION.md).
+
+The payments incidents, runbook and figures used in demonstrations are fictional.
+
+AI coding assistants were used during development. Every change was reviewed by the author and checked with the test suite and on a development site. <!-- OWNER: confirm this wording and name the tools you used. -->
+
+**Licence.** No licence has been selected yet. Until a `LICENSE` file is added, all rights are reserved.
+
+## Developer
+
+Built solo for [Atlassian Codegeist 2026](https://codegeist2026.devpost.com/), in the Apps for Software Teams category, entering the Best Agents bonus.
+
+<!-- OWNER: add your name and the links you want recruiters to use. -->
+**Developer:** *your name* · [github.com/moonylit](https://github.com/moonylit)
+
+<br>
+
+<p align="center">
+  <img src="docs/assets/branding/monogram.svg" width="36" alt="BLACKOUT monogram">
+</p>

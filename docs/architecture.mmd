@@ -1,0 +1,40 @@
+%% BLACKOUT architecture. Editable source for the diagram in docs/assets/architecture/.
+flowchart LR
+    subgraph AUTHORING["1 · Test authoring"]
+        INC["Resolved Jira incident<br/>read as the user"]
+        EXT["Recovery extraction<br/>deterministic"]
+        ROVO_P["Rovo proposal<br/>AI · draft only"]
+        APPROVE{{"Human approval<br/>edit permission · source access · publish confirmation"}}
+        SUITE["Approved test suite"]
+        INC --> EXT --> APPROVE
+        INC -.-> ROVO_P -.-> APPROVE
+        APPROVE --> SUITE
+    end
+
+    STORE[("Forge-hosted storage<br/>KVS + Custom Entity Store")]
+    SUITE --> STORE
+
+    subgraph EVALUATION["2 · Continuous evaluation"]
+        EDIT["Confluence runbook edit"]
+        EVENT["Forge event<br/>page updated · snapshotted · published"]
+        Q[["Queue page-runs<br/>one run at a time per page"]]
+        ENGINE["Deterministic evaluator<br/>pure TypeScript"]
+        REPORT["Regression report<br/>PASS · FAIL · REVIEW_REQUIRED"]
+        REM["Jira remediation<br/>one ticket, created by a person"]
+        REC["Recovery<br/>test fixed · remediation resolved"]
+        ROVO_E["Rovo explains<br/>AI · reports actions only"]
+        EDIT --> EVENT --> Q --> ENGINE --> REPORT --> REM --> REC
+        REPORT -.-> ROVO_E
+    end
+
+    RECON["Run now · hourly reconcile"] --> Q
+    STORE <--> ENGINE
+
+    classDef ai stroke-dasharray: 5 5,stroke:#6A55E0
+    classDef human stroke:#F5A524,stroke-width:2px
+    classDef remed stroke:#D92D2D
+    classDef ok stroke:#13894F
+    class ROVO_P,ROVO_E ai
+    class APPROVE human
+    class REM remed
+    class REC ok
