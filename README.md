@@ -1,9 +1,3 @@
-<!--
-  BLACKOUT README, premium edition (package of 16 Dec 2026).
-  Before publishing, search this file for "PLACEHOLDER" and "OWNER" and resolve each one:
-  the demo video link, the installation link, the six genuine screenshots and the developer line.
--->
-
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branding/hero-dark.svg">
@@ -20,15 +14,14 @@ Every new page version is evaluated deterministically, and a silent edit that re
 </p>
 
 <p align="center">
-  <img src="docs/assets/badges/production.svg" height="24" alt="Production 2.0.0">
-  <img src="docs/assets/badges/tests.svg" height="24" alt="479 application tests passing">
+  <img src="docs/assets/badges/production.svg" height="24" alt="Production 3.0.0">
+  <img src="docs/assets/badges/tests.svg" height="24" alt="497 application tests passing">
   <img src="docs/assets/badges/runs-on-atlassian.svg" height="24" alt="Runs on Atlassian: eligible">
   <img src="docs/assets/badges/runtime.svg" height="24" alt="Runtime: Forge, nodejs24.x">
 </p>
 
 <p align="center">
-  <!-- PLACEHOLDER: replace # with the public YouTube demo link (under 5 minutes) -->
-  <a href="#"><b>Watch the demo</b></a> (link coming soon)
+  <a href="https://moonylit.github.io/blackout-privacy/"><b>Privacy policy</b></a>
   &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a>
   &nbsp;·&nbsp;
@@ -49,9 +42,9 @@ Every new page version is evaluated deterministically, and a silent edit that re
   </picture>
 </p>
 
-<!-- PLACEHOLDER: hero screenshot. Replace with the light and dark captures from docs/SCREENSHOT-GUIDE.md, shot 01. -->
 <p align="center">
-  <img src="docs/assets/screenshots/01-regression-report.placeholder.svg" width="100%" alt="Screenshot placeholder: the BLACKOUT byline dialog on the payments runbook after an edit, showing 4 of 6 tests and two verified regressions.">
+  <img src="docs/assets/screenshots/BLACKOUT-development-02-active-regression-timeline.jpg" width="100%" alt="Removing the queue drain step leaves five of eight checks passing on version 14.">
+  <br><sub>Development installation · Payments Recovery Runbook · Version 14 · 5/8 passing</sub>
 </p>
 
 ## The operational problem
@@ -84,34 +77,34 @@ BLACKOUT gives runbooks the lifecycle code already has: requirements become test
 
 ## What you see in Jira and Confluence
 
-<!-- PLACEHOLDER: replace each .placeholder.svg with the genuine capture named in docs/SCREENSHOT-GUIDE.md. -->
+These [development screenshots](docs/SCREENSHOT-GUIDE.md) follow a fictional payments incident from Jira through recovery in Confluence.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/03-incident-extraction.placeholder.svg" width="100%" alt="Screenshot placeholder: recovery steps extracted from a resolved Jira incident.">
-      <p><b>Incident to test.</b> The Jira issue panel lists the incident's recovery steps with their evidence, and previews whether the runbook already contains each one.</p>
+      <img src="docs/assets/screenshots/BLACKOUT-development-05-jira-selected-runbook.jpg" width="100%" alt="The Jira panel shows procedures from BLK-2 with Payments Recovery Runbook selected.">
+      <p><b>Incident to test.</b> The Jira panel shows procedures from BLK-2 with Payments Recovery Runbook selected.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/04-human-approval.placeholder.svg" width="100%" alt="Screenshot placeholder: the human approval dialog with its publication confirmations.">
-      <p><b>A person approves.</b> Approval shows exactly which checks will be published, and asks for explicit confirmation before anything runs.</p>
+      <img src="docs/assets/screenshots/BLACKOUT-development-01-passing-baseline.jpg" width="100%" alt="Eight approved checks pass on version 13.">
+      <p><b>Passing baseline.</b> Eight approved checks pass on version 13.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/02-runbook-dashboard.placeholder.svg" width="100%" alt="Screenshot placeholder: the global runbook dashboard filtered to failing runbooks.">
-      <p><b>Every runbook at a glance.</b> The Confluence global page lists runbooks by health: failing, coverage gaps and pages with no tests.</p>
+      <img src="docs/assets/screenshots/BLACKOUT-development-03-regression-details.jpg" width="100%" alt="Three regression cards show which requirements the edit broke.">
+      <p><b>Verified regressions.</b> Three regression cards show which requirements the edit broke.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/06-version-timeline-recovery.placeholder.svg" width="100%" alt="Screenshot placeholder: the version timeline showing pass, regression and recovery.">
-      <p><b>Regression to recovery.</b> The full report's version timeline shows when a requirement stopped passing, who changed it, and when it was restored.</p>
+      <img src="docs/assets/screenshots/BLACKOUT-development-06-restored-recovery.jpg" width="100%" alt="Restoring the step brings version 15 back to eight passing checks and records three recoveries.">
+      <p><b>Recovery.</b> Restoring the step brings version 15 back to eight passing checks and records three recoveries.</p>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/assets/screenshots/05-rovo-investigation.placeholder.svg" width="80%" alt="Screenshot placeholder: Rovo Chat answering what broke in the runbook and when it stopped passing.">
+  <img src="docs/assets/screenshots/BLACKOUT-development-04-native-rovo-correction.jpg" width="80%" alt="Rovo identifies the missing step and recommends draining the queue before restarting.">
   <br>
-  <sub><b>Ask Rovo.</b> "What broke in this runbook, and when did it stop passing?" The agent answers from BLACKOUT's own results.</sub>
+  <sub><b>Ask Rovo.</b> Rovo identifies the missing step and recommends draining the queue before restarting.</sub>
 </p>
 
 ## Rovo proposes. Humans approve. Code decides.
@@ -217,27 +210,24 @@ TypeScript in strict mode across backend and UI. Every resolver payload, event, 
 
 | Item | Status |
 |---|---|
-| Production | **2.0.0** |
+| Production | **3.0.0** |
 | Development | 7.0.0 |
-| Application tests, main | **479 passing**, including golden, adversarial and termination suites |
-| Privacy work | In [PR #11](https://github.com/moonylit/BLACKOUT/pull/11), not merged and not part of the production release. 497 application tests pass on that branch. |
+| Application tests, main | **497 passing**, including golden, adversarial and termination suites |
+| [Privacy policy](https://moonylit.github.io/blackout-privacy/) | Account reporting and erasure are active. Historical text redaction requires a verified request. Custom reporting periods and coordination across installations remain unconfirmed. |
 | Tooling tests | 12, for a developer script. Separate from the application tests. |
 | Runs on Atlassian | Production and development eligibility independently verified |
 | Live checks passed | Privacy API reporting. Incident-derived approval and both publication safeguards, in a synthetic verification. Rovo prompt-injection resistance, in the tested scenario. Additional remediation controls. |
 | Not yet verified live | Cross-user authorization for restricted Jira comments. Simulated authorization testing passed. |
-| Distribution | External distribution is disabled while a privacy question is clarified |
-| Clean-site installation | Pending |
+| Distribution | Sharing with anyone via the [installation link](#install) |
+| Clean-site installation | Installer verified through site selection. Installation by an independent site admin remains unverified. |
 
 Test design and the recorded site walkthroughs are in [`TESTING.md`](TESTING.md).
 
 ## Install
 
-> [!NOTE]
-> **PLACEHOLDER.** The installation link will be added once production installation on a clean site has been confirmed. External distribution is currently disabled.
-
 You need a Confluence and Jira Cloud site where you are an administrator. Rovo is optional: it powers the agent, and everything else works without it.
 
-1. Open the installation link (coming soon) <!-- PLACEHOLDER: production installation link -->. Choose your site and install into **Confluence**, then connect **Jira** to the same installation.
+1. [Install BLACKOUT](https://developer.atlassian.com/console/install/83928662-3151-4435-abdf-b4048e98be77?signature=AYABeIKgCkpjITWIDHOdwRoPzEQAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBF%2BZf3KsvDnjEy2dkfldCagAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDHgfgnFGJ6OTf0QY%2FQIBEIA718Hf8GYA5ifMeyF4t3zoTnpVWtH9Re1%2FKU6wrD8WhushXWOinIsjvwZ62b851xgADHq6PwZQngtkOzkAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEKQqC%2ByQrz%2FkJ4nQAPV9KEAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwj1YKrqgWx3d77%2BLAgEQgDtO87lJVEmHAdrNv%2FYl3v7d0SQbOYJwwf5NfAzKg4nwAPzY2q3Jhs4jr8gXTHZoORKxkQ95xG9eNXscXgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQF5CkKzuq7BuVAtoCppP9sAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzSywD%2FgYkIilE8omgCARCAO7IFteCczmhkw%2Bn9o8nHXgJXfgdQlZoSdVhLPylQNq%2FQFP3FTxOb3GynTho0blE1rJWG0Qfb0I3u%2BMonAgAAAAAMAAAQAAAAAAAAAAAAAAAAAC%2FnZ1toicG7cr9Ls1GOM4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLjuWeR4Re9flRAOvmFD3c%2BOAyJfHs1vqqA0VrdGdLYQysZ61aURqWl7Mbt%2BIrm%2BQGGNmzsX9iW0Coh7QrvzQoQ6A8%3D&product=confluence&product=jira). Select **Get app**, choose your site and review the permissions. Install for **Confluence** and connect **Jira** to the same installation for incidents and remediation.
 2. In the runbook's space, open *Space settings → Permissions → Apps* and give **BLACKOUT** the **Viewer** role. Background runs read the page as the app.
 3. Follow the [judge walkthrough](#judge-walkthrough) to use a resolved Jira incident, create a runbook and approve your first tests.
 
@@ -296,7 +286,7 @@ BLACKOUT is an independent project built on Atlassian Forge. It is not affiliate
 
 The payments incidents, runbook and figures used in demonstrations are fictional.
 
-AI coding assistants were used during development. Every change was reviewed by the author and checked with the test suite and on a development site. <!-- OWNER: confirm this wording and name the tools you used. -->
+Mohammad Ayaan used Claude Code and OpenAI Codex for implementation, testing and documentation.
 
 **Licence.** No licence has been selected yet. Until a `LICENSE` file is added, all rights are reserved.
 
@@ -304,8 +294,7 @@ AI coding assistants were used during development. Every change was reviewed by 
 
 Built solo for [Atlassian Codegeist 2026](https://codegeist2026.devpost.com/), in the Apps for Software Teams category, entering the Best Agents bonus.
 
-<!-- OWNER: add your name and the links you want recruiters to use. -->
-**Developer:** *your name* · [github.com/moonylit](https://github.com/moonylit)
+**Mohammad Ayaan** · [GitHub](https://github.com/moonylit) · [Support and privacy](mailto:mohdayaan0819@gmail.com)
 
 <br>
 
