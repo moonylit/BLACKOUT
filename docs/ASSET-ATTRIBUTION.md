@@ -16,7 +16,6 @@ Created for BLACKOUT. No licence has been chosen for the project, so these asset
 | Architecture diagram and Mermaid source | `docs/assets/architecture/*`, `docs/architecture.mmd` |
 | Technology showcase layout | `docs/assets/technologies/tech-stack-*.svg` (layout only; logos inside are attributed below) |
 | Status badges | `docs/assets/badges/*` |
-| Screenshot placeholders | `docs/assets/screenshots/*.placeholder.svg` |
 
 All text in the SVG files is converted to outlines so it renders the same everywhere. The outlines come from these fonts, both licensed under the **SIL Open Font License 1.1**, which permits embedding:
 
@@ -51,5 +50,5 @@ The full MIT licence texts and copyright notices for the Vite, Vitest, Zod and O
 ## Other content
 
 - The payments incidents, runbook, page versions and test results in the illustrations are **fictional demonstration data**.
-- No application screenshots are included yet. Every screenshot position is a clearly labelled placeholder until genuine captures replace it (see `SCREENSHOT-GUIDE.md`).
+- [Development captures](SCREENSHOT-GUIDE.md) show BLACKOUT with fictional data in Confluence, Jira and Rovo. Atlassian retains rights to its product interfaces and marks.
 - The README, visual assets and this package were prepared with AI assistance and reviewed against the project's documentation.

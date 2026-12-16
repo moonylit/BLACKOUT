@@ -30,8 +30,8 @@ Five equally weighted criteria; technical implementation is the first tie-breake
 ## Submission requirements (§3–4)
 | Item | Plan | Status |
 | --- | --- | --- |
-| Working installation link | Production deploy, distribution set to **Sharing** (Forge docs) | Planned (Z1) |
-| Configuration instructions for judges | Install, connect Jira, run demo setup in a dedicated project and space | Planned (Z3) |
+| Working installation link | Production deploy, distribution set to **Sharing** (Forge docs) | Production 3.0.0 sharing enabled. [Installer](JUDGE-WALKTHROUGH.md#2-install) verified to site selection. |
+| Configuration instructions for judges | Install, connect Jira, run demo setup in a dedicated project and space | [Judge walkthrough](JUDGE-WALKTHROUGH.md) |
 | Demo video, public on YouTube, under 5 minutes | Ten-step live demo | Planned (Z2) |
 
 ## Platform and cost
@@ -40,7 +40,7 @@ Five equally weighted criteria; technical implementation is the first tie-breake
 | Shared installation ID across Confluence (required) and Jira (optional) | Verified in docs and on the development site (ARCHITECTURE §13, F1) |
 | No payment method needed within free thresholds | Verified (developer-space billing docs); stay within them (D-016) |
 | No Forge LLM or other paid capability | D-006, D-016 |
-| Runs on Atlassian (no egress) | Eligible: `forge eligibility` passes for the development deployment (ARCHITECTURE §13, F8) |
+| Runs on Atlassian (no egress) | Eligible: `forge eligibility` passes for production and development (ARCHITECTURE §13, F8) |
 | Rovo agent follows Atlassian Acceptable Use Policy | Agent rules in ARCHITECTURE §8 |
 
 ## Before submitting

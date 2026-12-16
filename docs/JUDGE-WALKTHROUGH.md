@@ -23,11 +23,11 @@ Allow about 15 minutes. Use a test project and a Confluence space where you can 
 | **Create remediation** | Edit the page, and create issues in the chosen Jira project |
 | **Show incidents** | Browse the issues in the project whose key you enter |
 
-The app's own scopes: `storage:app`, `read:page:confluence`, `read:confluence-content.permission`, `read:confluence-content.summary`, `read:jira-work`, `write:jira-work`. The privacy worker in PR #11 also requires `report:personal-data`. The app has no external egress.
+The app's own scopes: `storage:app`, `read:page:confluence`, `read:confluence-content.permission`, `read:confluence-content.summary`, `read:jira-work`, `write:jira-work`. The privacy worker uses `report:personal-data`. The app has no external egress.
 
 ## 2. Install
 
-1. Open the installation link <!-- PLACEHOLDER: production Sharing link -->, choose your site and install into **Confluence**.
+1. [Open the BLACKOUT installer](https://developer.atlassian.com/console/install/83928662-3151-4435-abdf-b4048e98be77?signature=AYABeIKgCkpjITWIDHOdwRoPzEQAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBF%2BZf3KsvDnjEy2dkfldCagAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDHgfgnFGJ6OTf0QY%2FQIBEIA718Hf8GYA5ifMeyF4t3zoTnpVWtH9Re1%2FKU6wrD8WhushXWOinIsjvwZ62b851xgADHq6PwZQngtkOzkAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEKQqC%2ByQrz%2FkJ4nQAPV9KEAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwj1YKrqgWx3d77%2BLAgEQgDtO87lJVEmHAdrNv%2FYl3v7d0SQbOYJwwf5NfAzKg4nwAPzY2q3Jhs4jr8gXTHZoORKxkQ95xG9eNXscXgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQF5CkKzuq7BuVAtoCppP9sAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzSywD%2FgYkIilE8omgCARCAO7IFteCczmhkw%2Bn9o8nHXgJXfgdQlZoSdVhLPylQNq%2FQFP3FTxOb3GynTho0blE1rJWG0Qfb0I3u%2BMonAgAAAAAMAAAQAAAAAAAAAAAAAAAAAC%2FnZ1toicG7cr9Ls1GOM4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLjuWeR4Re9flRAOvmFD3c%2BOAyJfHs1vqqA0VrdGdLYQysZ61aURqWl7Mbt%2BIrm%2BQGGNmzsX9iW0Coh7QrvzQoQ6A8%3D&product=confluence&product=jira), select **Get app**, choose your site and review permissions for **Confluence**.
 2. Connect **Jira** to the same installation. Confluence is required; Jira is optional, and is needed for incidents and remediation.
 3. **Give the app read access to the runbook space.** Go to *Space settings → Permissions → Apps* and give **BLACKOUT** the **Viewer** role. Background runs read the page as the app. Without this role the runbook cannot be read, and its tests do not run.
 
@@ -113,7 +113,7 @@ The suite runs, and the byline shows **Tests 2/2**.
 
 1. In the failing test's section of the byline dialog, enter a **Jira project key**.
 2. Tick **"Share this test's title, procedure and failed checks with everyone who can view issues in this project"**.
-3. Click **Create remediation**. A ticket is created that links to the failing page version. It contains no page text, no incident content and no editor names.
+3. Click **Create remediation**. A ticket is created that links to the failing page version. Review the approved procedure and failed checks before confirming that they can be shared with the Jira audience.
 4. Click it again and the **same ticket** comes back; no duplicate is created.
 
 ## 9. Recover
