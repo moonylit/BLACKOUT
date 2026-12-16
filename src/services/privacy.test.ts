@@ -3,7 +3,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { FakeKvs } from '../../test/fakes/fakeKvs';
 import { fakeAccess, fakeClock, fakeIds, FakePages } from '../../test/fakes/memoryStore';
 import { PAYMENTS_TESTS, PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
-import { approveTest, createDraft, pageState } from './authoring';
+import { approveTest, createDraft, pageState, retireTest } from './authoring';
+import { createHash } from 'node:crypto';
+import { redactHistory } from './redactHistory';
 import { runPage } from './runs';
 import { kvsStore } from './kvsStore';
 import { revisionKey } from './store';
@@ -41,6 +43,68 @@ async function setup() {
   const key = revisionKey(testId, 1);
   return { testId, key, deps, head };
 }
+const installation = '74b83819-b69b-47e8-862d-0fd280195947';
+function request(testId: string, field: string, revision = 1) {
+  return {
+    installation,
+    pageId,
+    testId,
+    revision,
+    expires: start + 60000,
+    digest: createHash('sha256')
+      .update(installation + ':' + field)
+      .digest('hex'),
+    start: field.indexOf('payment'),
+    end: field.indexOf('payment') + 7,
+  };
+}
+test('redaction rejects live requirements, mismatched installation, stale input and expiry', async () => {
+  const { testId, deps } = await setup();
+  const original = await kvsStore.getRevision(testId, 1);
+  if (!original) throw Error('missing');
+  const op = request(testId, original.procedure);
+  expect(await redactHistory(op, installation, start)).toBe('blocked');
+  await retireTest(deps, fakeAccess(editor), { testId });
+  expect(await redactHistory(op, 'another', start)).toBe('skip');
+  expect(await redactHistory(op, installation, op.expires)).toBe('skip');
+  expect(await redactHistory({ ...op, pageId: '5678' }, installation, start)).toBe('blocked');
+  expect(await redactHistory({ ...op, digest: '0'.repeat(64) }, installation, start)).toBe('no match');
+  expect(await kvsStore.getRevision(testId, 1)).toEqual(original);
+});
+test('retired text is selectively erased without changing outcome history or attribution', async () => {
+  const { testId, deps, head } = await setup();
+  await runPage(deps, pageId, 'RUN_NOW');
+  await retireTest(deps, fakeAccess(editor), { testId });
+  const runs = await kvsStore.listRecentRuns(pageId, 10);
+  expect(runs.length).toBeGreaterThan(0);
+  const revision = await kvsStore.getRevision(testId, 1);
+  if (!revision) throw Error('missing');
+  const op = request(testId, revision.procedure);
+  expect(await redactHistory(op, installation, start)).toBe('changed');
+  expect(await redactHistory(op, installation, start)).toBe('no match');
+  expect(await kvsStore.getRevision(testId, 1)).toEqual({
+    ...revision,
+    procedure: 'Drain the REDACTED queue before recovery.',
+  });
+  expect(await redactHistory(request(testId, 'drain the payment queue'), installation, start)).toBe(
+    'changed',
+  );
+  expect((await kvsStore.getRevision(testId, 1))?.assertions[0]).toMatchObject({
+    phrase: 'drain the REDACTED queue',
+    aliases: ['flush the payment queue'],
+  });
+  expect(await redactHistory(request(testId, head.title, 0), installation, start)).toBe('changed');
+  expect(await kvsStore.replaceTestCase(head, head.updatedAt)).toBe(false);
+  await sweep(reportNone, start + WEEK);
+  expect((await kvsStore.getRevision(testId, 1))?.procedure).toBe(
+    'Drain the REDACTED queue before recovery.',
+  );
+  expect((await kvsStore.getRevision(testId, 1))?.assertions[0]).toMatchObject({
+    phrase: 'drain the REDACTED queue',
+  });
+  expect((await kvsStore.getTestCase(testId))?.title).toBe('Drain the REDACTED queue');
+  expect(await kvsStore.listRecentRuns(pageId, 10)).toEqual(runs);
+});
 test('reports only IDs and oldest retained times, once per default cycle', async () => {
   const { head, key } = await setup();
   const report = vi.fn(reportNone);
