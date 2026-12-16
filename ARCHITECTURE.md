@@ -10,7 +10,7 @@ One Forge app, hosted entirely on Atlassian (no egress, no remotes), compatible 
 Jira                                  Confluence
 ┌──────────────────────┐              ┌───────────────────────────────┐
 │ jira:issuePanel      │              │ confluence:contentBylineItem  │  health badge + results popup
-│  incident → tests    │              │ confluence:globalPage         │  suites, demo setup, settings
+│  incident → tests    │              │ confluence:globalPage         │  runbooks and incidents
 └─────────┬────────────┘              └──────────────┬────────────────┘
           │ invoke (Custom UI bridge)                │
           ▼                                          ▼
@@ -53,17 +53,15 @@ Scopes verified with `get-api-required-scopes`:
 | --- | --- |
 | `GET /wiki/api/v2/pages/{id}` (incl. `?version=N&body-format=atlas_doc_format`) | `read:page:confluence` |
 | `GET /wiki/api/v2/pages/{id}/versions` | `read:page:confluence` |
-| `POST /wiki/api/v2/pages` (demo setup, not built yet) | `write:page:confluence` |
-| `DELETE /wiki/api/v2/pages/{id}` (demo cleanup only) | `delete:page:confluence` |
 | `POST /wiki/rest/api/content/{id}/permission/check` | `read:confluence-content.permission` |
 | Page events | `read:confluence-content.summary` |
-| `POST /rest/api/3/search/jql`, `GET /rest/api/3/issue/{key}` (also the Jira access check: as the user, 404 = no access) | `read:jira-work` |
-| `POST /rest/api/3/issue` (remediation, demo incidents), `DELETE /rest/api/3/issue/{key}` (demo cleanup) | `write:jira-work` |
+| `GET /rest/api/3/search/jql`, `GET /rest/api/3/issue/{key}` (also the Jira access check: as the user, 404 = no access) | `read:jira-work` |
+| `POST /rest/api/3/issue` (confirmed remediation only) | `write:jira-work` |
 | Forge storage | `storage:app` |
 | Account reporting | `report:personal-data` |
-| To confirm at S2 with `get-api-required-scopes`: list spaces and projects for demo selection, page labels for the demo label | — |
 
-The privacy worker adds `report:personal-data` for the native Privacy API. Other declared scopes include `read:confluence-content.summary` (page events), `storage:app` and `read:page:confluence` (run service), `read:confluence-content.permission` (authoring), `read:jira-work` (incident reader, source checks, remediation label search) and `write:jira-work` (demo incidents, remediation tickets). Each other scope is added with the first feature that calls it: `write:page:confluence` with demo setup, `delete:page:confluence` with demo cleanup.
+
+The privacy worker adds `report:personal-data` for the native Privacy API. Other declared scopes include `read:confluence-content.summary` (page events), `storage:app` and `read:page:confluence` (run service), `read:confluence-content.permission` (authoring), `read:jira-work` (incident reader, source checks, remediation label search) and `write:jira-work` (confirmed remediation tickets).
 
 Final list is produced by `forge lint` plus `get-api-required-scopes` for every REST call. Adding a scope after release forces admin re-consent, so the list is fixed before the first shared install.
 
@@ -75,7 +73,7 @@ package.json                 npm workspaces: root (backend) + static/ui
 src/
   engine/      pure, deterministic: ADF normaliser, matchers, evaluator, classifier, hashing. No Forge imports.
   domain/      Zod schemas and inferred types shared by backend and UI.
-  services/    Confluence, Jira, storage repositories, runs, remediation, demo, permissions.
+  services/    Confluence, Jira, storage repositories, runs, remediation, permissions.
   handlers/    thin adapters: resolvers, triggers, consumer, Rovo actions. Validate input, call services.
 static/ui/     Vite + React Custom UI; one bundle, code-split per module (byline, globalPage, issuePanel).
 test/fixtures/ ADF fixtures and incident fixtures.
@@ -271,7 +269,7 @@ For a regression, the stored `matched` block refs of the last passing run name t
 6. Mark remediations of tests that pass again as resolved (§7.3, step 7). Automatic remediation is not built.
 7. Transient errors and HTTP 429 return `InvocationError` with `retryAfter` (at most 4 retries within 24 h, *verified*). A 404 or trashed status marks the runbook ORPHANED; a 403 marks it INACCESSIBLE.
 
-Trigger delivery can take up to 3 minutes (*verified*). **Run now** covers the wait, and an hourly scheduled job (`reconcile-runbooks`) queues a run for every runbook with tests (at most 400 a sweep), covering dropped events, runs never queued after an approval, interrupted publications and restored access; a run with nothing new costs one page read and no write. Live docs: if F2 shows they lack usable version numbers, such pages are marked UNSUPPORTED_LIVE_DOC and demo setup creates a classic page.
+Trigger delivery can take up to 3 minutes (*verified*). **Run now** covers the wait, and an hourly scheduled job (`reconcile-runbooks`) queues a run for every runbook with tests (at most 400 a sweep), covering dropped events, runs never queued after an approval, interrupted publications and restored access; a run with nothing new costs one page read and no write. Live docs: if F2 shows they lack usable version numbers, such pages are marked UNSUPPORTED_LIVE_DOC.
 
 ### 7.2 Run now
 Resolver, as the user: check the user can view the page, fetch the current version, then the same service path as 7.1 steps 3–5. It does not go through the queue, so correctness relies on the run key and the conditional update, not on serialisation. Seven tests on one page are expected to finish in well under 25 s (to be measured in F2).
@@ -294,14 +292,11 @@ One click as the user, from the page view (D-010, D-031); automatic creation is 
 4. Approve (D-009, D-019). The approval resolver checks, server-side and as the user: edit permission on the linked page (`permission/check`, operation `update`) and access to each source comment and **every** source incident (`GET /rest/api/3/issue/{key}`, 404 = no access). The approver must also explicitly confirm "Publish this test's title, procedure and assertions to everyone who can view the runbook". Without that confirmation the test is not approved and stays restricted. Approval creates an `TestRevision` recording a removable approver link, time and `publishedToPageAudience: true`.
 5. Approval changes `suiteRevision`, which queues a `TEST_CHANGE` run.
 
-Draft sources: the Rovo action `propose-tests` (§8), deterministic extraction, or manual creation, which is the fallback when Rovo is unavailable (D-006). All follow the same approval path. Incident-derived drafts name the chosen steps by candidate ID (a hash of field, comment and excerpt); the server re-reads the incident as the user, accepts only a resolved incident, and recomputes the steps, so sources never come from the caller (D-030). Approved tests show their source incident keys on the page only to viewers who can browse those incidents. The global page lists a project's resolved incidents and can create the five demo incidents there as the user (D-011).
+Draft sources: the Rovo action `propose-tests` (§8), deterministic extraction, or manual creation, which is the fallback when Rovo is unavailable (D-006). All follow the same approval path. Incident-derived drafts name the chosen steps by candidate ID (a hash of field, comment and excerpt); the server re-reads the incident as the user, accepts only a resolved incident, and recomputes the steps, so sources never come from the caller (D-030). Approved tests show their source incident keys on the page only to viewers who can browse those incidents. The global page lists resolved incidents only after the user supplies a project key. It has no incident creation path.
 
-### 7.5 Demo setup and cleanup (D-011)
-1. An admin selects a dedicated Jira project and Confluence space. Setup warns if either already contains other content. The runbook is created as a classic page.
-2. Setup creates five fictional, labelled incidents (`blackout-demo`), one runbook page and seven tests, approves them, and runs the suite. Every created ID is written to a demo record before the next step, so a retry continues instead of duplicating.
-3. Existing content is never edited.
-4. Cleanup deletes only IDs in the demo record that still carry the demo label, then removes BLACKOUT's own records for them.
-5. Outcomes are never seeded: the regression scenario is produced by actually editing the demo page.
+### 7.5 Demonstration data
+
+Existing demonstration incidents remain ordinary Jira issues. The fictional incident fixtures are used only in tests. Demonstration results come from evaluating real page versions.
 
 ## 8. Rovo agent
 

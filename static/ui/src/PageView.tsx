@@ -36,7 +36,7 @@ const RUN_NOTICE: Readonly<Record<string, string>> = {
     'BLACKOUT could not read this page as the app. Check that the app can view this space and page.',
 };
 
-/** The project of an issue key such as BLK-2, or empty. */
+/** The project of an issue key such as OPS-2, or empty. */
 const projectOf = (keys: readonly string[] | undefined): string => keys?.[0]?.split('-')[0] ?? '';
 
 const BOX_LABEL: Partial<Record<Status, string>> = {

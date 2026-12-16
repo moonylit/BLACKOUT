@@ -21,7 +21,7 @@ interface NodeBase {
   readonly key: string;
   readonly phase: Phase;
   readonly status: Status;
-  /** Short label under the node: v9, BLK-42, Pending. */
+  /** Short label under the node: v9, OPS-42, Pending. */
   readonly label: string;
   /** What happened at this node, in words. */
   readonly caption: string;

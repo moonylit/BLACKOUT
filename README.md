@@ -8,6 +8,8 @@ Built on Atlassian Forge for Codegeist 2026. Runs entirely on Atlassian.
 
 **Status:** the regression engine, manual test authoring and approval, automatic and on-demand runs, Jira incident extraction, one-click remediation tickets, the Rovo agent and the runbook report all work on the development site.
 
+Currency thresholds support INR, USD and EUR only. The evaluator treats $ as USD and does not convert exchange rates. Use an explicit currency code when a symbol could be ambiguous.
+
 | Document | Contents |
 | --- | --- |
 | [PROJECT.md](PROJECT.md) | Product specification, scope, demo |

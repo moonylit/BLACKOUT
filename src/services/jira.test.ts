@@ -1,12 +1,11 @@
 import { describe, expect, test, vi } from 'vitest';
-import { DEMO_INCIDENTS, DEMO_LABEL } from '../demo/incidents';
 
 vi.mock('@forge/api', () => ({
   default: { asUser: () => ({}) },
   route: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values),
 }));
 
-const { createDemoIncidents, listResolvedIncidents, readIncident, remediationJira } = await import('./jira');
+const { listResolvedIncidents, readIncident, remediationJira } = await import('./jira');
 const { ServiceError } = await import('./errors');
 
 type Handler = (body: unknown) => { status: number; body?: unknown };
@@ -99,92 +98,14 @@ describe('listResolvedIncidents', () => {
     expect(await listResolvedIncidents(jira.requester, 'BLK')).toEqual([
       { issueKey: 'BLK-3', summary: 'Queue backlog', resolvedAt: '2026-12-01T10:00:00.000+0000' },
     ]);
-    expect(jira.calls[0]).toContain('statusCategory = Done');
+    expect(jira.calls).toHaveLength(1);
+    expect(jira.calls[0]).toMatch(/^GET .*statusCategory = Done/);
   });
 
   test('an unknown project is reported to the user, not as busy', async () => {
     const jira = fakeJira({ 'GET /rest/api/3/search/jql': () => ({ status: 400 }) });
     await expect(listResolvedIncidents(jira.requester, 'NOPE')).rejects.toBeInstanceOf(ServiceError);
   });
-});
-
-describe('createDemoIncidents', () => {
-  function demoJira(existingSlugs: string[], doneTransition = true) {
-    let next = 100;
-    const created: unknown[] = [];
-    const jira = fakeJira({
-      'GET /rest/api/3/search/jql': () => ({
-        status: 200,
-        body: {
-          issues: existingSlugs.map((slug, i) => ({
-            key: `BLK-${String(i + 1)}`,
-            fields: { labels: [DEMO_LABEL, `${DEMO_LABEL}-${slug}`] },
-          })),
-        },
-      }),
-      'GET /rest/api/3/issue/createmeta/BLK/issuetypes': () => ({
-        status: 200,
-        body: {
-          issueTypes: [
-            { id: '1', name: 'Task' },
-            { id: '2', name: 'Incident' },
-            { id: '3', name: 'Sub-task', subtask: true },
-          ],
-        },
-      }),
-      'POST /rest/api/3/issue/': () => ({ status: 201, body: { id: '1' } }),
-      'POST /rest/api/3/issue': (body) => {
-        created.push(body);
-        next += 1;
-        return { status: 201, body: { id: String(next), key: `BLK-${String(next)}` } };
-      },
-      'GET /rest/api/3/issue/': () => ({
-        status: 200,
-        body: {
-          transitions: [
-            { id: '31', to: { statusCategory: { key: doneTransition ? 'done' : 'indeterminate' } } },
-          ],
-        },
-      }),
-    });
-    return { ...jira, created };
-  }
-
-  test('creates the missing incidents as incidents, with comments, and resolves them', async () => {
-    const jira = demoJira(['queue-backlog']);
-    const result = await createDemoIncidents(jira.requester, 'BLK');
-    expect(result).toEqual({
-      created: ['BLK-101', 'BLK-102', 'BLK-103', 'BLK-104'],
-      existing: 1,
-      unresolved: [],
-    });
-    expect(jira.created[0]).toMatchObject({
-      fields: {
-        project: { key: 'BLK' },
-        issuetype: { id: '2' },
-        labels: [DEMO_LABEL, `${DEMO_LABEL}-refund-approval`],
-      },
-    });
-    const comments = DEMO_INCIDENTS.slice(1).reduce((n, d) => n + d.comments.length, 0);
-    expect(jira.calls.filter((c) => c.endsWith('/comment'))).toHaveLength(comments);
-    expect(jira.calls.filter((c) => c.startsWith('POST') && c.endsWith('/transitions'))).toHaveLength(4);
-  });
-
-  test('sends Jira valid ADF documents: the root node carries the version', async () => {
-    const jira = demoJira([]);
-    const documents: unknown[] = [];
-    const requestJira = (path: string, init?: { method?: string; body?: string }) => {
-      const sent = init?.body ? (JSON.parse(init.body) as Record<string, unknown>) : {};
-      const fields = sent.fields as { description?: unknown } | undefined;
-      if (fields) documents.push(fields.description);
-      if (path.endsWith('/comment')) documents.push(sent.body);
-      return (jira.requester as { requestJira: (p: string, i?: unknown) => unknown }).requestJira(path, init);
-    };
-    await createDemoIncidents({ requestJira } as never, 'BLK');
-    expect(documents.length).toBeGreaterThan(DEMO_INCIDENTS.length);
-    for (const document of documents) expect(document).toMatchObject({ type: 'doc', version: 1 });
-  });
-
   test('logs what Jira rejected, without the request content', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const jira = fakeJira({
@@ -199,21 +120,6 @@ describe('createDemoIncidents', () => {
     expect(logged).toContain("does not exist for the field 'project'");
     expect(logged).not.toContain('statusCategory');
     warn.mockRestore();
-  });
-
-  test('creates nothing when every demo incident exists, and reports ones it could not resolve', async () => {
-    const all = demoJira(DEMO_INCIDENTS.map((d) => d.slug));
-    expect(await createDemoIncidents(all.requester, 'BLK')).toEqual({
-      created: [],
-      existing: 5,
-      unresolved: [],
-    });
-    expect(all.calls.some((c) => c.startsWith('POST'))).toBe(false);
-    const noDone = demoJira(
-      DEMO_INCIDENTS.slice(1).map((d) => d.slug),
-      false,
-    );
-    expect(await createDemoIncidents(noDone.requester, 'BLK')).toMatchObject({ unresolved: ['BLK-101'] });
   });
 });
 

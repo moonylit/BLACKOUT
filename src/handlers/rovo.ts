@@ -61,7 +61,7 @@ function incidentOf(payload: unknown): string {
   if (jira?.issueId && /^\d+$/.test(jira.issueId)) return jira.issueId;
   const key = (parsed.success ? parsed.data.issueKey : undefined)?.trim().toUpperCase();
   if (key && IssueKeySchema.safeParse(key).success) return key;
-  throw new ServiceError('INVALID', 'Open a resolved incident in Jira, or give its key, such as BLK-12.');
+  throw new ServiceError('INVALID', 'Open a resolved incident in Jira, or give its key, such as OPS-12.');
 }
 
 function accountOf(context: unknown): string {

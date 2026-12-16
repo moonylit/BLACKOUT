@@ -10,13 +10,7 @@ import { ServiceError, TransientError } from '../services/errors';
 import { runHistory } from '../services/history';
 import { createIncidentDraft, incidentView, type IncidentSource } from '../services/incidents';
 import { visibleRunbooks } from '../services/insight';
-import {
-  createDemoIncidents,
-  listResolvedIncidents,
-  readIncident,
-  remediationJira,
-  userJira,
-} from '../services/jira';
+import { listResolvedIncidents, readIncident, remediationJira, userJira } from '../services/jira';
 import { previewChecks } from '../services/preview';
 import { createRemediation, withRemediations } from '../services/remediation';
 import { runPage } from '../services/runs';
@@ -65,7 +59,7 @@ const asUser: IncidentSource = (issueIdOrKey) => readIncident(userJira(), issueI
 
 function projectOf(request: Request): string {
   const parsed = ProjectInputSchema.safeParse(request.payload);
-  if (!parsed.success) throw new ServiceError('INVALID', 'Enter a Jira project key, such as BLK.');
+  if (!parsed.success) throw new ServiceError('INVALID', 'Enter a Jira project key.');
   return parsed.data.projectKey;
 }
 
@@ -247,13 +241,6 @@ resolver.define('listIncidents', (request: Request) =>
   handle('listIncidents', () => {
     identify(request);
     return listResolvedIncidents(userJira(), projectOf(request));
-  }),
-);
-
-resolver.define('createDemoIncidents', (request: Request) =>
-  handle('createDemoIncidents', () => {
-    identify(request);
-    return createDemoIncidents(userJira(), projectOf(request));
   }),
 );
 
