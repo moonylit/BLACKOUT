@@ -147,4 +147,4 @@ A test needs the step *instructed*. Mentioning it in a warning, a timeline or a 
 
 ## Support
 
-[Privacy policy](https://moonylit.github.io/blackout-privacy/) · [Contact Mohammad Ayaan](mailto:mohdayaan0819@gmail.com)
+[Privacy policy](https://moonylit.github.io/BLACKOUT/privacy/) · [Contact Mohammad Ayaan](mailto:mohdayaan0819@gmail.com)

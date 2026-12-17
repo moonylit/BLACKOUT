@@ -30,8 +30,8 @@ Five equally weighted criteria; technical implementation is the first tie-breake
 ## Submission requirements (§3–4)
 | Item | Plan | Status |
 | --- | --- | --- |
-| Working installation link | Production deploy, distribution set to **Sharing** (Forge docs) | Production 3.0.0 sharing enabled. [Installation guide](https://gist.github.com/moonylit/7f823358e53b4dabde00aecbb8451fb1) verified to site selection. |
-| Configuration instructions for judges | Install, connect Jira, run demo setup in a dedicated project and space | [Public judge walkthrough](https://gist.github.com/moonylit/7f823358e53b4dabde00aecbb8451fb1) |
+| Working installation link | Production deploy, distribution set to **Sharing** (Forge docs) | Production 3.0.0 sharing enabled. [Installation guide](JUDGE-WALKTHROUGH.md) verified to site selection. |
+| Configuration instructions for judges | Install, connect Jira, run demo setup in a dedicated project and space | [Public judge walkthrough](JUDGE-WALKTHROUGH.md) |
 | Demo video, public on YouTube, under 5 minutes | Ten-step live demo | Planned (Z2) |
 
 ## Platform and cost

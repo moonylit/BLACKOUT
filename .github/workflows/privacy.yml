@@ -1,0 +1,39 @@
+name: Publish privacy policy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/privacy/index.html
+      - .github/workflows/privacy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: privacy-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}privacy/
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Stage the privacy page
+        run: install -Dm644 docs/privacy/index.html "$RUNNER_TEMP/site/privacy/index.html"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+      - uses: actions/deploy-pages@v5
+        id: deployment

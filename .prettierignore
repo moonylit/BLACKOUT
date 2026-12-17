@@ -3,3 +3,5 @@ coverage/
 dist/
 package-lock.json
 *.md
+# Preserve the published policy HTML byte for byte.
+docs/privacy/index.html
