@@ -214,7 +214,6 @@ TypeScript in strict mode across backend and UI. Every resolver payload, event, 
 | Development | 7.0.0 |
 | Application tests, main | **497 passing**, including golden, adversarial and termination suites |
 | [Privacy policy](https://moonylit.github.io/blackout-privacy/) | Account reporting and erasure are active. Historical text redaction requires a verified request. Custom reporting periods and coordination across installations remain unconfirmed. |
-| Tooling tests | 12, for a developer script. Separate from the application tests. |
 | Runs on Atlassian | Production and development eligibility independently verified |
 | Live checks passed | Privacy API reporting. Incident-derived approval and both publication safeguards, in a synthetic verification. Rovo prompt-injection resistance, in the tested scenario. Additional remediation controls. |
 | Not yet verified live | Cross-user authorization for restricted Jira comments. Simulated authorization testing passed. |

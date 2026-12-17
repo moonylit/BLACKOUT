@@ -33,4 +33,4 @@ Each fact has one home. Update the owning file instead of repeating it elsewhere
 - Do not deploy to production or install on sites other than the development site without the owner's approval.
 
 ## Local configuration
-Editor, agent and MCP configuration (`.mcp.json`, `.codex/`, `.claude/`, `CLAUDE.md`) is local and ignored by Git. `tools/usage/` holds an optional usage report for Claude Code sessions.
+Keep editor settings and local development tools out of version control.
