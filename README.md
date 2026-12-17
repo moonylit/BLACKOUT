@@ -10,7 +10,7 @@
 
 <p align="center">
 BLACKOUT turns the recovery steps from resolved Jira incidents into human-approved regression tests for Confluence runbooks.<br>
-Every new page version is evaluated deterministically, and a silent edit that removes what an incident taught the team is caught before the next incident finds it.
+When an edit removes a required step, BLACKOUT shows what changed and tracks the fix through recovery.
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@ Every new page version is evaluated deterministically, and a silent edit that re
   &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a>
   &nbsp;·&nbsp;
-  <a href="#judge-walkthrough"><b>Judge walkthrough</b></a>
+  <a href="https://gist.github.com/moonylit/7f823358e53b4dabde00aecbb8451fb1"><b>Judge walkthrough</b></a>
   &nbsp;·&nbsp;
   <a href="#architecture"><b>Architecture</b></a>
   &nbsp;·&nbsp;
@@ -44,20 +44,12 @@ Every new page version is evaluated deterministically, and a silent edit that re
 
 <p align="center">
   <img src="docs/assets/screenshots/BLACKOUT-development-02-active-regression-timeline.jpg" width="100%" alt="Removing the queue drain step leaves five of eight checks passing on version 14.">
-  <br><sub>Development installation · Payments Recovery Runbook · Version 14 · 5/8 passing</sub>
+  <br><sub>Payments Recovery Runbook · 5/8 passing · Development capture</sub>
 </p>
-
-## The operational problem
-
-Most lines in a recovery runbook exist because an incident taught someone a lesson. *Drain the payment queue before restarting. Never restart the primary database during recovery.* The lesson is written down once, then the page keeps changing.
-
-Steps get merged, reworded and moved to new templates. One well-meaning edit can delete the drain step, turn it into "never drain the payment queue", or soften it to "if needed". The page still looks current. Nobody is told that a recovery requirement has gone, and the gap is found by the next person who follows the page during an outage.
-
-Code has regression tests for exactly this. Runbooks don't.
 
 ## How BLACKOUT works
 
-BLACKOUT gives runbooks the lifecycle code already has: requirements become tests, every change is evaluated, and a regression is tracked until it is fixed.
+A team learns to drain the payment queue before restarting a service. Months later, a runbook edit drops that step. BLACKOUT catches the omission by checking each published version against the recovery procedure the team approved.
 
 1. **Extract.** A resolved Jira incident's recovery steps are extracted deterministically, each with its source excerpt.
 2. **Propose.** The steps become a draft test, in the Jira issue panel, through the native Rovo agent, or by hand. Drafts never run.
@@ -77,26 +69,26 @@ BLACKOUT gives runbooks the lifecycle code already has: requirements become test
 
 ## What you see in Jira and Confluence
 
-These [development screenshots](docs/SCREENSHOT-GUIDE.md) follow a fictional payments incident from Jira through recovery in Confluence.
+[Development captures](docs/SCREENSHOT-GUIDE.md) from a fictional payments incident.
 <table>
   <tr>
     <td width="50%" valign="top">
       <img src="docs/assets/screenshots/BLACKOUT-development-05-jira-selected-runbook.jpg" width="100%" alt="The Jira panel shows procedures from BLK-2 with Payments Recovery Runbook selected.">
-      <p><b>Incident to test.</b> The Jira panel shows procedures from BLK-2 with Payments Recovery Runbook selected.</p>
+      <p><b>Jira recovery steps</b></p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/assets/screenshots/BLACKOUT-development-01-passing-baseline.jpg" width="100%" alt="Eight approved checks pass on version 13.">
-      <p><b>Passing baseline.</b> Eight approved checks pass on version 13.</p>
+      <p><b>Baseline · 8/8</b></p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <img src="docs/assets/screenshots/BLACKOUT-development-03-regression-details.jpg" width="100%" alt="Three regression cards show which requirements the edit broke.">
-      <p><b>Verified regressions.</b> Three regression cards show which requirements the edit broke.</p>
+      <p><b>Three verified regressions</b></p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/assets/screenshots/BLACKOUT-development-06-restored-recovery.jpg" width="100%" alt="Restoring the step brings version 15 back to eight passing checks and records three recoveries.">
-      <p><b>Recovery.</b> Restoring the step brings version 15 back to eight passing checks and records three recoveries.</p>
+      <p><b>Recovery · 8/8</b></p>
     </td>
   </tr>
 </table>
@@ -104,25 +96,12 @@ These [development screenshots](docs/SCREENSHOT-GUIDE.md) follow a fictional pay
 <p align="center">
   <img src="docs/assets/screenshots/BLACKOUT-development-04-native-rovo-correction.jpg" width="80%" alt="Rovo identifies the missing step and recommends draining the queue before restarting.">
   <br>
-  <sub><b>Ask Rovo.</b> Rovo identifies the missing step and recommends draining the queue before restarting.</sub>
+  <sub>Rovo recommends restoring the queue drain before the restart.</sub>
 </p>
 
-## Rovo proposes. Humans approve. Code decides.
+## Rovo and human approval
 
-AI helps author tests and explain results. It never decides whether a runbook passes.
-
-| Stage | Who decides |
-|---|---|
-| Extracting recovery steps from an incident | Deterministic code |
-| Proposing a test from those steps | The Rovo agent, the issue panel or a person. Always a **draft**. |
-| Approving and publishing a test | A person with page edit permission and access to every source incident |
-| `PASS`, `FAIL` or `REVIEW_REQUIRED` | The deterministic evaluator |
-| Explaining a regression | The Rovo agent, reporting only what BLACKOUT's actions return |
-| Creating a remediation ticket | A person, on the runbook page |
-
-The evaluator is pure TypeScript with no I/O and no model. Identical inputs return the stored result, and every explanation is generated from reason codes. When the evidence is ambiguous, such as a hedged step, a contradiction or content it could not read, the result is `REVIEW_REQUIRED`, which asks a person and never opens a ticket. BLACKOUT does not use a model of its own: the only AI is the Rovo agent on the customer's site.
-
-**What a pass means.** BLACKOUT verifies that a runbook still documents the approved recovery requirements. It does not run infrastructure commands, and a passing runbook is not a guarantee that a real production recovery will succeed. That still needs drills.
+Rovo can propose draft tests and explain recorded results. Publishing an incident-derived test requires an editor who can read the source issues and comments and confirms what the page audience will see. The TypeScript evaluator decides each outcome without calling a model.
 
 ## Architecture
 
@@ -201,75 +180,23 @@ TypeScript in strict mode across backend and UI. Every resolver payload, event, 
 
 - **Deterministic by construction.** Runs are keyed by page, history epoch, page version, suite revision and evaluator version, so a repeated event returns the stored result instead of a new one.
 - **No stale overwrites.** One run at a time per page, idempotent run keys and conditional writes. An older or duplicate event never replaces a newer result.
-- **Freshness, not version numbers.** A result is shown as current only if the page content at that version still matches the run's content hash. Rewritten history starts a new epoch.
+- **Content identity.** A result is shown as current only if the page content at that version still matches the run's content hash. Rewritten history starts a new epoch.
 - **One ticket per regression.** A remediation is claimed with a create-if-absent write before Jira is called, so repeated or concurrent clicks return the same ticket.
 - **Data minimisation.** BLACKOUT retains approved procedures and checks, source references, evaluation results and account-linked activity. It does not store entire pages or incidents. See the [privacy process](ARCHITECTURE.md#51-privacy-processing-d-034) for reporting and historical redaction limits.
 - **Bounded work.** A termination suite runs pathological pages in a worker that is stopped after five seconds.
 
-### Release status
-
-| Item | Status |
-|---|---|
-| Production | **3.0.0** |
-| Development | 7.0.0 |
-| Application tests, main | **497 passing**, including golden, adversarial and termination suites |
-| [Privacy policy](https://moonylit.github.io/blackout-privacy/) | Account reporting and erasure are active. Historical text redaction requires a verified request. Custom reporting periods and coordination across installations remain unconfirmed. |
-| Runs on Atlassian | Production and development eligibility independently verified |
-| Live checks passed | Privacy API reporting. Incident-derived approval and both publication safeguards, in a synthetic verification. Rovo prompt-injection resistance, in the tested scenario. Additional remediation controls. |
-| Not yet verified live | Cross-user authorization for restricted Jira comments. Simulated authorization testing passed. |
-| Distribution | Sharing with anyone via the [installation link](#install) |
-| Clean-site installation | Installer verified through site selection. Installation by an independent site admin remains unverified. |
-
-Test design and the recorded site walkthroughs are in [`TESTING.md`](TESTING.md).
+Production **3.0.0** is eligible for **Runs on Atlassian**. The [497 application tests](TESTING.md) include golden cases, adversarial inputs and termination checks.
 
 ## Install
 
-You need a Confluence and Jira Cloud site where you are an administrator. Rovo is optional: it powers the agent, and everything else works without it.
-
-1. [Install BLACKOUT](https://developer.atlassian.com/console/install/83928662-3151-4435-abdf-b4048e98be77?signature=AYABeIKgCkpjITWIDHOdwRoPzEQAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBF%2BZf3KsvDnjEy2dkfldCagAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDHgfgnFGJ6OTf0QY%2FQIBEIA718Hf8GYA5ifMeyF4t3zoTnpVWtH9Re1%2FKU6wrD8WhushXWOinIsjvwZ62b851xgADHq6PwZQngtkOzkAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEKQqC%2ByQrz%2FkJ4nQAPV9KEAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwj1YKrqgWx3d77%2BLAgEQgDtO87lJVEmHAdrNv%2FYl3v7d0SQbOYJwwf5NfAzKg4nwAPzY2q3Jhs4jr8gXTHZoORKxkQ95xG9eNXscXgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQF5CkKzuq7BuVAtoCppP9sAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzSywD%2FgYkIilE8omgCARCAO7IFteCczmhkw%2Bn9o8nHXgJXfgdQlZoSdVhLPylQNq%2FQFP3FTxOb3GynTho0blE1rJWG0Qfb0I3u%2BMonAgAAAAAMAAAQAAAAAAAAAAAAAAAAAC%2FnZ1toicG7cr9Ls1GOM4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLjuWeR4Re9flRAOvmFD3c%2BOAyJfHs1vqqA0VrdGdLYQysZ61aURqWl7Mbt%2BIrm%2BQGGNmzsX9iW0Coh7QrvzQoQ6A8%3D&product=confluence&product=jira). Select **Get app**, choose your site and review the permissions. Install for **Confluence** and connect **Jira** to the same installation for incidents and remediation.
-2. In the runbook's space, open *Space settings → Permissions → Apps* and give **BLACKOUT** the **Viewer** role. Background runs read the page as the app.
-3. Follow the [judge walkthrough](#judge-walkthrough) to use a resolved Jira incident, create a runbook and approve your first tests.
-
-### Local development
-
-```bash
-git clone https://github.com/moonylit/BLACKOUT.git
-cd BLACKOUT
-npm ci                      # Node.js 24; also installs the static/ui workspace
-npm run check               # lint, format check, typecheck and all tests
-npm run build               # builds the Custom UI
-
-npm install -g @forge/cli
-forge login
-forge register              # only to deploy your own copy
-forge deploy && forge install
-```
-
-Review every screen without a site through the local preview harness, which uses typed fixtures and a mocked bridge:
-
-```bash
-npm run preview -w static/ui
-```
-
-## Judge walkthrough
-
-About 15 minutes on a site with Confluence and Jira. The complete version, with every button label and expected result, is in [`docs/JUDGE-WALKTHROUGH.md`](docs/JUDGE-WALKTHROUGH.md).
-
-1. **Choose a resolved incident.** Use the [fictional example](docs/JUDGE-WALKTHROUGH.md#3-prepare-a-resolved-incident) or an existing incident you can read. In Confluence, open *Apps → BLACKOUT*, enter its Jira project key and click **Show incidents**.
-2. **Create the runbook.** Create a classic page named *Payments recovery runbook* from the [demo runbook text](docs/JUDGE-WALKTHROUGH.md#4-create-the-runbook).
-3. **Turn an incident into tests.** Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. In the BLACKOUT panel, paste the runbook link. Edit the drain check to use `drain the payment queue`, then save drafts for that step and the `kubectl` restart command.
-4. **Approve.** On the runbook's **BLACKOUT** byline, review each draft, tick the publication confirmations and click **Approve**. The byline shows **Tests 2/2**.
-5. **Break it.** Delete the drain step and publish, then click **Run now**. The drain test fails as a verified regression.
-6. **Remediate.** Enter a Jira project key, confirm sharing and click **Create remediation**. Clicking again returns the same ticket.
-7. **Ask Rovo.** *"What broke in this runbook, and when did it stop passing?"*
-8. **Recover.** Restore the step and publish. The test shows as fixed and the remediation as resolved.
-
-Try rewording instead of deleting: "Never drain the payment queue" fails as a prohibition, and "If needed, drain the payment queue" returns `REVIEW_REQUIRED`.
+1. As a site administrator, [open the BLACKOUT installer](https://developer.atlassian.com/console/install/83928662-3151-4435-abdf-b4048e98be77?signature=AYABeIKgCkpjITWIDHOdwRoPzEQAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBF%2BZf3KsvDnjEy2dkfldCagAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDHgfgnFGJ6OTf0QY%2FQIBEIA718Hf8GYA5ifMeyF4t3zoTnpVWtH9Re1%2FKU6wrD8WhushXWOinIsjvwZ62b851xgADHq6PwZQngtkOzkAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEKQqC%2ByQrz%2FkJ4nQAPV9KEAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwj1YKrqgWx3d77%2BLAgEQgDtO87lJVEmHAdrNv%2FYl3v7d0SQbOYJwwf5NfAzKg4nwAPzY2q3Jhs4jr8gXTHZoORKxkQ95xG9eNXscXgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQF5CkKzuq7BuVAtoCppP9sAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzSywD%2FgYkIilE8omgCARCAO7IFteCczmhkw%2Bn9o8nHXgJXfgdQlZoSdVhLPylQNq%2FQFP3FTxOb3GynTho0blE1rJWG0Qfb0I3u%2BMonAgAAAAAMAAAQAAAAAAAAAAAAAAAAAC%2FnZ1toicG7cr9Ls1GOM4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLjuWeR4Re9flRAOvmFD3c%2BOAyJfHs1vqqA0VrdGdLYQysZ61aURqWl7Mbt%2BIrm%2BQGGNmzsX9iW0Coh7QrvzQoQ6A8%3D&product=confluence&product=jira), choose **Get app** and install for **Confluence**. Connect **Jira** on the same site for incident extraction and remediation.
+2. In **Space settings → Permissions → Apps**, grant BLACKOUT **Viewer** access to the runbook space so background checks can read the page.
+3. Follow the [public installation guide and judge walkthrough](https://gist.github.com/moonylit/7f823358e53b4dabde00aecbb8451fb1) to approve two tests, reproduce a regression and verify recovery in about 15 minutes. Rovo is optional.
 
 ## Limitations
 
 - **Currency thresholds.** BLACKOUT supports INR, USD and EUR only. It treats $ as USD and does not convert currencies. Use explicit currency codes when symbols could be ambiguous.
-- **Documentation, not infrastructure.** A pass means the runbook still contains the approved instructions, not that recovery will succeed.
+- **Scope.** A pass confirms that the page documents the approved procedure. BLACKOUT never executes commands or tests infrastructure.
 - **Exact by design.** Matching uses approved wording and aliases, not semantic similarity. Unapproved paraphrases never pass silently.
 - **English cues.** Prohibition, hedge and condition rules are written for English.
 - **Classic pages.** Live docs receive page events but have not been verified in the browser.
@@ -278,6 +205,7 @@ Try rewording instead of deleting: "Never drain the payment queue" fails as a pr
 - **Timing.** Page events can arrive minutes late. **Run now** gives the result immediately.
 - **Manual remediation.** Tickets are created by a person, and BLACKOUT never closes Jira tickets.
 - **Rovo.** The agent needs Rovo on the site, and Rovo usage is billed to the customer's organisation.
+- **Privacy.** Historical text redaction requires a verified request. Custom reporting periods and coordination across installations remain unconfirmed. See the [privacy policy](https://moonylit.github.io/blackout-privacy/).
 
 ## Attribution and disclosure
 
@@ -285,13 +213,13 @@ BLACKOUT is an independent project built on Atlassian Forge. It is not affiliate
 
 The payments incidents, runbook and figures used in demonstrations are fictional.
 
-Mohammad Ayaan used Claude Code and OpenAI Codex for implementation, testing and documentation.
+Mohammad Ayaan used AI assistance for implementation, testing and documentation.
 
 **Licence.** No licence has been selected yet. Until a `LICENSE` file is added, all rights are reserved.
 
 ## Developer
 
-Built solo for [Atlassian Codegeist 2026](https://codegeist2026.devpost.com/), in the Apps for Software Teams category, entering the Best Agents bonus.
+Built for [Atlassian Codegeist 2026](https://codegeist2026.devpost.com/) in the Apps for Software Teams category.
 
 **Mohammad Ayaan** · [GitHub](https://github.com/moonylit) · [Support and privacy](mailto:mohdayaan0819@gmail.com)
 

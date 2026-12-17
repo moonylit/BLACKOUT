@@ -1,6 +1,6 @@
-# BLACKOUT: judge installation and demonstration walkthrough
+# Install BLACKOUT and test a runbook
 
-Allow about 15 minutes. Use a test project and a Confluence space where you can safely edit a fictional runbook.
+Follow a fictional incident from Jira to Confluence, remove a recovery step and watch BLACKOUT detect the regression. Allow about 15 minutes. Use a test project and a Confluence space where you can safely edit a fictional runbook. The example command is text for the runbook. Do not execute it.
 
 ---
 
@@ -23,12 +23,12 @@ Allow about 15 minutes. Use a test project and a Confluence space where you can 
 | **Create remediation** | Edit the page, and create issues in the chosen Jira project |
 | **Show incidents** | Browse the issues in the project whose key you enter |
 
-The app's own scopes: `storage:app`, `read:page:confluence`, `read:confluence-content.permission`, `read:confluence-content.summary`, `read:jira-work`, `write:jira-work`. The privacy worker uses `report:personal-data`. The app has no external egress.
+BLACKOUT requests the following scopes. `storage:app`, `read:page:confluence`, `read:confluence-content.permission`, `read:confluence-content.summary`, `read:jira-work`, `write:jira-work`. The privacy worker uses `report:personal-data`. The app has no external egress.
 
 ## 2. Install
 
-1. [Open the BLACKOUT installer](https://developer.atlassian.com/console/install/83928662-3151-4435-abdf-b4048e98be77?signature=AYABeIKgCkpjITWIDHOdwRoPzEQAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBF%2BZf3KsvDnjEy2dkfldCagAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDHgfgnFGJ6OTf0QY%2FQIBEIA718Hf8GYA5ifMeyF4t3zoTnpVWtH9Re1%2FKU6wrD8WhushXWOinIsjvwZ62b851xgADHq6PwZQngtkOzkAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEKQqC%2ByQrz%2FkJ4nQAPV9KEAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwj1YKrqgWx3d77%2BLAgEQgDtO87lJVEmHAdrNv%2FYl3v7d0SQbOYJwwf5NfAzKg4nwAPzY2q3Jhs4jr8gXTHZoORKxkQ95xG9eNXscXgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQF5CkKzuq7BuVAtoCppP9sAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzSywD%2FgYkIilE8omgCARCAO7IFteCczmhkw%2Bn9o8nHXgJXfgdQlZoSdVhLPylQNq%2FQFP3FTxOb3GynTho0blE1rJWG0Qfb0I3u%2BMonAgAAAAAMAAAQAAAAAAAAAAAAAAAAAC%2FnZ1toicG7cr9Ls1GOM4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLjuWeR4Re9flRAOvmFD3c%2BOAyJfHs1vqqA0VrdGdLYQysZ61aURqWl7Mbt%2BIrm%2BQGGNmzsX9iW0Coh7QrvzQoQ6A8%3D&product=confluence&product=jira), select **Get app**, choose your site and review permissions for **Confluence**.
-2. Connect **Jira** to the same installation. Confluence is required; Jira is optional, and is needed for incidents and remediation.
+1. [Open the BLACKOUT installer](https://developer.atlassian.com/console/install/83928662-3151-4435-abdf-b4048e98be77?signature=AYABeIKgCkpjITWIDHOdwRoPzEQAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBF%2BZf3KsvDnjEy2dkfldCagAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDHgfgnFGJ6OTf0QY%2FQIBEIA718Hf8GYA5ifMeyF4t3zoTnpVWtH9Re1%2FKU6wrD8WhushXWOinIsjvwZ62b851xgADHq6PwZQngtkOzkAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEKQqC%2ByQrz%2FkJ4nQAPV9KEAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwj1YKrqgWx3d77%2BLAgEQgDtO87lJVEmHAdrNv%2FYl3v7d0SQbOYJwwf5NfAzKg4nwAPzY2q3Jhs4jr8gXTHZoORKxkQ95xG9eNXscXgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQF5CkKzuq7BuVAtoCppP9sAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzSywD%2FgYkIilE8omgCARCAO7IFteCczmhkw%2Bn9o8nHXgJXfgdQlZoSdVhLPylQNq%2FQFP3FTxOb3GynTho0blE1rJWG0Qfb0I3u%2BMonAgAAAAAMAAAQAAAAAAAAAAAAAAAAAC%2FnZ1toicG7cr9Ls1GOM4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLjuWeR4Re9flRAOvmFD3c%2BOAyJfHs1vqqA0VrdGdLYQysZ61aURqWl7Mbt%2BIrm%2BQGGNmzsX9iW0Coh7QrvzQoQ6A8%3D&product=confluence&product=jira), select **Get app**, choose your site and review permissions and install for **Confluence**.
+2. Connect **Jira** to the same installation. Confluence is required. Connect Jira for the incident and remediation steps in this walkthrough.
 3. **Give the app read access to the runbook space.** Go to *Space settings → Permissions → Apps* and give **BLACKOUT** the **Viewer** role. Background runs read the page as the app. Without this role the runbook cannot be read, and its tests do not run.
 
 ## 3. Prepare a resolved incident
@@ -51,7 +51,7 @@ Mark the example resolved or move it to Done. In Confluence, open *Apps → BLAC
 
 ## 4. Create the runbook
 
-In the space from step 2.3, create a **classic page** (not a live doc) named *Payments recovery runbook*. Use headings for section titles, numbered lists for steps, a **code block** for the command and a **warning panel** for the warning:
+In the space where you granted Viewer access, create a **classic page** (not a live doc) named *Payments recovery runbook*. Use headings for section titles, numbered lists for steps, a **code block** for the command and a **warning panel** for the warning:
 
 ```text
 Use this runbook when payment processing stalls or refunds back up.
@@ -111,9 +111,9 @@ The suite runs, and the byline shows **Tests 2/2**.
 
 ## 8. Create remediation
 
-1. In the failing test's section of the byline dialog, enter a **Jira project key**.
+1. Check that the Jira audience can receive the approved procedure and failed checks. In the failing test's section of the byline dialog, enter a **Jira project key**.
 2. Tick **"Share this test's title, procedure and failed checks with everyone who can view issues in this project"**.
-3. Click **Create remediation**. A ticket is created that links to the failing page version. Review the approved procedure and failed checks before confirming that they can be shared with the Jira audience.
+3. Click **Create remediation**. A ticket is created that links to the failing page version.
 4. Click it again and the **same ticket** comes back; no duplicate is created.
 
 ## 9. Recover
@@ -124,7 +124,7 @@ Expected:
 - The drain test is **FIXED** and the byline returns to **Tests 2/2**.
 - The remediation shows **"Resolved in BLACKOUT: the test passes again on page version N"**. BLACKOUT leaves the Jira ticket open for its owner to close; it never closes tickets.
 
-## 10. Try to break it yourself (optional)
+## 10. Try other wording (optional)
 
 Edit the approved drain step instead of deleting it. The results below come from running the evaluator on this exact runbook:
 
@@ -137,10 +137,14 @@ Edit the approved drain step instead of deleting it. The results below come from
 
 A test needs the step *instructed*. Mentioning it in a warning, a timeline or a prohibition does not count.
 
-## Known limits that judges may notice
+## Limitations
 
 - Matching is deterministic wording plus approved aliases, not semantic. Paraphrases that use neither show as **FAIL** or **REVIEW_REQUIRED**, never as a silent PASS.
 - Polarity cues ("never", "if needed") are English only.
 - Use classic pages. Live docs have not been verified in the browser.
 - The editor and agent create action, command, config, threshold, absent and order checks. Heading and condition scopes are evaluated by the engine, but cannot be created from the UI.
 - Limits: 100 approved tests per page, 10 checks per test.
+
+## Support
+
+[Privacy policy](https://moonylit.github.io/blackout-privacy/) · [Contact Mohammad Ayaan](mailto:mohdayaan0819@gmail.com)

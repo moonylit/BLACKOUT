@@ -113,6 +113,10 @@ Commands are added with the scaffold (S1). Planned: `npm test`, `npm run typeche
 71. Editing a failing test's revision does not create a second ticket.
 72. A run with a phrase matching 50 blocks stays under the object size limit.
 
+## Live verification limits
+
+Restricted Jira comment access passed simulated authorization tests. A live check with two independently authenticated accounts remains outstanding. The production installer was verified through site selection. Installation on a clean site by an independent administrator remains unverified.
+
 ## Results log
 Record each milestone's real results here: date, command, passed / failed / skipped, coverage.
 
