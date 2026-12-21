@@ -1,4 +1,4 @@
-import { codeBlock, doc, h, li, ol, p, ul, type Node } from './adf';
+import { codeBlock, doc, h, li, ol, p, ul, type Node } from '../domain/adfNodes';
 import { RESTART_COMMAND } from './paymentsRunbook';
 
 // Five fictional, resolved payments incidents for the demo (D-011). Their documented recovery is

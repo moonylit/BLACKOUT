@@ -149,3 +149,12 @@ describe('result schemas', () => {
     expect(AttributionSchema.safeParse({ status: 'VERIFIED', version: 5 }).success).toBe(false);
   });
 });
+
+describe('run triggers', () => {
+  test('reads the retired DEMO trigger of early stored runs as a requested run', async () => {
+    const { RunTriggerSchema } = await import('./records');
+    expect(RunTriggerSchema.parse('DEMO')).toBe('RUN_NOW');
+    expect(RunTriggerSchema.parse('EVENT')).toBe('EVENT');
+    expect(RunTriggerSchema.safeParse('OTHER').success).toBe(false);
+  });
+});

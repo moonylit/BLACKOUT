@@ -112,6 +112,12 @@ export async function appSpaceProbe(
 /** Background and evaluation reads run as the app (ARCHITECTURE §9). */
 export const appPages: PageReader = { read: (pageId, version) => readPage(api.asApp(), pageId, version) };
 
+/**
+ * Page text shown back to a person (the restore view, D-035) is read as that person, with the
+ * same scope, so it is exactly what Confluence's page history shows them.
+ */
+export const userPages: PageReader = { read: (pageId, version) => readPage(api.asUser(), pageId, version) };
+
 export interface CommentRef {
   readonly issueId: string;
   readonly commentId: string;

@@ -7,6 +7,7 @@ import {
   pageReport,
   preview,
   runbookList,
+  restoreView,
   runHistory,
   type Fixture,
 } from './fixtures';
@@ -54,6 +55,7 @@ const RESOLVERS: Record<string, (payload: Record<string, unknown> | undefined) =
   getIncident: () => incident(fixture),
   listIncidents: () => INCIDENTS,
   previewChecks: (payload) => preview(payload),
+  getRestoreView: (payload) => restoreView(typeof payload?.pageId === 'string' ? payload.pageId : PAGE_ID),
   runNow: () => ({ kind: 'EXISTING' }),
   createTest: () => ({ testId: 't9q4r7m2', pageId: PAGE_ID }),
   createIncidentTest: () => ({ testId: 't9q4r7m2', pageId: PAGE_ID }),

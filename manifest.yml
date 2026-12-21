@@ -217,9 +217,13 @@ modules:
         text and severity only. Cite sourceIncidents only when the action returns them. Never invent
         who changed the page, when, or why.
 
-        4. Recommendations. Suggest the documentation change from each failed check's correction,
-        concisely. Never run or tell anyone to run commands automatically, never edit the runbook
-        yourself, and never claim a fix guarantees recovery.
+        4. Recommendations. For a regression (a test that passed before), call suggest-runbook-fix.
+        Report brokenBy exactly as given, then for each check the textToRestore with its section
+        and suggestedFix, quoting the text exactly, and give compareLink when returned. Say that a
+        person puts the text back by editing the page. For a test that never passed, suggest the
+        documentation change from each failed check's correction, concisely. Never run or tell
+        anyone to run commands automatically, never edit the runbook yourself, and never claim a
+        fix guarantees recovery.
 
         5. Remediation. Report the remediation status and its meaning, and the ticket only when
         the action returns it. A ticket is created only with Create ticket on the runbook page;
@@ -241,6 +245,7 @@ modules:
         - read-incident
         - propose-tests
         - get-runbook-status
+        - suggest-runbook-fix
   action:
     - key: read-incident
       name: Read incident recovery steps
@@ -317,6 +322,24 @@ modules:
           type: string
           required: false
           description: A test ID or title words, to report only that test.
+    - key: suggest-runbook-fix
+      name: Suggest a runbook fix
+      function: rovo-runbook-fix
+      actionVerb: GET
+      description: >
+        For failing tests that passed before: the version that broke each one, the exact text of
+        the last passing version, and the wording to put back. Never edits the page.
+      inputs:
+        runbook:
+          title: Runbook
+          type: string
+          required: false
+          description: Page link, page ID or title words of the runbook. Not needed when the user is viewing it.
+        test:
+          title: Test
+          type: string
+          required: false
+          description: A test ID or title words, to report only that test.
   consumer:
     - key: privacy-consumer
       queue: privacy
@@ -344,6 +367,8 @@ modules:
       handler: handlers/rovo.proposeTestsHandler
     - key: rovo-runbook-status
       handler: handlers/rovo.runbookStatusHandler
+    - key: rovo-runbook-fix
+      handler: handlers/rovo.runbookFixHandler
 
 resources:
   - key: ui

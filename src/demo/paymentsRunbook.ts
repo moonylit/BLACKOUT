@@ -1,5 +1,5 @@
 import type { Assertion } from '../domain/schemas';
-import { codeBlock, doc, h, li, ol, p, panel, type Node } from './adf';
+import { codeBlock, doc, h, li, ol, p, panel, type Node } from '../domain/adfNodes';
 
 // Fictional payments runbook used by the golden fixtures and the demo (D-011). Four versions:
 // v1 healthy, v2 a required step deleted, v3 misleading edits, v4 fixed with different wording.

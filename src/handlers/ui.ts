@@ -5,7 +5,7 @@ import { ProjectInputSchema } from '../domain/incidents';
 import type { PageReport, RunbookListItem } from '../domain/records';
 import { EVALUATOR_VERSION } from '../engine/version';
 import { approveTest, createDraft, pageState, retireTest } from '../services/authoring';
-import { appSpaceProbe, userAccess } from '../services/confluence';
+import { appSpaceProbe, userAccess, userPages } from '../services/confluence';
 import { ServiceError, TransientError } from '../services/errors';
 import { runHistory } from '../services/history';
 import { createIncidentDraft, incidentView, type IncidentSource } from '../services/incidents';
@@ -13,6 +13,7 @@ import { visibleRunbooks } from '../services/insight';
 import { listResolvedIncidents, readIncident, remediationJira, userJira } from '../services/jira';
 import { previewChecks } from '../services/preview';
 import { createRemediation, withRemediations } from '../services/remediation';
+import { restoreView } from '../services/restore';
 import { runPage } from '../services/runs';
 import { authoringDeps, enqueueRun, runDeps } from '../services/runtime';
 
@@ -130,6 +131,14 @@ resolver.define('previewChecks', (request: Request) =>
   handle('previewChecks', () =>
     previewChecks(authoringDeps.pages, userAccess(identify(request).accountId), request.payload),
   ),
+);
+
+resolver.define('getRestoreView', (request: Request) =>
+  handle('getRestoreView', () => {
+    const { accountId, pageId } = identify(request);
+    const target = pageId ?? pageFromPayload(request);
+    return restoreView(authoringDeps.store, userPages, userAccess(accountId), target, request.payload);
+  }),
 );
 
 /** The site's base URL from the Forge context (https only), for links in Jira tickets. */

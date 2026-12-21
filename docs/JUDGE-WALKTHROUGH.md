@@ -20,7 +20,8 @@ Follow a fictional incident from Jira to Confluence, remove a recovery step and 
 | See results, **Run now** | View the page |
 | Write or save a draft test | Edit the page |
 | **Approve** a draft | Edit the page, browse every source incident, and read the incident comments the test came from. You also tick the confirmations. |
-| **Create remediation** | Edit the page, and create issues in the chosen Jira project |
+| **Create remediation ticket** | Edit the page, and create issues in the chosen Jira project |
+| **Copy text**, **Compare versions** (restore view) | View the page; the earlier version is read as you |
 | **Show incidents** | Browse the issues in the project whose key you enter |
 
 BLACKOUT requests the following scopes. `storage:app`, `read:page:confluence`, `read:confluence-content.permission`, `read:confluence-content.summary`, `read:jira-work`, `write:jira-work`. The privacy worker uses `report:personal-data`. The app has no external egress.
@@ -76,7 +77,7 @@ Refund approval is required for refunds of ₹10,000 or more.
 14:05 On-call restarted the primary database, which extended the outage.
 ```
 
-Publish. The byline under the title shows **Set up tests**.
+Publish. The byline under the title shows a quiet **BLACKOUT** label, because the page has no tests yet. On a site with no tested runbooks, *Apps → BLACKOUT* shows **Get your first result in 3 steps**, which is this walkthrough in short.
 
 ## 5. Turn an incident into tests
 
@@ -93,7 +94,7 @@ Alternatives: **Propose with Rovo**, or ask the BLACKOUT agent *"Analyze this in
 
 ## 6. Approve
 
-1. On the runbook, click the **Set up tests** / **Tests pending** byline.
+1. On the runbook, click the **BLACKOUT** byline (it reads **Tests pending** once tests exist).
 2. For each draft, read **"Approving publishes exactly these checks:"**.
 3. Tick **"Publish this test's title, procedure and checks to everyone who can view this page"**, and the second confirmation for content derived from the incident.
 4. Click **Approve**.
@@ -104,17 +105,18 @@ The suite runs, and the byline shows **Tests 2/2**.
 
 1. Edit the runbook, **delete step 1** ("Drain the payment queue…") and publish.
 2. Page events can take a few minutes. Open the byline and click **Run now** to see the result at once.
-3. Expected: the drain test **FAILS** (reason *not found*) as a **verified regression**, with its last passing version and first failing version. The restart test still **PASSES**, and the byline shows **Tests 1/2**.
-4. Click **Open full report** for the full-page view, or open *Apps → BLACKOUT* and filter by **Failing**.
+3. Expected: the drain test **FAILS** (reason *not found*) as a **verified regression**. A red badge at the top of its card reads **Broke in vN** with the time BLACKOUT found it. The restart test still **PASSES**, and the byline shows **Tests 1/2**.
+4. Under the failing test, **Text in vN, the last version where this test passed** shows the deleted step exactly as it was, marked **Missing now**, read live from the page history. Click **Copy text**, **Compare versions** (Confluence's own comparison) or **Edit page**. BLACKOUT never edits the page itself.
+5. Click **Open full report** for the full-page view, or open *Apps → BLACKOUT*: the summary bar counts passing and failing runbooks, and **Failing** filters the table.
 
-**Ask Rovo:** click **Ask Rovo**, or ask the agent *"What broke in this runbook, and when did it stop passing?"* The agent reports only what BLACKOUT's actions return. It never decides an outcome.
+**Ask Rovo:** click **Ask Rovo**, or ask the agent *"What broke in this runbook, and when did it stop passing?"* Then ask *"What should I change in the runbook to fix this regression?"*: the agent's **suggest-runbook-fix** action returns the version that broke the test, the removed text from the last passing version and the wording to put back. The agent reports only what BLACKOUT's actions return. It never decides an outcome and never edits the page.
 
 ## 8. Create remediation
 
-1. Check that the Jira audience can receive the approved procedure and failed checks. In the failing test's section of the byline dialog, enter a **Jira project key**.
+1. Check that the Jira audience can receive the approved procedure and failed checks. In the failing test's section of the byline dialog, click **Create remediation ticket** and enter a **Jira project key**.
 2. Tick **"Share this test's title, procedure and failed checks with everyone who can view issues in this project"**.
 3. Click **Create remediation**. A ticket is created that links to the failing page version.
-4. Click it again and the **same ticket** comes back; no duplicate is created.
+4. The section now shows the ticket's key and status instead of the button. BLACKOUT keeps one ticket per regression and never creates a duplicate.
 
 ## 9. Recover
 

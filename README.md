@@ -113,7 +113,7 @@ Rovo can propose draft tests and explain recorded results. Publishing an inciden
   </picture>
 </p>
 
-Everything runs on Atlassian Forge: Custom UI modules in Confluence and Jira, a page-event trigger, a per-page queue, an hourly reconciliation, a Rovo agent with three actions, and Forge-hosted storage. BLACKOUT has no remotes and no external egress. Permission checks run on the server and fail closed.
+Everything runs on Atlassian Forge: Custom UI modules in Confluence and Jira, a page-event trigger, a per-page queue, an hourly reconciliation, a Rovo agent with four actions, and Forge-hosted storage. BLACKOUT has no remotes and no external egress. Permission checks run on the server and fail closed.
 
 <details>
 <summary><b>Editable Mermaid version</b></summary>

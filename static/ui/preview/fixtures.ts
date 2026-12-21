@@ -4,6 +4,7 @@ import type {
   PageReport,
   PageState,
   ResultView,
+  RestoreView,
   RunbookListItem,
   RunHistory,
   RunSummaryView,
@@ -567,4 +568,28 @@ export function preview(input: unknown): ChecksPreview {
     };
   });
   return { pageVersion: 9, outcome: checks.every((c) => c.outcome === 'PASS') ? 'PASS' : 'FAIL', checks };
+}
+
+/** The restore view of the regression fixture: the drain step as v8 had it, missing from v9. */
+export function restoreView(pageId: string): RestoreView {
+  return {
+    status: 'READY',
+    pageId,
+    lastPassingVersion: 8,
+    currentVersion: 9,
+    checks: [
+      {
+        id: 'drain',
+        passages: [
+          {
+            section: 'Recovery › Stop the bleed',
+            kind: 'listItem',
+            text: 'Drain the payment queue and wait until the backlog reads 0.',
+            truncated: false,
+            presentNow: false,
+          },
+        ],
+      },
+    ],
+  };
 }

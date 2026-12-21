@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { code, codeBlock, doc, h, li, p, ul } from '../demo/adf';
+import { code, codeBlock, doc, h, li, p, ul } from '../domain/adfNodes';
 import { DEMO_INCIDENTS } from '../demo/incidents';
 import { RESTART_COMMAND } from '../demo/paymentsRunbook';
 import { extractCandidates, MAX_CANDIDATES, MAX_EXCERPT_CHARS, type IncidentText } from './extraction';

@@ -1,4 +1,4 @@
-import { doc, h, li, link, p, ul, type Node } from '../demo/adf';
+import { doc, h, li, link, p, ul, type Node } from '../domain/adfNodes';
 import { describeAssertion } from '../domain/assertionText';
 import { correctionFor } from '../domain/corrections';
 import type { StoredRevision } from '../domain/records';

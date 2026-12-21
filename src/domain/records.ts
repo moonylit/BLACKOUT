@@ -6,6 +6,7 @@ import { AssertionListSchema, SourceRefSchema, TestResultSchema, TestRevisionSch
 // fields are omitted rather than stored as "".
 
 const PageIdSchema = z.string().regex(/^\d{1,20}$/);
+/** New tests get `t` IDs; `tc-` IDs are named fixtures and records kept from early builds. */
 export const TestIdSchema = z.string().regex(/^t[a-z0-9]{6,40}$|^tc-[a-z0-9-]{1,40}$/);
 const AccountIdSchema = z.string().min(1).max(128);
 const IsoSchema = z.string().min(1).max(40);
@@ -90,7 +91,13 @@ export const StoredRevisionSchema = TestRevisionSchema.extend({
 });
 export type StoredRevision = z.infer<typeof StoredRevisionSchema>;
 
-export const RunTriggerSchema = z.enum(['EVENT', 'RUN_NOW', 'TEST_CHANGE', 'DEMO', 'RECONCILE']);
+/**
+ * What started a run. Runs stored by early development builds may carry the retired trigger
+ * "DEMO", which was a run someone requested; it is read as RUN_NOW so stored records still parse.
+ */
+export const RunTriggerSchema = z
+  .enum(['EVENT', 'RUN_NOW', 'TEST_CHANGE', 'RECONCILE'])
+  .or(z.literal('DEMO').transform((): 'RUN_NOW' => 'RUN_NOW'));
 export type RunTrigger = z.infer<typeof RunTriggerSchema>;
 
 export const TestRunSchema = z.object({
@@ -246,3 +253,42 @@ export interface ChecksPreview {
     readonly reason: TestRun['results'][number]['assertions'][number]['reason'];
   }[];
 }
+
+/** One block of the last passing version, as the restore view shows it. */
+export interface RestorePassage {
+  /** Headings the block sits under, joined with " › "; empty at the top of the page. */
+  readonly section: string;
+  readonly kind: 'paragraph' | 'listItem' | 'codeBlock' | 'panel' | 'tableCell' | 'heading';
+  /** The block's exact text in that version, cut only when longer than the limit. */
+  readonly text: string;
+  readonly truncated: boolean;
+  /** Whether the same text is still on the current version; absent when it could not be read. */
+  readonly presentNow?: boolean;
+}
+
+/**
+ * What a failing test's last passing version said (D-035): read live from the page's version
+ * history as the user, evaluated again, never stored.
+ */
+export type RestoreView =
+  | {
+      readonly status: 'READY';
+      readonly pageId: string;
+      readonly lastPassingVersion: number;
+      readonly currentVersion: number;
+      readonly checks: readonly { readonly id: string; readonly passages: readonly RestorePassage[] }[];
+    }
+  | {
+      /** The last passing version no longer passes this test (the test or evaluator changed). */
+      readonly status: 'NOT_REPRODUCED';
+      readonly pageId: string;
+      readonly lastPassingVersion: number;
+      readonly currentVersion: number;
+    }
+  | {
+      /** The version could not be read, for example because it was deleted from the history. */
+      readonly status: 'UNREADABLE';
+      readonly pageId: string;
+      readonly lastPassingVersion: number;
+      readonly currentVersion: number;
+    };

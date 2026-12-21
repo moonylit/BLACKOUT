@@ -1,4 +1,4 @@
-import { doc, p } from '../demo/adf';
+import { doc, p } from '../domain/adfNodes';
 import type { Assertion } from '../domain/schemas';
 import { normalise, type Block } from '../engine/adf';
 import { findConfig, findThreshold } from '../engine/matchers';
