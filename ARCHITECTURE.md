@@ -320,7 +320,7 @@ Rovo credits are paid by the customer's organisation, not the developer (*verifi
 | Requirement | Design |
 | --- | --- |
 | Respect product permissions | UI and Rovo use caller access for Jira, draft and evidence checks. Background page checks use the app identity. |
-| Authorization | Enforced in resolvers and actions, never only in the UI. Approval: page edit + source incident browse + explicit publication (D-009, D-019). Run now and results: page view. Settings and demo: Confluence admin. Any page ID taken from input (Rovo, global page) and every listing of runbooks is checked per page, as the user; pages the user cannot view are omitted, not shown as restricted (D-020). |
+| Authorization | Enforced in resolvers and actions, never only in the UI. Approval: page edit + source incident browse + explicit publication (D-009, D-019). Run now and results: page view. Any page ID taken from input (Rovo, global page) and every listing of runbooks is checked per page, as the user; pages the user cannot view are omitted, not shown as restricted (D-020). |
 | Background runs | Run as the app; results are visible only on the page, to people who can view the page. Restricted pages the app cannot read → runbook state `INACCESSIBLE`, no data stored. |
 | Cross-tenant isolation | Forge storage is per installation; no external storage or egress. |
 | Untrusted input | Zod on every resolver payload, event and action input; size limits; ADF parsed as data; nothing rendered as HTML (React escaping only). |

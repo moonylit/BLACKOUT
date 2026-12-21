@@ -59,9 +59,10 @@ export interface IncidentView {
   readonly savedSteps: readonly { readonly id: string; readonly status: 'DRAFT' | 'APPROVED' }[];
 }
 
+const words = (text: string): string => text.trim().replace(/\s+/g, ' ').toLowerCase();
+
 /** The identity of a check for spotting a step that is already in a test; its ID is ignored. */
 export function checkKey(a: Assertion): string | undefined {
-  const words = (text: string): string => text.trim().replace(/\s+/g, ' ').toLowerCase();
   switch (a.kind) {
     case 'action':
       return `action:${words(a.phrase)}`;
@@ -100,4 +101,33 @@ export function pageIdFrom(input: string): string | undefined {
   if (/^\d{1,20}$/.test(trimmed)) return trimmed;
   const match = /\/pages\/(?:edit-v2\/|viewpage\.action\?pageId=)?(\d{1,20})(?:[/?#]|$)/.exec(trimmed);
   return match?.[1];
+}
+
+/** An action check's phrases (or a forbidden action's), with whether it forbids the action. */
+function actionPhrases(a: Assertion): { readonly absent: boolean; readonly phrases: string[] } | undefined {
+  if (a.kind === 'action') return { absent: false, phrases: [a.phrase, ...a.aliases] };
+  if (a.kind === 'absent' && a.match.kind === 'action') {
+    return { absent: true, phrases: [a.match.phrase, ...a.match.aliases] };
+  }
+  return undefined;
+}
+
+/**
+ * True when a saved check is the proposed check of a step after an edit that shortened its
+ * phrase, such as "drain the payment queue" from "Drain the payment queue so no new transactions
+ * are accepted." The saved phrase, or one of its aliases, must appear in the proposed phrase as
+ * whole words, and both must forbid the action or both require it. Wording changed in other ways
+ * is not recognised.
+ */
+export function coversProposal(saved: Assertion, proposal: Assertion): boolean {
+  const from = actionPhrases(saved);
+  const to = actionPhrases(proposal);
+  if (!from || !to || from.absent !== to.absent) return false;
+  const target = ` ${words(to.phrases[0] ?? '').replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  return from.phrases.some((phrase) => {
+    const needle = words(phrase)
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+    return needle.length > 0 && target.includes(` ${needle} `);
+  });
 }
