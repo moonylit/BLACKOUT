@@ -327,9 +327,8 @@ modules:
       function: rovo-runbook-fix
       actionVerb: GET
       description: >
-        For failing tests that passed before, returns the page version that broke each one, the
-        exact text of the last passing version for each failed check, read from the page history
-        as the user, and the wording to put back. Changes nothing and never edits the page.
+        For failing tests that passed before: the version that broke each one, the exact text of
+        the last passing version, and the wording to put back. Never edits the page.
       inputs:
         runbook:
           title: Runbook
