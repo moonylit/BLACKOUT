@@ -5,10 +5,11 @@ import { ProjectInputSchema } from '../domain/incidents';
 import type { PageReport, RunbookListItem } from '../domain/records';
 import { EVALUATOR_VERSION } from '../engine/version';
 import { approveTest, createDraft, pageState, retireTest } from '../services/authoring';
-import { appSpaceProbe, userAccess, userPages } from '../services/confluence';
+import { appSpaceProbe, userAccess, userPages, userSpacePages } from '../services/confluence';
+import { coverageGaps } from '../services/coverage';
 import { ServiceError, TransientError } from '../services/errors';
 import { runHistory } from '../services/history';
-import { createIncidentDraft, incidentView, type IncidentSource } from '../services/incidents';
+import { createIncidentDraft, incidentView, withTestMarks, type IncidentSource } from '../services/incidents';
 import { visibleRunbooks } from '../services/insight';
 import { listResolvedIncidents, readIncident, remediationJira, userJira } from '../services/jira';
 import { previewChecks } from '../services/preview';
@@ -249,9 +250,10 @@ resolver.define('createIncidentTest', (request: Request) =>
 );
 
 resolver.define('listIncidents', (request: Request) =>
-  handle('listIncidents', () => {
-    identify(request);
-    return listResolvedIncidents(userJira(), projectOf(request));
+  handle('listIncidents', async () => {
+    const { accountId } = identify(request);
+    const incidents = await listResolvedIncidents(userJira(), projectOf(request));
+    return withTestMarks(authoringDeps, userAccess(accountId), incidents);
   }),
 );
 
@@ -259,6 +261,13 @@ resolver.define('listRunbooks', (request: Request) =>
   handle('listRunbooks', (): Promise<RunbookListItem[]> => {
     const { accountId } = identify(request);
     return visibleRunbooks(authoringDeps.store, userAccess(accountId));
+  }),
+);
+
+resolver.define('listCoverageGaps', (request: Request) =>
+  handle('listCoverageGaps', () => {
+    const { accountId } = identify(request);
+    return coverageGaps(authoringDeps.store, userAccess(accountId), userSpacePages);
   }),
 );
 

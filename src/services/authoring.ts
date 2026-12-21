@@ -356,7 +356,13 @@ export async function pageState(deps: AuthoringDeps, access: PageAccess, pageId:
       severity: head.severity,
       status: approved ? 'APPROVED' : 'DRAFT',
       revision: approved ? approved.revision : 0,
-      ...(approved ? { procedure: approved.procedure, assertions: approved.assertions } : {}),
+      ...(approved
+        ? {
+            procedure: approved.procedure,
+            assertions: approved.assertions,
+            approvedAt: approved.approvedAt ?? approved.createdAt,
+          }
+        : {}),
       ...(sources.length > 0 ? { sources } : {}),
       ...(showDraft && head.draft
         ? {

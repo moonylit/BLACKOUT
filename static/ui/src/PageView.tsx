@@ -27,7 +27,7 @@ import { Facts } from './ui/Facts';
 import { PanelShell } from './ui/PanelShell';
 import { RestoreText } from './ui/RestoreText';
 import { StatusLight } from './ui/StatusLight';
-import { resultStatus, timeLabel, versionStatus, type Status } from './ui/status';
+import { dateLabel, resultStatus, timeLabel, versionStatus, type Status } from './ui/status';
 import { VersionDots } from './ui/VersionDots';
 
 // Byline dialog: the latest result in one glance, the failing test and its remediation, then
@@ -303,7 +303,11 @@ function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolea
     <CheckRow
       status={test.status === 'APPROVED' ? 'pass' : 'pending'}
       title={test.title}
-      note={test.status === 'APPROVED' ? `rev ${String(test.revision)}` : 'Draft'}
+      note={
+        test.status === 'APPROVED'
+          ? `rev ${String(test.revision)}${test.approvedAt ? `, approved ${dateLabel(test.approvedAt)}` : ''}`
+          : 'Draft'
+      }
     >
       {test.sources && (
         <div className="bk-inline">

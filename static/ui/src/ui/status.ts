@@ -67,3 +67,6 @@ export const versionLabel = (version: number): string => `v${String(version)}`;
 
 const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 export const timeLabel = (iso: string): string => TIME.format(new Date(iso));
+
+const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+export const dateLabel = (iso: string): string => DATE.format(new Date(iso));

@@ -57,6 +57,8 @@ export interface IncidentView {
    * incident that the user may see, so the panel does not offer them again.
    */
   readonly savedSteps: readonly { readonly id: string; readonly status: 'DRAFT' | 'APPROVED' }[];
+  /** Confluence pages the incident links to that the user can view, in the order linked. */
+  readonly linkedPages?: readonly { readonly pageId: string; readonly title: string }[];
 }
 
 const words = (text: string): string => text.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -79,8 +81,14 @@ export function checkKey(a: Assertion): string | undefined {
 
 export interface IncidentListItem {
   readonly issueKey: string;
+  readonly issueId?: string;
   readonly summary: string;
   readonly resolvedAt?: string;
+  /**
+   * Tests made from this incident that the user may see, as the incident panel shows them.
+   * Absent when it has none, or when they could not be counted.
+   */
+  readonly tests?: { readonly approved: number; readonly drafts: number };
 }
 
 /**
@@ -130,4 +138,56 @@ export function coversProposal(saved: Assertion, proposal: Assertion): boolean {
       .trim();
     return needle.length > 0 && target.includes(` ${needle} `);
   });
+}
+
+const URL_IN_TEXT = /https?:\/\/[^\s<>"')\]]+/g;
+/** Link-like values read from one document, so a huge incident stays bounded. */
+const MAX_LINKS = 50;
+
+/**
+ * Links written in an ADF document: smart links (inline, block and embed cards), link marks and
+ * URLs typed as text, in document order, without duplicates.
+ */
+export function linksIn(adf: unknown): string[] {
+  const found: string[] = [];
+  const add = (value: unknown) => {
+    if (typeof value === 'string' && found.length < MAX_LINKS && !found.includes(value)) found.push(value);
+  };
+  const visit = (node: unknown, depth: number): void => {
+    if (depth > 64 || found.length >= MAX_LINKS || typeof node !== 'object' || node === null) return;
+    const n = node as { attrs?: { url?: unknown }; marks?: unknown; text?: unknown; content?: unknown };
+    add(n.attrs?.url);
+    if (Array.isArray(n.marks)) {
+      for (const mark of n.marks as { type?: unknown; attrs?: { href?: unknown } }[]) {
+        if (mark.type === 'link') add(mark.attrs?.href);
+      }
+    }
+    if (typeof n.text === 'string') for (const m of n.text.match(URL_IN_TEXT) ?? []) add(m);
+    if (Array.isArray(n.content)) for (const child of n.content) visit(child, depth + 1);
+  };
+  visit(adf, 0);
+  return found;
+}
+
+/** The https origin of a link, when it has one. */
+export function originOf(link: string): string | undefined {
+  try {
+    const url = new URL(link);
+    return url.protocol === 'https:' ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Confluence page links among `links` (IDs in order, once each); other links are ignored. */
+export function confluencePageLinks(links: readonly string[]): { pageId: string; origin?: string }[] {
+  const pages: { pageId: string; origin?: string }[] = [];
+  for (const link of links) {
+    if (!/\/wiki\//.test(link)) continue;
+    const pageId = pageIdFrom(link);
+    if (!pageId || pages.some((p) => p.pageId === pageId)) continue;
+    const origin = originOf(link);
+    pages.push({ pageId, ...(origin ? { origin } : {}) });
+  }
+  return pages;
 }

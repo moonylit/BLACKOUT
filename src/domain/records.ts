@@ -163,6 +163,8 @@ export interface TestView {
   readonly draft?: Pick<Draft, 'procedure' | 'assertions' | 'createdAt'> & { readonly sourceCount: number };
   /** Keys of the source incidents the user can browse; incidents they cannot see are left out. */
   readonly sources?: readonly string[];
+  /** When the running revision was approved. Who approved it is not shown (privacy, D-037). */
+  readonly approvedAt?: string;
 }
 
 /** The Jira ticket of a regression, as the page view shows it. */
@@ -201,6 +203,24 @@ export interface PageState {
   };
   readonly tests: readonly TestView[];
   readonly evaluatorVersion: string;
+}
+
+/**
+ * A page that looks like a runbook but has no BLACKOUT tests, in a space that already has
+ * BLACKOUT runbooks. `reason` says which rule matched: its title, or a "Runbooks" page above it.
+ */
+export interface UnprotectedRunbook {
+  readonly pageId: string;
+  readonly title: string;
+  readonly reason: 'TITLE' | 'UNDER_RUNBOOKS';
+}
+
+export interface CoverageGaps {
+  /** Spaces looked through: those of the runbooks the user can view. */
+  readonly spaces: number;
+  readonly pages: readonly UnprotectedRunbook[];
+  /** Some spaces had more pages than were read, or more matches than are listed. */
+  readonly truncated: boolean;
 }
 
 export interface RunbookListItem {

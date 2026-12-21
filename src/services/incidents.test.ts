@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
 import { DEMO_INCIDENTS } from '../demo/incidents';
+import { confluencePageLinks, linksIn } from '../domain/incidents';
 import { PAYMENTS_VERSIONS, RESTART_COMMAND } from '../demo/paymentsRunbook';
 import { approveTest, pageState, type AuthoringDeps } from './authoring';
+import type { PageAccess } from './confluence';
 import { ServiceError } from './errors';
-import { createIncidentDraft, incidentView, type IncidentSource } from './incidents';
+import { createIncidentDraft, incidentView, withTestMarks, type IncidentSource } from './incidents';
 import type { Incident } from './jira';
 import { runPage } from './runs';
 
@@ -362,5 +364,114 @@ describe('restricted source comments', () => {
       publishToPageAudience: true,
       publishIncidentContent: true,
     });
+  });
+});
+
+describe('incident list marks', () => {
+  async function drafted() {
+    const { deps } = setup();
+    const source = jira(incident());
+    const [step] = (await incidentView(deps, engineer(), source, ISSUE)).candidates;
+    await createIncidentDraft(
+      deps,
+      engineer(),
+      source,
+      ISSUE,
+      {
+        pageId: PAGE,
+        title: 'Drain the payment queue',
+        procedure: 'Drain the payment queue before recovery.',
+        assertions: [{ id: 'drain', kind: 'action', phrase: 'drain the payment queue' }],
+        candidateIds: [step?.id],
+      },
+      'EXTRACTED',
+    );
+    return deps;
+  }
+  const items = [
+    { issueKey: 'BLK-21', issueId: ISSUE, summary: 'Queue backlog' },
+    { issueKey: 'BLK-22', issueId: '10022', summary: 'Other' },
+    { issueKey: 'BLK-23', summary: 'No id' },
+  ];
+
+  test('count the tests the incident panel would show, and leave other incidents unmarked', async () => {
+    const deps = await drafted();
+    const marked = await withTestMarks(deps, engineer(), items);
+    expect(marked[0]?.tests).toEqual({ approved: 0, drafts: 1 });
+    expect(marked[1]?.tests).toBeUndefined();
+    expect(marked[2]).toEqual(items[2]);
+  });
+
+  test('hide drafts from someone who cannot edit the runbook or cannot view it', async () => {
+    const deps = await drafted();
+    const viewer = fakeAccess('carol', { edit: false, incidents: [ISSUE] });
+    expect((await withTestMarks(deps, viewer, items))[0]?.tests).toBeUndefined();
+    const outsider = fakeAccess('dan', { view: false, incidents: [ISSUE] });
+    expect((await withTestMarks(deps, outsider, items))[0]?.tests).toBeUndefined();
+  });
+
+  test('count an approved test as approved', async () => {
+    const deps = await drafted();
+    const [link] = await deps.store.listIncidentLinks(ISSUE);
+    await approveTest(deps, engineer(), {
+      testId: link?.testId,
+      publishToPageAudience: true,
+      publishIncidentContent: true,
+    });
+    expect((await withTestMarks(deps, engineer(), items))[0]?.tests).toEqual({ approved: 1, drafts: 0 });
+  });
+
+  test('leave the mark off when the links cannot be read', async () => {
+    const deps = await drafted();
+    const broken = {
+      ...deps,
+      store: Object.assign(Object.create(deps.store) as typeof deps.store, {
+        listIncidentLinks: () => Promise.reject(new Error('down')),
+      }),
+    };
+    expect((await withTestMarks(broken, engineer(), items))[0]?.tests).toBeUndefined();
+  });
+});
+
+describe('runbook links in an incident', () => {
+  const SITE = 'https://example.atlassian.net';
+  const doc = (...content: unknown[]) => ({ type: 'doc', version: 1, content });
+  const para = (...content: unknown[]) => ({ type: 'paragraph', content });
+
+  test('finds smart links, link marks and typed URLs to Confluence pages, once each', () => {
+    const adf = doc(
+      para({ type: 'inlineCard', attrs: { url: `${SITE}/wiki/spaces/OPS/pages/111/Payments` } }),
+      para({
+        type: 'text',
+        text: 'runbook',
+        marks: [{ type: 'link', attrs: { href: `${SITE}/wiki/pages/viewpage.action?pageId=222` } }],
+      }),
+      para({
+        type: 'text',
+        text: `See ${SITE}/wiki/spaces/OPS/pages/111/Payments and https://status.example.com`,
+      }),
+      { type: 'blockCard', attrs: { url: `${SITE}/browse/OPS-1` } },
+    );
+    expect(confluencePageLinks(linksIn(adf))).toEqual([
+      { pageId: '111', origin: SITE },
+      { pageId: '222', origin: SITE },
+    ]);
+  });
+
+  test('offer only linked pages the user can view on this site', async () => {
+    const { deps } = setup();
+    const description = doc(
+      para({ type: 'inlineCard', attrs: { url: `${SITE}/wiki/spaces/OPS/pages/111/A` } }),
+      para({ type: 'inlineCard', attrs: { url: `${SITE}/wiki/spaces/OPS/pages/222/B` } }),
+      para({ type: 'inlineCard', attrs: { url: `https://other.atlassian.net/wiki/spaces/X/pages/333/C` } }),
+    );
+    const access: PageAccess = {
+      ...engineer(),
+      canView: (id) => Promise.resolve(id !== '222'),
+      viewedTitle: (id) => Promise.resolve(`Title ${id}`),
+      siteUrl: () => Promise.resolve(SITE),
+    };
+    const view = await incidentView(deps, access, jira(incident({ description })), ISSUE);
+    expect(view.linkedPages).toEqual([{ pageId: '111', title: 'Title 111' }]);
   });
 });

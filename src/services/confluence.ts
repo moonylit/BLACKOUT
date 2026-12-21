@@ -109,6 +109,85 @@ export async function appSpaceProbe(
   };
 }
 
+const SpacePageListSchema = z.object({
+  results: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string().default(''),
+      parentId: z.string().nullable().optional(),
+    }),
+  ),
+  _links: z.object({ next: z.string().optional() }).optional(),
+});
+
+/** One page of a space as a listing shows it: title and parent only, never the body. */
+export interface SpacePage {
+  readonly pageId: string;
+  readonly title: string;
+  readonly parentId?: string;
+}
+
+export interface SpacePageList {
+  readonly pages: readonly SpacePage[];
+  /** The space has more pages than were read. */
+  readonly truncated: boolean;
+}
+
+export interface SpacePageLister {
+  /** Current pages of a space that the reader may view, at most `max`. */
+  list(spaceId: string, max: number): Promise<SpacePageList>;
+}
+
+const SPACE_PAGE_BATCH = 250;
+
+/** The `cursor` of a `_links.next` URL, which Confluence returns as a relative link. */
+function nextCursor(next: string | undefined): string | undefined {
+  if (!next) return undefined;
+  try {
+    return new URL(next, 'https://confluence.invalid').searchParams.get('cursor') ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Lists a space's current pages as the signed-in user, so Confluence shows only the pages they
+ * may view. Titles are returned to the caller and never stored.
+ */
+export function spacePages(requester: () => Requester): SpacePageLister {
+  return {
+    async list(spaceId, max) {
+      const pages: SpacePage[] = [];
+      let cursor: string | undefined;
+      do {
+        const res = await requester().requestConfluence(
+          cursor === undefined
+            ? route`/wiki/api/v2/spaces/${spaceId}/pages?limit=${String(SPACE_PAGE_BATCH)}&status=current`
+            : route`/wiki/api/v2/spaces/${spaceId}/pages?limit=${String(SPACE_PAGE_BATCH)}&status=current&cursor=${cursor}`,
+        );
+        if (!res.ok) {
+          if (isTransientStatus(res.status)) throw new TransientError(res.status);
+          // A space the user cannot see lists nothing for them.
+          return { pages, truncated: false };
+        }
+        const parsed = SpacePageListSchema.safeParse(await res.json().catch(() => null));
+        if (!parsed.success) throw new TransientError(BAD_RESPONSE);
+        const room = max - pages.length;
+        for (const p of parsed.data.results.slice(0, room)) {
+          pages.push({ pageId: p.id, title: p.title, ...(p.parentId ? { parentId: p.parentId } : {}) });
+        }
+        cursor = nextCursor(parsed.data._links?.next);
+        if (parsed.data.results.length > room) return { pages, truncated: true };
+        if (pages.length >= max) return { pages, truncated: cursor !== undefined };
+      } while (cursor !== undefined);
+      return { pages, truncated: false };
+    },
+  };
+}
+
+/** Pages of a space as the signed-in user sees them. */
+export const userSpacePages: SpacePageLister = spacePages(() => api.asUser());
+
 /** Background and evaluation reads run as the app (ARCHITECTURE §9). */
 export const appPages: PageReader = { read: (pageId, version) => readPage(api.asApp(), pageId, version) };
 

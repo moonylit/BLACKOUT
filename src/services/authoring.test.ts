@@ -171,6 +171,10 @@ describe('retireTest and pageState', () => {
     const viewer = await pageState(deps, fakeAccess('vic', { edit: false }), PAGE);
     expect(viewer.tests.map((t) => t.title)).toEqual(['Drain the payment queue']);
     expect(viewer.tests[0]?.procedure).toBe(input.procedure);
+    // The approval date is shown; who approved is not.
+    expect(viewer.tests[0]?.approvedAt).toMatch(/^2026-12-14T/);
+    expect(JSON.stringify(viewer.tests)).not.toContain('alice');
+    expect(editor.tests[1]?.approvedAt).toBeUndefined();
 
     expect(await code(pageState(deps, fakeAccess('x', { view: false, edit: false }), PAGE))).toBe(
       'FORBIDDEN',
