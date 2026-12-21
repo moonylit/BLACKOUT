@@ -183,6 +183,24 @@ describe('bylineProperties', () => {
     expect(props.tooltip).toContain('1 draft to approve');
   });
 
+  test('still shows the results when the draft count cannot be checked', async () => {
+    const { store, pages } = await approved();
+    const authoring: AuthoringDeps = {
+      store,
+      pages,
+      now: fakeClock(Date.UTC(2026, 11, 15)),
+      newTestId: () => 'tsecond01',
+    };
+    await createDraft(authoring, fakeAccess('alice'), PAGE, { ...drainTest, title: 'Second test' });
+    // Confluence's permission check fails, as it can for a moment.
+    const flaky = { ...fakeAccess('alice'), canEdit: () => Promise.reject(new Error('busy')) };
+    expect(await bylineProperties(store, pages, flaky, PAGE)).toMatchObject({
+      title: 'Tests 1/1',
+      icon: 'resource:ui;byline/pass.svg',
+      tooltip: 'All approved tests pass on version 1',
+    });
+  });
+
   test('shows passing counts for the version being viewed', async () => {
     const { store, pages } = await approved();
     expect(await bylineProperties(store, pages, fakeAccess('alice'), PAGE)).toMatchObject({

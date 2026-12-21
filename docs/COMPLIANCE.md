@@ -31,7 +31,7 @@ Five equally weighted criteria; technical implementation is the first tie-breake
 | Item | Plan | Status |
 | --- | --- | --- |
 | Working installation link | Production deploy, distribution set to **Sharing** (Forge docs) | Production 3.0.0 sharing enabled. [Installation guide](JUDGE-WALKTHROUGH.md) verified to site selection. |
-| Configuration instructions for judges | Install, connect Jira, run demo setup in a dedicated project and space | [Public judge walkthrough](JUDGE-WALKTHROUGH.md) |
+| Configuration instructions for judges | Install, connect Jira, then follow the walkthrough in a test project and space | [Public judge walkthrough](JUDGE-WALKTHROUGH.md) |
 | Demo video, public on YouTube, under 5 minutes | Ten-step live demo | Planned (Z2) |
 
 ## Platform and cost

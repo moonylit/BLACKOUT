@@ -4,6 +4,7 @@ import { pageIdFrom, type Candidate, type IncidentView } from '../../../src/doma
 import type { ChecksPreview, RunbookListItem } from '../../../src/domain/records';
 import type { Assertion } from '../../../src/domain/schemas';
 import { call, messageOf } from './api';
+import { browserStore, loadDismissed, saveDismissed } from './dismissedSteps';
 import { CreateTestForm, type TestFields } from './CreateTestForm';
 import { requirementText } from './report/model';
 import { RovoAsk } from './RovoAsk';
@@ -281,7 +282,10 @@ export function IncidentPanel() {
   const [view, setView] = useState<IncidentView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState('');
+  /** Steps marked "Not this step"; kept in this browser per incident, so they stay hidden. */
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  /** The incident whose dismissed steps were read from the browser; saving waits for it. */
+  const [restoredFor, setRestoredFor] = useState<string | null>(null);
   /** Steps saved in this panel since it opened; the server reports those saved before. */
   const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(new Set());
   const [savingAll, setSavingAll] = useState(false);
@@ -300,6 +304,19 @@ export function IncidentPanel() {
   }, []);
 
   useEffect(load, [load]);
+
+  const issueId = view?.issueId;
+  const stepIds = useMemo(() => view?.candidates.map((c) => c.id) ?? [], [view]);
+  useEffect(() => {
+    if (issueId === undefined || restoredFor === issueId) return;
+    setDismissed(loadDismissed(browserStore(), issueId, stepIds));
+    setRestoredFor(issueId);
+  }, [issueId, stepIds, restoredFor]);
+  useEffect(() => {
+    // Only after the saved steps were read, so the first render does not overwrite them.
+    if (issueId === undefined || restoredFor !== issueId) return;
+    saveDismissed(browserStore(), issueId, dismissed, stepIds);
+  }, [issueId, dismissed, stepIds, restoredFor]);
 
   const visible = useMemo(
     () => view?.candidates.filter((c) => !dismissed.has(c.id)) ?? [],

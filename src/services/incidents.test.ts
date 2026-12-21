@@ -232,6 +232,67 @@ describe('incident-derived drafts', () => {
     ]);
   });
 
+  test('a step saved after its phrase was shortened is still marked saved on a later visit', async () => {
+    const { deps } = setup();
+    const source = jira(incident());
+    const [drain, restart, comment] = (await incidentView(deps, engineer(), source, ISSUE)).candidates;
+    // Walkthrough step 5.2: Edit shortens the drain phrase and adds an alias before saving.
+    await createIncidentDraft(
+      deps,
+      engineer(),
+      source,
+      ISSUE,
+      {
+        pageId: PAGE,
+        title: 'Drain the payment queue',
+        procedure: 'Drain the payment queue before restarting.',
+        assertions: [
+          {
+            id: 'c1',
+            kind: 'action',
+            phrase: 'drain the payment queue',
+            aliases: ['flush the payment queue'],
+          },
+        ],
+        candidateIds: [drain?.id],
+      },
+      'EXTRACTED',
+    );
+    const saved = (await incidentView(deps, engineer(), source, ISSUE)).savedSteps;
+    expect(saved).toEqual([{ id: drain?.id, status: 'DRAFT' }]);
+    // The comment ("we drained the payment queue…") is another place in the incident, and the
+    // restart step has another check: neither is taken for saved.
+    expect(saved.some((s) => s.id === comment?.id || s.id === restart?.id)).toBe(false);
+  });
+
+  test('an edit that changes what the check requires is not taken for the proposed step', async () => {
+    const { deps } = setup();
+    const source = jira(incident());
+    const [drain] = (await incidentView(deps, engineer(), source, ISSUE)).candidates;
+    for (const assertion of [
+      // Forbids the action the step requires.
+      { id: 'c1', kind: 'absent', match: { kind: 'action', phrase: 'drain the payment queue', aliases: [] } },
+      // Shares words, but not as a whole phrase of the step.
+      { id: 'c1', kind: 'action', phrase: 'drain the queue', aliases: [] },
+    ] as const) {
+      await createIncidentDraft(
+        deps,
+        engineer(),
+        source,
+        ISSUE,
+        {
+          pageId: PAGE,
+          title: 'Queue',
+          procedure: 'Queue step.',
+          assertions: [assertion],
+          candidateIds: [drain?.id],
+        },
+        'EXTRACTED',
+      );
+    }
+    expect((await incidentView(deps, engineer(), source, ISSUE)).savedSteps).toEqual([]);
+  });
+
   test('a draft is listed on the incident only for editors who may see it', async () => {
     const { deps } = setup();
     const source = jira(incident());
