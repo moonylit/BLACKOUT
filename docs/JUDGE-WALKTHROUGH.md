@@ -141,6 +141,12 @@ Edit the approved drain step instead of deleting it. The results below come from
 
 A test needs the step *instructed*. Mentioning it in a warning, a timeline or a prohibition does not count.
 
+## 11. Alerts and edits (optional)
+
+- **Alert when a test breaks.** In the byline dialog, click **Alert me when a test breaks**, enter the Jira project key, tick the sharing confirmation and click **Turn on alerts**. BLACKOUT checks that you and the app can both create issues there. Break the runbook again: the remediation ticket opens by itself, and the people who approved and created the test are added as watchers, so Jira emails them. If the app cannot create issues in that project, the dialog says so and **Create remediation ticket** stays available. A Jira admin can grant the app *Create issues* in the project, for example through the `atlassian-addons-project-access` role.
+- **Edit a test.** Under **Manage tests**, click **Edit** on an approved test, change a check (for example add an alias) and click **Save edit**. The approved version keeps running; the edit shows as **Pending edit, not running yet** until an editor approves it, and then runs as the test's next revision. **Discard edit** drops it.
+- **Write and approve at once.** **Write a test** has a **Severity** choice and an **Approve it now** confirmation, so a test you write yourself can be saved and approved in one step.
+
 ## Limitations
 
 - Matching is deterministic wording plus approved aliases, not semantic. Paraphrases that use neither show as **FAIL** or **REVIEW_REQUIRED**, never as a silent PASS.

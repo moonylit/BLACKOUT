@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
 import { PAYMENTS_TESTS, PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
-import { approveTest, createDraft, retireTest, type AuthoringDeps } from './authoring';
+import { approveTest, createDraft, retireTest, reviseTest, type AuthoringDeps } from './authoring';
 import { bylineProperties, QUIET_BYLINE } from './byline';
 import { ServiceError } from './errors';
 import { MAX_HISTORY_VERSIONS, runHistory } from './history';
@@ -167,6 +167,20 @@ describe('bylineProperties', () => {
     expect(await bylineProperties(store, pages, fakeAccess('eve', { edit: false }), PAGE)).toEqual(
       QUIET_BYLINE,
     );
+  });
+
+  test('counts a pending edit of an approved test as a draft to approve', async () => {
+    const { store, pages, testId } = await approved();
+    const authoring: AuthoringDeps = {
+      store,
+      pages,
+      now: fakeClock(Date.UTC(2026, 11, 15)),
+      newTestId: fakeIds(),
+    };
+    await reviseTest(authoring, fakeAccess('alice'), { ...drainTest, testId });
+    const props = await bylineProperties(store, pages, fakeAccess('alice'), PAGE);
+    expect(props.title).toBe('Tests 1/1');
+    expect(props.tooltip).toContain('1 draft to approve');
   });
 
   test('keeps the results title and adds waiting drafts to the tooltip', async () => {

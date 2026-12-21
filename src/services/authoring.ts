@@ -5,6 +5,7 @@ import {
   MAX_OPEN_TESTS_PER_PAGE,
   MAX_SUITE_TESTS,
   NO_RUN_ORDER,
+  ReviseTestInputSchema,
   TestIdInputSchema,
   type Draft,
   type PageState,
@@ -289,6 +290,74 @@ export async function approveTest(
     revision,
   );
   return { ...done, revision: revision.revision };
+}
+
+/**
+ * Edits a test (D-038). A draft gets its new content in place. An approved test gets a draft of its
+ * next revision; the approved revision keeps running until an editor approves the edit through the
+ * usual approval, and its title and severity stay as approved, since they were published with it.
+ * The source incidents stay attached, so approving the edit checks access to them again.
+ */
+export async function reviseTest(
+  deps: AuthoringDeps,
+  access: PageAccess,
+  input: unknown,
+): Promise<{ pageId: string; testId: string }> {
+  const parsed = ReviseTestInputSchema.safeParse(input);
+  if (!parsed.success) throw new ServiceError('INVALID', 'The test is not valid. Check every field.');
+  const { testId, title, severity, procedure, assertions } = parsed.data;
+  const testCase = await loadTest(deps, testId);
+  await requireEdit(access, testCase.pageId);
+  const now = deps.now();
+  let next: TestCase;
+  if (testCase.status === 'DRAFT' && testCase.draft) {
+    next = {
+      ...testCase,
+      title,
+      severity,
+      draft: { ...testCase.draft, procedure, assertions, createdAt: now },
+      updatedAt: nextStamp(testCase.updatedAt, now),
+    };
+  } else if (testCase.status === 'APPROVED') {
+    const approved = await deps.store.getRevision(testId, testCase.revision);
+    if (!approved) throw new TransientError(CONFLICT_STATUS);
+    next = {
+      ...testCase,
+      draft: {
+        procedure,
+        assertions,
+        sources: [...approved.sources],
+        origin: 'MANUAL',
+        authoredBy: access.accountId,
+        createdAt: now,
+      },
+      updatedAt: nextStamp(testCase.updatedAt, now),
+    };
+  } else {
+    throw new ServiceError('CONFLICT', 'This test was retired, so it cannot be edited.');
+  }
+  if (!(await deps.store.replaceTestCase(next, testCase.updatedAt))) {
+    throw new ServiceError('CONFLICT', 'This test changed at the same time. Reload and try again.');
+  }
+  return { pageId: testCase.pageId, testId };
+}
+
+/** Drops an approved test's pending edit; the approved revision is untouched. */
+export async function discardEdit(
+  deps: AuthoringDeps,
+  access: PageAccess,
+  input: unknown,
+): Promise<{ pageId: string }> {
+  const parsed = TestIdInputSchema.safeParse(input);
+  if (!parsed.success) throw new ServiceError('INVALID', 'Unknown test.');
+  const testCase = await loadTest(deps, parsed.data.testId);
+  await requireEdit(access, testCase.pageId);
+  if (testCase.status !== 'APPROVED' || !testCase.draft) return { pageId: testCase.pageId };
+  const next = withoutDraft({ ...testCase, updatedAt: nextStamp(testCase.updatedAt, deps.now()) });
+  if (!(await deps.store.replaceTestCase(next, testCase.updatedAt))) {
+    throw new ServiceError('CONFLICT', 'This test changed at the same time. Reload and try again.');
+  }
+  return { pageId: testCase.pageId };
 }
 
 /** Removes a test from the suite. Its revisions and past results are kept. */

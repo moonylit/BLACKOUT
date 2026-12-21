@@ -35,7 +35,7 @@ export const QUIET_BYLINE: BylineProperties = {
 async function draftsToApprove(store: Store, access: PageAccess, pageId: string): Promise<number> {
   if (!(await access.canEdit(pageId))) return 0;
   const drafts = (await store.listTestCases(pageId)).filter(
-    (t) => t.status === 'DRAFT' && t.draft !== undefined,
+    (t) => t.status !== 'RETIRED' && t.draft !== undefined,
   );
   let count = 0;
   for (const test of drafts) {

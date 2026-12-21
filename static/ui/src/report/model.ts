@@ -227,6 +227,6 @@ export function setupProblem(state: PageState): { title: string; steps: readonly
 export const awaitingResult = (state: PageState): boolean =>
   hasApproved(state) && setupProblem(state) === undefined && state.latestRun?.current !== true;
 
-/** Drafts the user can approve here: the page view lists drafts only to those allowed. */
+/** Drafts and pending edits the user can approve here: the page view lists them only to those allowed. */
 export const draftsToApprove = (state: PageState): TestView[] =>
-  state.canEdit ? state.tests.filter((t) => t.status === 'DRAFT' && t.draft !== undefined) : [];
+  state.canEdit ? state.tests.filter((t) => t.draft !== undefined) : [];

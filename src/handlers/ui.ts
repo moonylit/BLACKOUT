@@ -6,7 +6,14 @@ import { ProjectInputSchema } from '../domain/incidents';
 import type { PageReport, RunbookListItem } from '../domain/records';
 import { EVALUATOR_VERSION } from '../engine/version';
 import { alertsView, setAlerts } from '../services/alerts';
-import { approveTest, createDraft, pageState, retireTest } from '../services/authoring';
+import {
+  approveTest,
+  createDraft,
+  discardEdit,
+  pageState,
+  retireTest,
+  reviseTest,
+} from '../services/authoring';
 import { appSpaceProbe, userAccess, userPages } from '../services/confluence';
 import { ServiceError, TransientError } from '../services/errors';
 import { runHistory } from '../services/history';
@@ -224,6 +231,18 @@ resolver.define('approveTest', (request: Request) =>
     const approved = await approveTest(authoringDeps, userAccess(accountId), request.payload);
     return { ...approved, queued: await queueTestChange(approved.pageId) };
   }),
+);
+
+resolver.define('reviseTest', (request: Request) =>
+  handle('reviseTest', () =>
+    reviseTest(authoringDeps, userAccess(identify(request).accountId), request.payload),
+  ),
+);
+
+resolver.define('discardEdit', (request: Request) =>
+  handle('discardEdit', () =>
+    discardEdit(authoringDeps, userAccess(identify(request).accountId), request.payload),
+  ),
 );
 
 resolver.define('retireTest', (request: Request) =>

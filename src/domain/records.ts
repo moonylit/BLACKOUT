@@ -145,6 +145,8 @@ export const ApproveTestInputSchema = z.object({
 });
 
 export const TestIdInputSchema = z.object({ testId: TestIdSchema });
+/** An edit of a test: a draft's new content, or the next revision of an approved test. */
+export const ReviseTestInputSchema = CreateTestInputSchema.extend({ testId: TestIdSchema });
 
 // ---------- views returned to the UI ----------
 
