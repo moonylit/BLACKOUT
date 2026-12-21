@@ -30,7 +30,7 @@ BLACKOUT requests the following scopes. `storage:app`, `read:page:confluence`, `
 
 1. [Open the BLACKOUT installer](https://developer.atlassian.com/console/install/83928662-3151-4435-abdf-b4048e98be77?signature=AYABeIKgCkpjITWIDHOdwRoPzEQAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBF%2BZf3KsvDnjEy2dkfldCagAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDHgfgnFGJ6OTf0QY%2FQIBEIA718Hf8GYA5ifMeyF4t3zoTnpVWtH9Re1%2FKU6wrD8WhushXWOinIsjvwZ62b851xgADHq6PwZQngtkOzkAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEKQqC%2ByQrz%2FkJ4nQAPV9KEAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwj1YKrqgWx3d77%2BLAgEQgDtO87lJVEmHAdrNv%2FYl3v7d0SQbOYJwwf5NfAzKg4nwAPzY2q3Jhs4jr8gXTHZoORKxkQ95xG9eNXscXgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQF5CkKzuq7BuVAtoCppP9sAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzSywD%2FgYkIilE8omgCARCAO7IFteCczmhkw%2Bn9o8nHXgJXfgdQlZoSdVhLPylQNq%2FQFP3FTxOb3GynTho0blE1rJWG0Qfb0I3u%2BMonAgAAAAAMAAAQAAAAAAAAAAAAAAAAAC%2FnZ1toicG7cr9Ls1GOM4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLjuWeR4Re9flRAOvmFD3c%2BOAyJfHs1vqqA0VrdGdLYQysZ61aURqWl7Mbt%2BIrm%2BQGGNmzsX9iW0Coh7QrvzQoQ6A8%3D&product=confluence&product=jira), select **Get app**, choose your site and review permissions and install for **Confluence**.
 2. Connect **Jira** to the same installation. Confluence is required. Connect Jira for the incident and remediation steps in this walkthrough.
-3. **Give the app read access to the runbook space.** Go to *Space settings → Permissions → Apps* and give **BLACKOUT** the **Viewer** role. Background runs read the page as the app. Without this role the runbook cannot be read, and its tests do not run.
+3. **Give the app read access to the runbook space.** Go to *Space settings → Permissions → Apps* and give **BLACKOUT** the **Viewer** role. Background runs read the page as the app. Without this role the runbook cannot be read, and its tests do not run; the byline dialog then shows these steps.
 
 ## 3. Prepare a resolved incident
 
@@ -83,10 +83,12 @@ Publish. The byline under the title shows a quiet **BLACKOUT** label, because th
 
 Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. The **BLACKOUT** panel, *Recovery steps from this incident*, shows three cards, each with its evidence and a **Preview** of whether the runbook contains it.
 
-1. Paste the **Payments recovery runbook** link into **Or a Confluence page link or ID**, or select it if already listed.
+1. Paste the **Payments recovery runbook** link into **Or a Confluence page link or ID**, or select it if already listed. With only one runbook, or after a first save, it is chosen for you.
 2. **Drain card:** click **Edit**. Shorten the action phrase to `drain the payment queue`. Optionally, add `flush the payment queue` under **Aliases (comma separated)**. Click **Save draft**.
 3. **`kubectl rollout restart deploy/payments` card:** click **Save draft**.
 4. **Third card** ("we drained the payment queue before the restart", from a comment): click **Not this step**. Its wording is not in the runbook.
+
+When several steps are fine as proposed, **Save all N as drafts** saves each as its own draft in one click. Steps already saved, now or on an earlier visit, show **Saved as draft** or **In an approved test**, so they are not offered twice.
 
 Why shorten the phrase: with the short phrase, *"Never drain…"* reads as **prohibited** and *"If needed, drain…"* as **hedged**. With the full incident sentence as the phrase, both read as **not found**.
 
@@ -94,33 +96,33 @@ Alternatives: **Propose with Rovo**, or ask the BLACKOUT agent *"Analyze this in
 
 ## 6. Approve
 
-1. On the runbook, click the **BLACKOUT** byline (it reads **Tests pending** once tests exist).
+1. On the runbook, click the byline, which now reads **2 drafts to approve**. The dialog opens on **2 drafts waiting for your approval**; click **Review them**.
 2. For each draft, read **"Approving publishes exactly these checks:"**.
 3. Tick **"Publish this test's title, procedure and checks to everyone who can view this page"**, and the second confirmation for content derived from the incident.
-4. Click **Approve**.
+4. Click **Approve** on each draft, or use **Approve all 2** with the same two confirmations once.
 
 The suite runs, and the byline shows **Tests 2/2**.
 
 ## 7. Detect a regression
 
 1. Edit the runbook, **delete step 1** ("Drain the payment queue…") and publish.
-2. Page events can take a few minutes. Open the byline and click **Run now** to see the result at once.
+2. Open the byline. When the version you are viewing has no result yet, the dialog checks it at once and updates by itself (**Checking…**); there is no need to wait for the page event or press **Run now**.
 3. Expected: the drain test **FAILS** (reason *not found*) as a **verified regression**. A red badge at the top of its card reads **Broke in vN** with the time BLACKOUT found it. The restart test still **PASSES**, and the byline shows **Tests 1/2**.
 4. Under the failing test, **Text in vN, the last version where this test passed** shows the deleted step exactly as it was, marked **Missing now**, read live from the page history. Click **Copy text**, **Compare versions** (Confluence's own comparison) or **Edit page**. BLACKOUT never edits the page itself.
-5. Click **Open full report** for the full-page view, or open *Apps → BLACKOUT*: the summary bar counts passing and failing runbooks, and **Failing** filters the table.
+5. Click **Open full report** for the full-page view, or open *Apps → BLACKOUT*: the summary bar counts passing and failing runbooks, and **Failing** filters the table. In the report's **Version history**, select a version and click **See what changed in vN** for Confluence's comparison with the version before it.
 
 **Ask Rovo:** click **Ask Rovo**, or ask the agent *"What broke in this runbook, and when did it stop passing?"* Then ask *"What should I change in the runbook to fix this regression?"*: the agent's **suggest-runbook-fix** action returns the version that broke the test, the removed text from the last passing version and the wording to put back. The agent reports only what BLACKOUT's actions return. It never decides an outcome and never edits the page.
 
 ## 8. Create remediation
 
-1. Check that the Jira audience can receive the approved procedure and failed checks. In the failing test's section of the byline dialog, click **Create remediation ticket** and enter a **Jira project key**.
+1. Check that the Jira audience can receive the approved procedure and failed checks. In the failing test's section of the byline dialog, or on its card in the full report, click **Create remediation ticket** and enter a **Jira project key**.
 2. Tick **"Share this test's title, procedure and failed checks with everyone who can view issues in this project"**.
-3. Click **Create remediation**. A ticket is created that links to the failing page version.
-4. The section now shows the ticket's key and status instead of the button. BLACKOUT keeps one ticket per regression and never creates a duplicate.
+3. Click **Create remediation ticket**. A ticket is created that links to the failing page version.
+4. The section now shows the ticket's key, which opens it in Jira, and its status instead of the button. BLACKOUT keeps one ticket per regression and never creates a duplicate.
 
 ## 9. Recover
 
-Restore step 1 and publish (then **Run now**). If you added the alias in step 5, you can instead add *"Flush the payment queue first."* as a new step 1.
+Restore step 1, publish and open the byline; the dialog checks the new version by itself. If you added the alias in step 5, you can instead add *"Flush the payment queue first."* as a new step 1.
 
 Expected:
 - The drain test is **FIXED** and the byline returns to **Tests 2/2**.
