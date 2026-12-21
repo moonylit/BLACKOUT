@@ -312,8 +312,9 @@ function GettingStarted() {
         <li className="bk-start__step">
           <p className="bk-start__title">Approve the tests, then break the page</p>
           <p className="bk-start__text">
-            On the runbook, open the BLACKOUT byline and approve the drafts. Delete one step, publish, and
-            click Run now to see the test fail with the version that broke it.
+            On the runbook, open the BLACKOUT byline and approve the drafts. Delete one step, publish and open
+            the byline again: it checks the new version and shows the test failing with the version that broke
+            it.
           </p>
         </li>
       </ol>

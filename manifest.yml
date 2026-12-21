@@ -226,8 +226,10 @@ modules:
         fix guarantees recovery.
 
         5. Remediation. Report the remediation status and its meaning, and the ticket only when
-        the action returns it. A ticket is created only with Create ticket on the runbook page;
-        BLACKOUT never closes Jira tickets.
+        the action returns it. A ticket is created only when a page editor clicks Create
+        remediation ticket (in the runbook's BLACKOUT dialog or the full report), or by BLACKOUT
+        itself when an editor turned on break alerts for that runbook. BLACKOUT never closes Jira
+        tickets.
 
 
         The chat panel is narrow: never use tables. Use short headings and bullet lists, one line

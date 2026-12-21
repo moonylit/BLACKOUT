@@ -202,7 +202,7 @@ Production **3.0.0** is eligible for **Runs on Atlassian**. The [497 application
 - **Classic pages.** Live docs receive page events but have not been verified in the browser.
 - **Unread content.** Include and excerpt macros are not expanded. Content that cannot be read in scope returns `REVIEW_REQUIRED`.
 - **Limits.** 100 approved tests per page and 10 checks per test. Regression attribution reads at most 10 versions.
-- **Timing.** Page events can arrive minutes late. **Run now** gives the result immediately.
+- **Timing.** Page events can arrive minutes late. Opening the byline checks the version you are viewing at once; **Run now** checks it again on request.
 - **Manual remediation.** Tickets are created by a person, and BLACKOUT never closes Jira tickets.
 - **Rovo.** The agent needs Rovo on the site, and Rovo usage is billed to the customer's organisation.
 - **Privacy.** Historical text redaction requires a verified request. Custom reporting periods and coordination across installations remain unconfirmed. See the [privacy policy](https://moonylit.github.io/BLACKOUT/privacy/).
