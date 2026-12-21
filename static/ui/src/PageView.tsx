@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { describeAssertion } from '../../../src/domain/assertionText';
 import type { PageReport, ResultView, RunSummaryView, TestView } from '../../../src/domain/records';
+import { Alerts } from './Alerts';
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
 import { Remediation } from './Remediation';
@@ -607,6 +608,9 @@ export function PageView() {
         <p role="status" className="bk-muted">
           {notice}
         </p>
+      )}
+      {state.tests.some((t) => t.status === 'APPROVED') && (
+        <Alerts suggestedProject={projectOf(state.tests.find((t) => t.sources)?.sources)} />
       )}
       <details
         ref={manageRef}

@@ -56,7 +56,7 @@ Scopes verified with `get-api-required-scopes`:
 | `POST /wiki/rest/api/content/{id}/permission/check` | `read:confluence-content.permission` |
 | Page events | `read:confluence-content.summary` |
 | `GET /rest/api/3/search/jql`, `GET /rest/api/3/issue/{key}` (also the Jira access check: as the user, 404 = no access) | `read:jira-work` |
-| `POST /rest/api/3/issue` (confirmed remediation only) | `write:jira-work` |
+| `POST /rest/api/3/issue` (confirmed remediation only), `POST /rest/api/3/issue/{key}/watchers` (break alerts) | `write:jira-work` |
 | Forge storage | `storage:app` |
 | Account reporting | `report:personal-data` |
 
@@ -275,15 +275,18 @@ Trigger delivery can take up to 3 minutes (*verified*). **Run now** covers the w
 Resolver, as the user: check the user can view the page, fetch the current version, then the same service path as 7.1 steps 3–5. It does not go through the queue, so correctness relies on the run key and the conditional update, not on serialisation. Seven tests on one page are expected to finish in well under 25 s (to be measured in F2).
 
 ### 7.3 Remediation (deduplicated)
-One click as the user, from the page view (D-010, D-031); automatic creation is not built. Only a confirmed regression qualifies: FAIL after having passed. REVIEW REQUIRED never creates a ticket (D-022).
+One click as the user, from the page view or the full report (D-010, D-031, D-036), or automatically as the app when an editor turned on break alerts for the runbook (§7.3.1, D-037). Only a confirmed regression qualifies: FAIL after having passed. REVIEW REQUIRED never creates a ticket (D-022).
 1. Revalidate on the server, as the user: edit permission on the page; the runbook is ACTIVE; the published run is for the version the user is viewing, in the current epoch, suite and evaluator; the test is a suite member whose result there is FAIL with a `lastPassingVersion`.
 2. `dedupeKey = sha256(pageId, testId, lastPassingVersion ?? 'never')`: one key per regression episode, unchanged by test revision edits. An OPEN or DONE record returns its issue; a CLAIMED one younger than 15 minutes is reported as pending.
 3. Read the destination project's create metadata as the user: Jira lists only the issue types the user may create, so a project without any is refused before anything is recorded.
 4. Conditional create of a `remediation` record with status CLAIMED (create-if-absent); a lost race is reported as pending.
 5. Create the Jira issue as the user (Task, else Bug, else the first standard type) with the labels `blackout-remediation` and `blackout-<first 12 hex of dedupeKey>`. The ticket carries only the approved test's title, procedure and failed checks, reason codes, the checked and last passing versions, VERIFIED attribution as a version number, a link to the page version and a recommended correction per failed check; never page snippets, assertion details, explanations, incident keys or excerpts, or an editor. The user confirms sharing the test with the project's audience.
-6. Record `issueKey` and status OPEN. A refusal by Jira (nothing created) marks the record FAILED; any other failure leaves it CLAIMED, because the issue may exist. A FAILED record may be retried by any editor. A claim older than 15 minutes may be retried only by the user who started it (`claimedBy`), whose label search can see the issue; others are told the attempt did not finish. Before a retry creates anything, a JQL search for the episode label must find no issue; a found issue is recorded instead.
+6. Record `issueKey` and status OPEN. A refusal by Jira (nothing created) marks the record FAILED; any other failure leaves it CLAIMED, because the issue may exist. A FAILED record may be retried by any editor. A claim older than 15 minutes may be retried only by the user who started it (`claimedBy`), whose label search can see the issue; others are told the attempt did not finish. A claim with no `claimedBy` (made by break alerts, or its account erased) may be retried by any editor. Before a retry creates anything, a JQL search for the episode label must find no issue; a found issue is recorded instead.
 7. Every published run (including reconciliation) marks OPEN records DONE when their test passes on a later page version. The Jira issue is not changed. A regression that comes back has a new `lastPassingVersion`, so it gets a new ticket.
 8. The page view shows each result's ticket: the current episode's for a failing test (read directly), the last resolved one for a passing test. The issue key is shown only to users who can browse the issue.
+
+### 7.3.1 Break alerts (D-037)
+An editor turns alerts on per runbook with a project key and the same sharing confirmation; the resolver first checks that the user and the app can both create issues there (create metadata as each). The setting (`alerts:{pageId}`: project, time, site origin, last failure) holds no account. After every published run (step 7), for each suite member whose result is a confirmed regression without a record, the app runs steps 2 to 6 as itself with no `claimedBy`, then adds the failing revision's approver and the test's creator as watchers so Jira notifies them. A refusal is recorded on the setting and shown to editors; the manual button stays available. A stale unattributed claim is settled by the next run's label search.
 
 ### 7.4 Test authoring (Jira issue panel)
 1. Load the incident as the user. Extract candidate steps deterministically: resolution field, sections such as "Resolution", "Recovery", "Mitigation", "Steps taken", code blocks and commands from description and comments.

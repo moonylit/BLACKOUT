@@ -218,6 +218,11 @@ export function remediationJira(requester: JiraRequester): RemediationJira {
       if (!res.ok) await failed(res, 'create remediation');
       return json(res, CreatedSchema);
     },
+    async addWatcher(issueKey, accountId) {
+      // The body is the account ID as a JSON string.
+      const res = await post(requester, route`/rest/api/3/issue/${issueKey}/watchers`, accountId);
+      if (!res.ok) await failed(res, 'add watcher');
+    },
     async findByLabel(label) {
       const found = (await search(requester, `labels = "${label}"`, 'summary')).issues[0];
       return found?.id ? { id: found.id, key: found.key } : undefined;

@@ -22,6 +22,7 @@ const jira: RemediationJira = {
   issueTypeFor: () => Promise.resolve('10001'),
   createIssue: () => Promise.resolve({ id: '20001', key: 'BLK-7' }),
   findByLabel: () => Promise.resolve(undefined),
+  addWatcher: () => Promise.resolve(),
 };
 
 async function setup(testIndex: number) {

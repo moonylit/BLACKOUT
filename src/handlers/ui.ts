@@ -1,9 +1,11 @@
+import api from '@forge/api';
 import Resolver from '@forge/resolver';
 import { z } from 'zod';
 import type { AppInfo } from '../domain/appInfo';
 import { ProjectInputSchema } from '../domain/incidents';
 import type { PageReport, RunbookListItem } from '../domain/records';
 import { EVALUATOR_VERSION } from '../engine/version';
+import { alertsView, setAlerts } from '../services/alerts';
 import { approveTest, createDraft, pageState, retireTest } from '../services/authoring';
 import { appSpaceProbe, userAccess, userPages } from '../services/confluence';
 import { ServiceError, TransientError } from '../services/errors';
@@ -162,6 +164,28 @@ resolver.define('createRemediation', (request: Request) =>
       authoringDeps,
       userAccess(accountId),
       remediationJira(userJira()),
+      pageId ?? pageFromPayload(request),
+      request.payload,
+      siteOf(request),
+    );
+  }),
+);
+
+resolver.define('getAlerts', (request: Request) =>
+  handle('getAlerts', () => {
+    const { accountId, pageId } = identify(request);
+    return alertsView(authoringDeps, userAccess(accountId), pageId ?? pageFromPayload(request));
+  }),
+);
+
+resolver.define('setAlerts', (request: Request) =>
+  handle('setAlerts', () => {
+    const { accountId, pageId } = identify(request);
+    return setAlerts(
+      authoringDeps,
+      userAccess(accountId),
+      remediationJira(userJira()),
+      remediationJira(api.asApp()),
       pageId ?? pageFromPayload(request),
       request.payload,
       siteOf(request),

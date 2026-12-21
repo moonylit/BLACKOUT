@@ -56,7 +56,7 @@ A team learns to drain the payment queue before restarting a service. Months lat
 3. **Approve.** A person with edit permission on the runbook and access to every source incident approves the test and explicitly authorizes publishing it.
 4. **Evaluate.** Each new Confluence page version triggers a Forge event, and the deterministic evaluator returns `PASS`, `FAIL` or `REVIEW_REQUIRED` for every approved test.
 5. **Detect.** A test that passed and now fails is a verified regression, with its last passing version and, where every version in between can be read, the first failing one.
-6. **Remediate.** One click creates one Jira ticket for the regression, as the person who clicked.
+6. **Remediate.** One click creates one Jira ticket for the regression, as the person who clicked. With break alerts on, BLACKOUT opens it by itself as soon as the regression is found, and Jira emails the people who approved and created the test.
 7. **Recover.** When a later version satisfies the requirement again, the test shows as fixed and the remediation is resolved in BLACKOUT.
 
 <p align="center">
