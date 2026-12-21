@@ -1,4 +1,5 @@
 import { EVALUATOR_VERSION } from '../engine/version';
+import { canSeeSources } from './authoring';
 import type { PageAccess, PageReader } from './confluence';
 import { runMatchesPage } from './contentIdentity';
 import { summarise } from './runs';
@@ -27,6 +28,24 @@ export const QUIET_BYLINE: BylineProperties = {
   tooltip: 'Runbook regression tests',
 };
 
+/**
+ * Drafts on the page that this user could approve: only editors see them, and only drafts whose
+ * source incidents they can read (D-019). A count only; no draft text leaves storage.
+ */
+async function draftsToApprove(store: Store, access: PageAccess, pageId: string): Promise<number> {
+  if (!(await access.canEdit(pageId))) return 0;
+  const drafts = (await store.listTestCases(pageId)).filter(
+    (t) => t.status === 'DRAFT' && t.draft !== undefined,
+  );
+  let count = 0;
+  for (const test of drafts) {
+    if (test.draft && (await canSeeSources(access, test.draft))) count += 1;
+  }
+  return count;
+}
+
+const draftsText = (n: number): string => `${String(n)} draft${n === 1 ? '' : 's'} to approve`;
+
 export async function bylineProperties(
   store: Store,
   pages: PageReader,
@@ -37,13 +56,26 @@ export async function bylineProperties(
   if (viewed === undefined) return {};
   const runbook = await store.getRunbook(pageId);
   const suite = runbook ? await suiteMembers(store, runbook) : [];
-  if (!runbook || suite.length === 0) return QUIET_BYLINE;
+  if (!runbook) return QUIET_BYLINE;
+  const drafts = await draftsToApprove(store, access, pageId);
+  if (suite.length === 0) {
+    // Drafts saved from Jira or Rovo wait here; the byline is where an editor finds them.
+    return drafts > 0
+      ? {
+          title: draftsText(drafts),
+          icon: icon('pending'),
+          tooltip: 'Open BLACKOUT to review and approve them. Only approved tests run.',
+        }
+      : QUIET_BYLINE;
+  }
+  const withDrafts = (props: BylineProperties): BylineProperties =>
+    drafts > 0 && props.tooltip ? { ...props, tooltip: `${props.tooltip}. ${draftsText(drafts)}` } : props;
   if (runbook.status !== 'ACTIVE') {
-    return {
+    return withDrafts({
       title: 'Tests unavailable',
       icon: icon('pending'),
       tooltip: 'BLACKOUT cannot read this page now, so its results are not current',
-    };
+    });
   }
   const run = runbook.latestRunKey ? await store.getRun(runbook.latestRunKey) : undefined;
   const current =
@@ -54,11 +86,11 @@ export async function bylineProperties(
     run.evaluatorVersion === EVALUATOR_VERSION &&
     (await runMatchesPage(pages, run));
   if (!run || !current) {
-    return {
+    return withDrafts({
       title: 'Tests pending',
       icon: icon('pending'),
       tooltip: `Results pending for version ${String(viewed)}`,
-    };
+    });
   }
   const s = summarise(
     run.results.filter((r) => suite.some((m) => m.testId === r.testId && m.revision === r.revision)),
@@ -66,18 +98,22 @@ export async function bylineProperties(
   const title = `Tests ${String(s.pass)}/${String(s.total)}`;
   if (s.fail > 0) {
     const regressions = s.regressions > 0 ? `, ${String(s.regressions)} newly` : '';
-    return {
+    return withDrafts({
       title,
       icon: icon('fail'),
       tooltip: `${String(s.fail)} approved test${s.fail === 1 ? '' : 's'} failing${regressions} on version ${String(viewed)}`,
-    };
+    });
   }
   if (s.review > 0) {
-    return {
+    return withDrafts({
       title,
       icon: icon('review'),
       tooltip: `${String(s.review)} need review on version ${String(viewed)}`,
-    };
+    });
   }
-  return { title, icon: icon('pass'), tooltip: `All approved tests pass on version ${String(viewed)}` };
+  return withDrafts({
+    title,
+    icon: icon('pass'),
+    tooltip: `All approved tests pass on version ${String(viewed)}`,
+  });
 }

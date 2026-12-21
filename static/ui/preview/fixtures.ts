@@ -512,6 +512,7 @@ export function incident(fixture: Fixture): IncidentView {
     status: 'Done',
     resolved: fixture !== 'pending',
     candidates: fixture === 'empty' || fixture === 'pending' ? [] : CANDIDATES,
+    savedSteps: [],
     tests:
       fixture === 'empty'
         ? []

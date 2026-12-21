@@ -74,6 +74,11 @@ function RunbookChoice({ value, onChange }: { value: string; onChange: (page: st
         setRunbooks([]);
       });
   }, []);
+  // With only one runbook there is nothing to choose.
+  const only = runbooks.length === 1 ? runbooks[0]?.pageId : undefined;
+  useEffect(() => {
+    if (only && value === '') onChange(only);
+  }, [only, value, onChange]);
   return (
     <fieldset className="bk-choice">
       <legend className="bk-caption">Runbook for the new tests</legend>
@@ -146,7 +151,7 @@ interface CardProps {
   readonly candidate: Candidate;
   readonly found: boolean | undefined;
   readonly canSave: boolean;
-  readonly saved: boolean;
+  readonly saved: 'DRAFT' | 'APPROVED' | undefined;
   readonly selected: boolean;
   readonly onSave: () => Promise<void>;
   readonly onEdit: () => void;
@@ -181,7 +186,13 @@ function ReviewCard({
   return (
     <article className={`bk-review${saved ? ' is-saved' : ''}`}>
       <header className="bk-review__head">
-        {saved ? <StatusLight status="pending" label="Saved as draft" /> : <strong>To review</strong>}
+        {saved === 'APPROVED' ? (
+          <StatusLight status="pass" label="In an approved test" />
+        ) : saved === 'DRAFT' ? (
+          <StatusLight status="pending" label="Saved as draft" />
+        ) : (
+          <strong>To review</strong>
+        )}
         <span className="bk-muted">
           Evidence from the incident {candidate.field === 'comment' ? 'comments' : 'description'}
         </span>
@@ -271,7 +282,10 @@ export function IncidentPanel() {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState('');
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  /** Steps saved in this panel since it opened; the server reports those saved before. */
   const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(new Set());
+  const [savingAll, setSavingAll] = useState(false);
+  const [saveAllError, setSaveAllError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [editing, setEditing] = useState<Editing>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -293,6 +307,18 @@ export function IncidentPanel() {
   );
   const found = useStepPreview(visible, page);
   const pageId = pageIdFrom(page);
+  // The runbook these tests went to before is the likely one again.
+  const usedPage = view?.tests.find((t) => t.status !== 'RETIRED')?.pageId;
+  useEffect(() => {
+    if (usedPage) setPage((current) => (current === '' ? usedPage : current));
+  }, [usedPage]);
+  const savedAs = useMemo(() => {
+    const statuses = new Map<string, 'DRAFT' | 'APPROVED'>(
+      (view?.savedSteps ?? []).map((s) => [s.id, s.status] as const),
+    );
+    for (const id of savedIds) if (!statuses.has(id)) statuses.set(id, 'DRAFT');
+    return statuses;
+  }, [view, savedIds]);
 
   if (!view) {
     return (
@@ -344,7 +370,42 @@ export function IncidentPanel() {
   const chosen = view.candidates.filter((c) => editingIds.includes(c.id));
   const drafts = view.tests.filter((t) => t.status === 'DRAFT').length;
   const approved = view.tests.filter((t) => t.status === 'APPROVED').length;
-  const toReview = visible.filter((c) => !savedIds.has(c.id)).length;
+  const unsaved = visible.filter((c) => !savedAs.has(c.id));
+  const toReview = unsaved.length;
+
+  /** Saves every step still to review as its own draft, as Save draft does one at a time. */
+  const saveAll = async () => {
+    setSavingAll(true);
+    setSaveAllError(null);
+    let failed = 0;
+    for (const c of unsaved) {
+      const built = toAssertions([rowFromProposal(c.proposal, 1)]);
+      if (!built.ok) {
+        failed += 1;
+        continue;
+      }
+      try {
+        await create(
+          {
+            title: clip(titleOf(c.proposal), MAX_TITLE),
+            procedure: clip(c.excerpt, MAX_PROCEDURE),
+            assertions: built.assertions,
+          },
+          [c.id],
+        );
+      } catch (e) {
+        failed += 1;
+        setSaveAllError(messageOf(e));
+      }
+    }
+    if (failed > 0) {
+      setSaveAllError((current) =>
+        `${String(failed)} step${failed === 1 ? '' : 's'} not saved. ${current ?? ''}`.trim(),
+      );
+    }
+    setSavingAll(false);
+    load();
+  };
 
   return (
     <PanelShell
@@ -378,6 +439,24 @@ export function IncidentPanel() {
             <strong>{approved}</strong> approved. Only approved tests run.
           </p>
           <RunbookChoice value={page} onChange={setPage} />
+          {toReview > 1 && (
+            <div className="bk-actions">
+              <button
+                type="button"
+                className="bk-button--primary"
+                disabled={pageId === undefined || savingAll}
+                onClick={() => void saveAll()}
+              >
+                {savingAll ? 'Saving…' : `Save all ${String(toReview)} as drafts`}
+              </button>
+              <span className="bk-muted">Each step becomes its own draft. Use Edit first to change one.</span>
+            </div>
+          )}
+          {saveAllError && (
+            <p role="alert" className="bk-error">
+              {saveAllError}
+            </p>
+          )}
           <div className="bk-reviews">
             {visible.map((c) => (
               <ReviewCard
@@ -385,7 +464,7 @@ export function IncidentPanel() {
                 candidate={c}
                 found={found?.get(c.id)}
                 canSave={pageId !== undefined}
-                saved={savedIds.has(c.id)}
+                saved={savedAs.get(c.id)}
                 selected={selected.has(c.id)}
                 onSave={() => saveOne(c)}
                 onEdit={() => {

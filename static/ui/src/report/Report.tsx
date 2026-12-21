@@ -23,7 +23,7 @@ import {
   recoveredResults,
   type CheckLine,
 } from './model';
-import { openIssue, openRunbook } from './navigation';
+import { compareVersions, openIssue, openRunbook } from './navigation';
 import { SourceLinks } from './SourceLinks';
 
 // The full runbook report on the global page: score, version timeline, what needs attention,
@@ -178,9 +178,11 @@ function Checks({ state }: { readonly state: PageState }) {
 interface ReportProps {
   readonly report: PageReport;
   readonly onBack?: () => void;
+  /** Reloads the report after a change made from it. */
+  readonly onChange?: () => void;
 }
 
-export function RunbookReport({ report, onBack }: ReportProps) {
+export function RunbookReport({ report, onBack, onChange }: ReportProps) {
   const { state, history } = report;
   const run = state.latestRun;
   const failing = failingResults(state);
@@ -249,6 +251,9 @@ export function RunbookReport({ report, onBack }: ReportProps) {
             nodes={timelineOf(history.versions, run)}
             titles={new Map(state.tests.map((t) => [t.testId, t.title]))}
             onOpenIssue={openIssue}
+            onCompare={(from, to) => {
+              compareVersions(state.pageId, from, to);
+            }}
           />
         </section>
       )}
@@ -258,7 +263,13 @@ export function RunbookReport({ report, onBack }: ReportProps) {
             {failing.length > 0 ? 'Needs attention' : 'Recovered'}
           </h2>
           {failing.map((r) => (
-            <AttentionCard key={r.testId} state={state} result={r} versions={history.versions} />
+            <AttentionCard
+              key={r.testId}
+              state={state}
+              result={r}
+              versions={history.versions}
+              onChange={onChange}
+            />
           ))}
           {recovered.map((r) => (
             <RecoveredRow
@@ -301,7 +312,7 @@ export function ReportScreen({ pageId, onBack }: { readonly pageId: string; read
       });
   }, [pageId]);
   useEffect(load, [load]);
-  if (report) return <RunbookReport report={report} onBack={onBack} />;
+  if (report) return <RunbookReport report={report} onBack={onBack} onChange={load} />;
   return (
     <PanelShell
       context="page"
