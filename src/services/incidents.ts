@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto';
 import {
+  checkKey,
   CreateIncidentTestInputSchema,
   pageIdFrom,
+  type Candidate,
   type IncidentLink,
   type IncidentView,
   type LinkedTestView,
 } from '../domain/incidents';
 import type { TestCase } from '../domain/records';
-import type { SourceRef } from '../domain/schemas';
+import type { Assertion, SourceRef } from '../domain/schemas';
 import { canSeeSources, saveDraft, type AuthoringDeps } from './authoring';
 import { mapLimit, type PageAccess } from './confluence';
 import { isTransientStatus, ServiceError, TransientError } from './errors';
@@ -31,12 +33,12 @@ async function loadIncident(source: IncidentSource, issueIdOrKey: string): Promi
   throw new ServiceError('FORBIDDEN', 'You cannot view this incident in Jira.');
 }
 
-/** A linked test the user may see, or undefined (D-019, D-020). */
+/** A linked test the user may see, with the checks they may see; undefined when hidden (D-019, D-020). */
 async function linkedView(
   deps: AuthoringDeps,
   access: PageAccess,
   link: IncidentLink,
-): Promise<LinkedTestView | undefined> {
+): Promise<{ view: LinkedTestView; checks: readonly Assertion[] } | undefined> {
   const head = await deps.store.getTestCase(link.testId);
   if (!head || !(await access.canView(head.pageId))) return undefined;
   // A title is published only once a revision was approved; until then it is incident content.
@@ -48,13 +50,37 @@ async function linkedView(
     (await canSeeSources(access, head.draft));
   if (!published && !draftVisible) return undefined;
   const runbook = await deps.store.getRunbook(head.pageId);
+  const approved =
+    head.status === 'APPROVED' ? await deps.store.getRevision(head.testId, head.revision) : undefined;
   return {
-    testId: head.testId,
-    pageId: head.pageId,
-    title: head.title,
-    pageTitle: (await access.viewedTitle?.(head.pageId)) ?? runbook?.title ?? `Page ${head.pageId}`,
-    status: head.status,
+    view: {
+      testId: head.testId,
+      pageId: head.pageId,
+      title: head.title,
+      pageTitle: (await access.viewedTitle?.(head.pageId)) ?? runbook?.title ?? `Page ${head.pageId}`,
+      status: head.status,
+    },
+    checks: [...(approved?.assertions ?? []), ...(draftVisible && head.draft ? head.draft.assertions : [])],
   };
+}
+
+/** Steps whose check is already in a visible draft or approved test; approved wins over draft. */
+function savedStepsOf(
+  candidates: readonly Candidate[],
+  linked: readonly { view: LinkedTestView; checks: readonly Assertion[] }[],
+): IncidentView['savedSteps'] {
+  const status = new Map<string, 'DRAFT' | 'APPROVED'>();
+  for (const { view, checks } of linked) {
+    if (view.status === 'RETIRED') continue;
+    for (const check of checks) {
+      const key = checkKey(check);
+      if (key && status.get(key) !== 'APPROVED') status.set(key, view.status);
+    }
+  }
+  return candidates.flatMap((c) => {
+    const found = status.get(checkKey(c.proposal) ?? '');
+    return found ? [{ id: c.id, status: found }] : [];
+  });
 }
 
 /** What the incident panel shows: the incident, its recovery steps and the tests made from it. */
@@ -66,16 +92,20 @@ export async function incidentView(
 ): Promise<IncidentView> {
   const incident = await loadIncident(source, issueId);
   const links = await deps.store.listIncidentLinks(incident.issueId);
-  const tests = await mapLimit(links, LINK_CHECK_CONCURRENCY, (link) => linkedView(deps, access, link));
+  const linked = (
+    await mapLimit(links, LINK_CHECK_CONCURRENCY, (link) => linkedView(deps, access, link))
+  ).filter((l) => l !== undefined);
+  // Only a resolved incident documents a recovery that worked.
+  const candidates = incident.resolved ? extractCandidates(incident) : [];
   return {
     issueId: incident.issueId,
     issueKey: incident.issueKey,
     summary: incident.summary,
     status: incident.status,
     resolved: incident.resolved,
-    // Only a resolved incident documents a recovery that worked.
-    candidates: incident.resolved ? extractCandidates(incident) : [],
-    tests: tests.filter((t): t is LinkedTestView => t !== undefined),
+    candidates,
+    tests: linked.map((l) => l.view),
+    savedSteps: savedStepsOf(candidates, linked),
   };
 }
 

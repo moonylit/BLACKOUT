@@ -52,6 +52,28 @@ export interface IncidentView {
   /** Empty when the incident is not resolved: only resolved incidents document a recovery. */
   readonly candidates: readonly Candidate[];
   readonly tests: readonly LinkedTestView[];
+  /**
+   * Recovery steps whose proposed check is already in a draft or approved test from this
+   * incident that the user may see, so the panel does not offer them again.
+   */
+  readonly savedSteps: readonly { readonly id: string; readonly status: 'DRAFT' | 'APPROVED' }[];
+}
+
+/** The identity of a check for spotting a step that is already in a test; its ID is ignored. */
+export function checkKey(a: Assertion): string | undefined {
+  const words = (text: string): string => text.trim().replace(/\s+/g, ' ').toLowerCase();
+  switch (a.kind) {
+    case 'action':
+      return `action:${words(a.phrase)}`;
+    case 'command':
+      return `command:${a.command.trim()}`;
+    case 'absent':
+      return a.match.kind === 'action'
+        ? `absent:action:${words(a.match.phrase)}`
+        : `absent:command:${a.match.command.trim()}`;
+    default:
+      return undefined;
+  }
 }
 
 export interface IncidentListItem {

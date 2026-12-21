@@ -196,6 +196,42 @@ describe('incident-derived drafts', () => {
     expect(withoutAccess.tests[0]?.sources).toBeUndefined();
   });
 
+  test('marks the steps already saved, so the panel does not offer them again', async () => {
+    const { deps } = setup();
+    const source = jira(incident());
+    const [drain, restart] = (await incidentView(deps, engineer(), source, ISSUE)).candidates;
+    expect((await incidentView(deps, engineer(), source, ISSUE)).savedSteps).toEqual([]);
+    const draft = await createIncidentDraft(
+      deps,
+      engineer(),
+      source,
+      ISSUE,
+      {
+        pageId: PAGE,
+        title: 'Restart the payments deployment',
+        procedure: 'Restart the payments deployment.',
+        assertions: [{ id: 'c1', kind: 'command', command: ` ${RESTART_COMMAND}` }],
+        candidateIds: [restart?.id],
+      },
+      'EXTRACTED',
+    );
+    const saved = (await incidentView(deps, engineer(), source, ISSUE)).savedSteps;
+    expect(saved).toEqual([{ id: restart?.id, status: 'DRAFT' }]);
+    expect(saved.some((s) => s.id === drain?.id)).toBe(false);
+    // Someone who cannot see the draft is not told about it.
+    const reader = fakeAccess('carol', { edit: false, incidents: [ISSUE] });
+    expect((await incidentView(deps, reader, source, ISSUE)).savedSteps).toEqual([]);
+
+    await approveTest(deps, engineer(), {
+      testId: draft.testId,
+      publishToPageAudience: true,
+      publishIncidentContent: true,
+    });
+    expect((await incidentView(deps, reader, source, ISSUE)).savedSteps).toEqual([
+      { id: restart?.id, status: 'APPROVED' },
+    ]);
+  });
+
   test('a draft is listed on the incident only for editors who may see it', async () => {
     const { deps } = setup();
     const source = jira(incident());

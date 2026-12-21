@@ -153,6 +153,36 @@ describe('bylineProperties', () => {
     expect(await bylineProperties(store, pages, fakeAccess('alice'), PAGE)).toEqual(QUIET_BYLINE);
   });
 
+  test('names the drafts waiting for approval to editors, and only to them', async () => {
+    const store = new MemoryStore();
+    const pages = new FakePages(PAGE);
+    pages.publish(PAYMENTS_VERSIONS.v1, 'alice');
+    const authoring: AuthoringDeps = { store, pages, now: fakeClock(), newTestId: fakeIds() };
+    await createDraft(authoring, fakeAccess('alice'), PAGE, drainTest);
+    await createDraft(authoring, fakeAccess('alice'), PAGE, drainTest);
+    expect(await bylineProperties(store, pages, fakeAccess('bob'), PAGE)).toMatchObject({
+      title: '2 drafts to approve',
+      icon: 'resource:ui;byline/pending.svg',
+    });
+    expect(await bylineProperties(store, pages, fakeAccess('eve', { edit: false }), PAGE)).toEqual(
+      QUIET_BYLINE,
+    );
+  });
+
+  test('keeps the results title and adds waiting drafts to the tooltip', async () => {
+    const { store, pages } = await approved();
+    const authoring: AuthoringDeps = {
+      store,
+      pages,
+      now: fakeClock(Date.UTC(2026, 11, 15)),
+      newTestId: () => 'tsecond01',
+    };
+    await createDraft(authoring, fakeAccess('alice'), PAGE, { ...drainTest, title: 'Second test' });
+    const props = await bylineProperties(store, pages, fakeAccess('alice'), PAGE);
+    expect(props.title).toBe('Tests 1/1');
+    expect(props.tooltip).toContain('1 draft to approve');
+  });
+
   test('shows passing counts for the version being viewed', async () => {
     const { store, pages } = await approved();
     expect(await bylineProperties(store, pages, fakeAccess('alice'), PAGE)).toMatchObject({

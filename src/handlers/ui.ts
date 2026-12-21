@@ -153,14 +153,16 @@ function siteOf(request: Request): string | undefined {
   }
 }
 
+// From the byline the page is the one open; from the full report it is the one chosen there.
+// Either way the service requires edit rights on that page and the test to belong to it.
 resolver.define('createRemediation', (request: Request) =>
   handle('createRemediation', () => {
-    const { accountId, pageId } = requirePage(request);
+    const { accountId, pageId } = identify(request);
     return createRemediation(
       authoringDeps,
       userAccess(accountId),
       remediationJira(userJira()),
-      pageId,
+      pageId ?? pageFromPayload(request),
       request.payload,
       siteOf(request),
     );
