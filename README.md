@@ -15,7 +15,7 @@ When an edit removes a required step, BLACKOUT shows what changed and tracks the
 
 <p align="center">
   <img src="docs/assets/badges/production.svg" height="24" alt="Production 3.0.0">
-  <img src="docs/assets/badges/tests.svg" height="24" alt="535 application tests passing">
+  <img src="docs/assets/badges/tests.svg" height="24" alt="562 application tests passing">
   <img src="docs/assets/badges/runs-on-atlassian.svg" height="24" alt="Runs on Atlassian: eligible">
   <img src="docs/assets/badges/runtime.svg" height="24" alt="Runtime: Forge, nodejs24.x">
 </p>
@@ -98,6 +98,10 @@ A team learns to drain the payment queue before restarting a service. Months lat
   <br>
   <sub>Rovo recommends restoring the queue drain before the restart.</sub>
 </p>
+
+## Finding what is not yet protected
+
+The global page lists runbook pages that have no tests yet, in the spaces where your team already uses BLACKOUT (a page counts by its title or by sitting under a *Runbooks* page), marks which resolved incidents already have tests, and has one search box for runbooks, gaps and incidents. The table downloads as a CSV file. In Jira, the incident panel offers the Confluence pages the incident links to as the runbook. On a runbook, **Suggest tests from this page** turns the page's own recovery steps into drafts, and each approved test shows the date it was approved.
 
 ## Rovo and human approval
 
@@ -185,7 +189,7 @@ TypeScript in strict mode across backend and UI. Every resolver payload, event, 
 - **Data minimisation.** BLACKOUT retains approved procedures and checks, source references, evaluation results and account-linked activity. It does not store entire pages or incidents. See the [privacy process](ARCHITECTURE.md#51-privacy-processing-d-034) for reporting and historical redaction limits.
 - **Bounded work.** A termination suite runs pathological pages in a worker that is stopped after five seconds.
 
-Production **3.0.0** is eligible for **Runs on Atlassian**. The [535 application tests](TESTING.md) include golden cases, adversarial inputs and termination checks.
+Production **3.0.0** is eligible for **Runs on Atlassian**. The [562 application tests](TESTING.md) include golden cases, adversarial inputs and termination checks.
 
 ## Install
 
