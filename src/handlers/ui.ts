@@ -13,6 +13,7 @@ import { createIncidentDraft, incidentView, withTestMarks, type IncidentSource }
 import { visibleRunbooks } from '../services/insight';
 import { listResolvedIncidents, readIncident, remediationJira, userJira } from '../services/jira';
 import { previewChecks } from '../services/preview';
+import { suggestPageTests } from '../services/pageSuggestions';
 import { createRemediation, withRemediations } from '../services/remediation';
 import { restoreView } from '../services/restore';
 import { runPage } from '../services/runs';
@@ -261,6 +262,13 @@ resolver.define('listRunbooks', (request: Request) =>
   handle('listRunbooks', (): Promise<RunbookListItem[]> => {
     const { accountId } = identify(request);
     return visibleRunbooks(authoringDeps.store, userAccess(accountId));
+  }),
+);
+
+resolver.define('suggestPageTests', (request: Request) =>
+  handle('suggestPageTests', () => {
+    const { accountId, pageId } = requirePage(request);
+    return suggestPageTests(authoringDeps, userAccess(accountId), userPages, pageId);
   }),
 );
 

@@ -318,7 +318,7 @@ const REASON_TEXT = { TITLE: 'title', UNDER_RUNBOOKS: 'under a Runbooks page' } 
 
 /**
  * Runbook pages BLACKOUT does not watch yet, in the spaces of the runbooks the user can view
- * (D-037). Pages count by their title or by sitting under a Runbooks page.
+ * (D-038). Pages count by their title or by sitting under a Runbooks page.
  */
 function Unprotected({ query }: { readonly query: string }) {
   const [gaps, setGaps] = useState<CoverageGaps | null>(null);

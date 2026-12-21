@@ -79,8 +79,16 @@ function commandProposal(command: string): Assertion | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
+/** Says which blocks of a document hold recovery steps; incidents use their recovery sections. */
+type RecoveryRule = (block: Block, wholeDoc: boolean) => boolean;
+
 /** The candidates one document yields, in document order. */
-function fromDoc(adf: unknown, field: Candidate['field'], commentId?: string): Candidate[] {
+function fromDoc(
+  adf: unknown,
+  field: Candidate['field'],
+  commentId?: string,
+  isRecovery: RecoveryRule = inRecovery,
+): Candidate[] {
   const blocks = normalise(adf).blocks.filter((b) => b.kind !== 'heading');
   const wholeDoc = field === 'comment' && blocks[0] !== undefined && RECOVERY_LABEL.test(blocks[0].text);
   const found: Candidate[] = [];
@@ -96,7 +104,7 @@ function fromDoc(adf: unknown, field: Candidate['field'], commentId?: string): C
     });
   };
   for (const block of blocks) {
-    const recovery = inRecovery(block, wholeDoc);
+    const recovery = isRecovery(block, wholeDoc);
     if (block.kind === 'codeBlock') {
       // Outside a recovery section a code block is often a log; only shell snippets count there.
       const shell = SHELL_LANGUAGES.has(block.language ?? '') || SHELL_PROMPT.test(block.text);
@@ -133,4 +141,32 @@ export function extractCandidates(incident: IncidentText): Candidate[] {
     unique.push(candidate);
   }
   return unique.slice(0, MAX_CANDIDATES);
+}
+
+/** Section headings of a runbook page that hold its recovery procedure. */
+const PAGE_RECOVERY =
+  /\b(recovery|recover|restore|rollback|roll back|failover|fail over|mitigation|mitigate|remediation|resolution|procedure|steps|workaround)\b/i;
+
+const inPageRecovery: RecoveryRule = (block) =>
+  block.sectionPath.some((s) => PAGE_RECOVERY.test(s)) || block.leadIn.some((l) => PAGE_RECOVERY.test(l));
+/** A page without such a section: its numbered list is taken as the procedure. */
+const inNumberedList: RecoveryRule = (block) => block.kind === 'listItem' && block.listOrdinal !== undefined;
+
+/**
+ * Steps of a runbook page (D-038), read with the incident step reader: the blocks under its
+ * recovery-style sections, or its numbered steps when it has no such section. Pure; duplicates
+ * removed. The page's own text is the evidence, so nothing here is stored.
+ */
+export function extractPageSteps(adf: unknown): Candidate[] {
+  const sectioned = fromDoc(adf, 'description', undefined, inPageRecovery);
+  const found = sectioned.length > 0 ? sectioned : fromDoc(adf, 'description', undefined, inNumberedList);
+  const seen = new Set<string>();
+  return found
+    .filter((c) => {
+      const key = JSON.stringify(c.proposal);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, MAX_CANDIDATES);
 }

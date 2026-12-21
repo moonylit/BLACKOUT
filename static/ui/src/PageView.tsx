@@ -3,6 +3,7 @@ import { describeAssertion } from '../../../src/domain/assertionText';
 import type { PageReport, ResultView, RunSummaryView, TestView } from '../../../src/domain/records';
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
+import { PageSuggestions } from './PageSuggestions';
 import { Remediation } from './Remediation';
 import {
   awaitingResult,
@@ -399,6 +400,7 @@ export function PageView() {
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
   /** Whether the dialog is checking the viewed version by itself. */
   const [checking, setChecking] = useState(false);
   /** Manage tests: open when the person opens it; by default only when there are no tests. */
@@ -655,6 +657,16 @@ export function PageView() {
                   load();
                 }}
               />
+            ) : suggesting ? (
+              <PageSuggestions
+                onClose={() => {
+                  setSuggesting(false);
+                }}
+                onSaved={() => {
+                  setSuggesting(false);
+                  load();
+                }}
+              />
             ) : (
               <div className="bk-actions">
                 <button
@@ -664,6 +676,15 @@ export function PageView() {
                   }}
                 >
                   Write a test
+                </button>
+                <button
+                  type="button"
+                  className="bk-button--subtle"
+                  onClick={() => {
+                    setSuggesting(true);
+                  }}
+                >
+                  Suggest tests from this page
                 </button>
               </div>
             ))}
