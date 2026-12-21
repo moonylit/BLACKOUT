@@ -210,6 +210,8 @@ export interface RunbookListItem {
   readonly title: string;
   readonly status: Runbook['status'];
   readonly health: Health;
+  /** On a runbook without approved tests: drafts this user could approve there, when any. */
+  readonly drafts?: number;
 }
 
 /** One page version in a runbook's history: the latest run of that version, without evidence. */

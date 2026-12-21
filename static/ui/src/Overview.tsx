@@ -4,6 +4,7 @@ import type { IncidentListItem } from '../../../src/domain/incidents';
 import type { RunbookListItem, RunHistory, RunSummaryView } from '../../../src/domain/records';
 import { call, messageOf } from './api';
 import { overviewCounts } from './report/model';
+import { openRunbook } from './report/navigation';
 import { EmptyState, Skeleton } from './ui/EmptyState';
 import { PanelShell } from './ui/PanelShell';
 import { StatusLight } from './ui/StatusLight';
@@ -132,7 +133,7 @@ interface Row {
 
 function statusOf(item: RunbookListItem, latest: RunSummaryView | undefined): Status {
   const h = item.health;
-  if (h.total === 0) return 'none';
+  if (h.total === 0) return (item.drafts ?? 0) > 0 ? 'pending' : 'none';
   if (item.status !== 'ACTIVE') return 'pending';
   if (latest) return versionStatus(latest);
   if (h.fail > 0) return 'fail';
@@ -241,6 +242,13 @@ function RunbookRow({
 }) {
   const { item, history, latest } = row;
   const attention = attentionText(latest);
+  const drafts = item.health.total === 0 ? (item.drafts ?? 0) : 0;
+  const label =
+    item.status !== 'ACTIVE'
+      ? 'Unreadable'
+      : drafts > 0
+        ? `${String(drafts)} draft${drafts === 1 ? '' : 's'} to approve`
+        : STATUS_LABEL[row.status];
   return (
     <tr>
       <td>
@@ -254,16 +262,24 @@ function RunbookRow({
           >
             {item.title}
           </button>
+        ) : drafts > 0 ? (
+          // Drafts are approved on the runbook itself, from its BLACKOUT byline.
+          <button
+            type="button"
+            className="bk-row-link"
+            onClick={() => {
+              openRunbook(item.pageId);
+            }}
+          >
+            {item.title}
+          </button>
         ) : (
           <span>{item.title}</span>
         )}
         {attention && <span className="bk-muted">{attention}</span>}
       </td>
       <td className="bk-nowrap">
-        <StatusLight
-          status={row.status}
-          label={item.status === 'ACTIVE' ? STATUS_LABEL[row.status] : 'Unreadable'}
-        />
+        <StatusLight status={row.status} label={label} />
       </td>
       <td className="bk-mono bk-nowrap">
         {item.health.total > 0 ? `${String(item.health.pass)}/${String(item.health.total)}` : '—'}

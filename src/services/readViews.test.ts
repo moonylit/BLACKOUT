@@ -5,6 +5,7 @@ import { approveTest, createDraft, retireTest, reviseTest, type AuthoringDeps } 
 import { bylineProperties, QUIET_BYLINE } from './byline';
 import { ServiceError } from './errors';
 import { MAX_HISTORY_VERSIONS, runHistory } from './history';
+import { visibleRunbooks } from './insight';
 import { previewChecks } from './preview';
 import { runPage, type RunDeps } from './runs';
 
@@ -220,5 +221,20 @@ describe('bylineProperties', () => {
       title: 'Tests pending',
       tooltip: 'Results pending for version 2',
     });
+  });
+});
+
+describe('visibleRunbooks', () => {
+  test('says how many drafts wait on a runbook without approved tests, to editors only', async () => {
+    const store = new MemoryStore();
+    const pages = new FakePages(PAGE);
+    pages.publish(PAYMENTS_VERSIONS.v1, 'alice');
+    const authoring: AuthoringDeps = { store, pages, now: fakeClock(), newTestId: fakeIds() };
+    await createDraft(authoring, fakeAccess('alice'), PAGE, drainTest);
+    expect(await visibleRunbooks(store, fakeAccess('bob'))).toEqual([
+      expect.objectContaining({ pageId: PAGE, drafts: 1 }),
+    ]);
+    const [forViewer] = await visibleRunbooks(store, fakeAccess('vic', { edit: false }));
+    expect(forViewer?.drafts).toBeUndefined();
   });
 });
