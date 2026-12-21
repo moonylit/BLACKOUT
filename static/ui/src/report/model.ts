@@ -124,6 +124,8 @@ export function headline(state: PageState): string {
   if (!state.runbook || state.tests.every((t) => t.status !== 'APPROVED')) {
     return 'This page has no approved tests yet.';
   }
+  const problem = setupProblem(state);
+  if (problem) return `${problem.title}.`;
   if (!run) return 'Results pending: this page has not been evaluated yet.';
   if (!run.current)
     return `Results pending for the version you are viewing. Showing v${String(run.pageVersion)}.`;
@@ -191,3 +193,40 @@ export function overviewCounts(statuses: readonly Status[]): OverviewCounts {
     noResults: count('pending', 'none'),
   };
 }
+
+const hasApproved = (state: PageState): boolean => state.tests.some((t) => t.status === 'APPROVED');
+
+/**
+ * Why the app cannot check this page, with what fixes it; undefined when it can. A page the user
+ * is viewing that the app reads as missing (ORPHANED) is almost always a space permission, so it
+ * gets the same steps as INACCESSIBLE.
+ */
+export function setupProblem(state: PageState): { title: string; steps: readonly string[] } | undefined {
+  const status = state.runbook?.status;
+  if (!hasApproved(state) || status === undefined || status === 'ACTIVE') return undefined;
+  if (status === 'UNSUPPORTED_LIVE_DOC') {
+    return {
+      title: 'BLACKOUT checks classic pages, and this is a live doc',
+      steps: ['Copy the runbook into a classic Confluence page.', 'Add the tests on that page.'],
+    };
+  }
+  return {
+    title: 'BLACKOUT cannot read this page, so its tests do not run',
+    steps: [
+      'Open Space settings, then Permissions, then Apps.',
+      'Give BLACKOUT the Viewer role in this space.',
+      'Come back here and choose Run now.',
+    ],
+  };
+}
+
+/**
+ * True when the approved tests have no result yet for the version being viewed and the app can
+ * read the page: the byline dialog then checks it at once instead of asking for Run now.
+ */
+export const awaitingResult = (state: PageState): boolean =>
+  hasApproved(state) && setupProblem(state) === undefined && state.latestRun?.current !== true;
+
+/** Drafts the user can approve here: the page view lists drafts only to those allowed. */
+export const draftsToApprove = (state: PageState): TestView[] =>
+  state.canEdit ? state.tests.filter((t) => t.status === 'DRAFT' && t.draft !== undefined) : [];

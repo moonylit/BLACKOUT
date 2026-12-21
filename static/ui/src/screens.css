@@ -714,3 +714,10 @@
   margin: 0;
   color: var(--ds-text-subtle);
 }
+
+/* Numbered setup steps inside an empty state. */
+.bk-steps {
+  margin: 0;
+  padding-left: var(--ds-space-250);
+  text-align: left;
+}

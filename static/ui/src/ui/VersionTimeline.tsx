@@ -32,6 +32,8 @@ interface Props {
   /** Titles by test ID; a test missing here was retired. */
   readonly titles: ReadonlyMap<string, string>;
   readonly onOpenIssue: (key: string) => void;
+  /** Opens Confluence's comparison of two versions of the page; no button without it. */
+  readonly onCompare?: ((from: number, to: number) => void) | undefined;
 }
 
 type DetailProps<N> = Omit<Props, 'nodes'> & { readonly node: N };
@@ -56,6 +58,7 @@ function VersionDetail({
   tickets,
   titles,
   onOpenIssue,
+  onCompare,
 }: DetailProps<VersionNode> & { readonly tickets: readonly RemediationNode[] }) {
   const { run } = node;
   const named = (ids: readonly string[]): string =>
@@ -93,6 +96,19 @@ function VersionDetail({
         {timeLabel(run.finishedAt)}, {TRIGGER[run.trigger]}.
       </p>
       {facts.length > 0 && <Facts items={facts} />}
+      {onCompare && run.pageVersion > 1 && (
+        <div className="bk-actions">
+          <button
+            type="button"
+            className="bk-button--subtle"
+            onClick={() => {
+              onCompare(run.pageVersion - 1, run.pageVersion);
+            }}
+          >
+            See what changed in v{run.pageVersion}
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -140,7 +156,7 @@ function NodeFace({ node }: { readonly node: TimelineNode }) {
   );
 }
 
-export function VersionTimeline({ nodes, titles, onOpenIssue }: Props) {
+export function VersionTimeline({ nodes, titles, onOpenIssue, onCompare }: Props) {
   const list = useRef<HTMLOListElement>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const newest = nodes.findLast((n) => n.kind === 'version');
@@ -185,7 +201,13 @@ export function VersionTimeline({ nodes, titles, onOpenIssue }: Props) {
           <RemediationDetail node={selected} titles={titles} onOpenIssue={onOpenIssue} />
         ) : (
           selected.kind === 'version' && (
-            <VersionDetail node={selected} tickets={tickets} titles={titles} onOpenIssue={onOpenIssue} />
+            <VersionDetail
+              node={selected}
+              tickets={tickets}
+              titles={titles}
+              onOpenIssue={onOpenIssue}
+              onCompare={onCompare}
+            />
           )
         )}
       </div>

@@ -1,5 +1,6 @@
 import { correctionFor, reasonText } from '../../../../src/domain/corrections';
 import type { PageState, RemediationView, ResultView, RunSummaryView } from '../../../../src/domain/records';
+import { Remediation } from '../Remediation';
 import { RovoAsk } from '../RovoAsk';
 import { AnchorChip } from '../ui/AnchorChip';
 import { BreakBadge } from '../ui/BreakBadge';
@@ -8,7 +9,7 @@ import { RegressionCard } from '../ui/RegressionCard';
 import { RestoreText } from '../ui/RestoreText';
 import { resultStatus } from '../ui/status';
 import { breakSummary, capitalised, findingLabel, firstFailing, requirementText } from './model';
-import { openIssue, openRunbook } from './navigation';
+import { openIssue } from './navigation';
 import { SourceLinks } from './SourceLinks';
 
 // One failing test on the report: the recorded facts, the approved requirement beside what the
@@ -63,11 +64,14 @@ export function AttentionCard({
   state,
   result,
   versions,
+  onChange,
 }: {
   readonly state: PageState;
   readonly result: ResultView;
   /** The page's recent versions, to tell when BLACKOUT found the break. */
   readonly versions: readonly RunSummaryView[];
+  /** Reloads the report, for example after a remediation ticket is created. */
+  readonly onChange?: (() => void) | undefined;
 }) {
   const test = state.tests.find((t) => t.testId === result.testId);
   const title = test?.title ?? 'Retired test';
@@ -90,25 +94,12 @@ export function AttentionCard({
       facts={<Facts items={factsOf(state, result)} />}
       actions={
         <>
-          {needsTicket && state.canEdit && (
-            <button
-              type="button"
-              className="bk-button--primary"
-              onClick={() => {
-                openRunbook(state.pageId);
-              }}
-            >
-              Open runbook to create ticket
-            </button>
-          )}
           <RovoAsk
             label="Ask Rovo why it matters"
             prompt={`Explain why the BLACKOUT test "${title}" failing on runbook ${state.pageId} matters and how to fix the runbook.`}
           />
           {needsTicket && !state.canEdit && (
-            <span className="bk-muted">
-              Page editors create the remediation ticket from the runbook&apos;s BLACKOUT byline.
-            </span>
+            <span className="bk-muted">Page editors can create the remediation ticket.</span>
           )}
         </>
       }
@@ -134,6 +125,15 @@ export function AttentionCard({
           <p key={a.id}>{correctionFor(a.reason, a.requirement)}</p>
         ))}
       </div>
+      {needsTicket && state.canEdit && onChange && (
+        <Remediation
+          result={result}
+          pageId={state.pageId}
+          canCreate={state.latestRun?.current === true}
+          suggestedProject={test?.sources?.[0]?.split('-')[0] ?? ''}
+          onCreated={onChange}
+        />
+      )}
       {status === 'fail' && (
         <RestoreText
           pageId={state.pageId}

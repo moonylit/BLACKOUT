@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { describeAssertion } from '../../../src/domain/assertionText';
 import type { PageReport, ResultView, RunSummaryView, TestView } from '../../../src/domain/records';
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
 import { Remediation } from './Remediation';
 import {
+  awaitingResult,
   breakSummary,
   coverageSegments,
+  draftsToApprove,
   failingResults,
   firstFailing,
   headline,
   requirementText,
+  setupProblem,
   splitFailing,
 } from './report/model';
 import { openReport } from './report/navigation';
@@ -36,7 +39,7 @@ const RUN_NOTICE: Readonly<Record<string, string>> = {
   SUPERSEDED: 'A newer run already covers this page.',
   SKIPPED: 'Nothing to run: this page has no approved tests, or its content cannot be evaluated.',
   UNAVAILABLE:
-    'BLACKOUT could not read this page as the app. Check that the app can view this space and page.',
+    'BLACKOUT could not read this page. In Space settings, then Permissions, then Apps, give BLACKOUT the Viewer role, then choose Run now.',
 };
 
 /** The project of an issue key such as OPS-2, or empty. */
@@ -192,9 +195,96 @@ function DraftApproval({ test, onChange }: { readonly test: TestView; readonly o
   );
 }
 
+/** Approves every waiting draft with one set of confirmations; each is still approved on its own. */
+function ApproveAll({
+  drafts,
+  onChange,
+}: {
+  readonly drafts: readonly TestView[];
+  readonly onChange: () => void;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  const [confirmIncident, setConfirmIncident] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const sourced = drafts.filter((t) => (t.draft?.sourceCount ?? 0) > 0).length;
+
+  async function approveAll() {
+    setBusy(true);
+    setError(null);
+    let done = 0;
+    let failure: string | null = null;
+    for (const test of drafts) {
+      try {
+        await call('approveTest', {
+          testId: test.testId,
+          publishToPageAudience: confirm,
+          ...((test.draft?.sourceCount ?? 0) > 0 ? { publishIncidentContent: confirmIncident } : {}),
+        });
+        done += 1;
+      } catch (e) {
+        failure ??= `${test.title}: ${messageOf(e)}`;
+      }
+    }
+    setBusy(false);
+    if (failure) setError(`Approved ${String(done)} of ${String(drafts.length)}. ${failure}`);
+    onChange();
+  }
+
+  return (
+    <div className="bk-form bk-form--inset">
+      <p className="bk-caption">Approve all {drafts.length} drafts</p>
+      <p className="bk-muted">
+        Each draft&apos;s checks are listed with it below. Approving publishes them as they are.
+      </p>
+      <label className="bk-confirm">
+        <input
+          type="checkbox"
+          checked={confirm}
+          onChange={(e) => {
+            setConfirm(e.target.checked);
+          }}
+        />
+        <span>
+          Publish these tests&apos; titles, procedures and checks to everyone who can view this page
+        </span>
+      </label>
+      {sourced > 0 && (
+        <label className="bk-confirm">
+          <input
+            type="checkbox"
+            checked={confirmIncident}
+            onChange={(e) => {
+              setConfirmIncident(e.target.checked);
+            }}
+          />
+          <span>{sourced} of them came from incidents. Publish that content to the page audience too</span>
+        </label>
+      )}
+      <div className="bk-actions">
+        <button
+          type="button"
+          className="bk-button--primary"
+          disabled={!confirm || (sourced > 0 && !confirmIncident) || busy}
+          onClick={() => void approveAll()}
+        >
+          {busy ? 'Approving…' : `Approve all ${String(drafts.length)}`}
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="bk-error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolean; onChange: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const isDraft = test.status === 'DRAFT';
 
   async function retire() {
     setBusy(true);
@@ -228,11 +318,47 @@ function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolea
         Test ID <code>{test.testId}</code>
       </p>
       {canEdit && <DraftApproval test={test} onChange={onChange} />}
-      {canEdit && (
+      {canEdit && !confirming && (
         <div className="bk-actions">
-          <button type="button" className="bk-button--subtle" disabled={busy} onClick={() => void retire()}>
-            Retire
+          <button
+            type="button"
+            className="bk-button--subtle"
+            disabled={busy}
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            {isDraft ? 'Discard draft' : 'Retire'}
           </button>
+        </div>
+      )}
+      {canEdit && confirming && (
+        <div className="bk-form bk-form--inset" role="group" aria-label="Confirm">
+          <p className="bk-plain">
+            {isDraft
+              ? 'Discard this draft? It has never run, and it cannot be brought back.'
+              : 'Retire this test? It stops running on new versions and leaves this list. Its past results stay in the history, but it cannot be brought back.'}
+          </p>
+          <div className="bk-actions">
+            <button
+              type="button"
+              className="bk-button--primary"
+              disabled={busy}
+              onClick={() => void retire()}
+            >
+              {busy ? 'Working…' : isDraft ? 'Discard draft' : 'Retire test'}
+            </button>
+            <button
+              type="button"
+              className="bk-button--subtle"
+              disabled={busy}
+              onClick={() => {
+                setConfirming(false);
+              }}
+            >
+              Keep it
+            </button>
+          </div>
         </div>
       )}
       {error && (
@@ -250,6 +376,10 @@ interface Loaded {
   readonly appeared: ReadonlySet<string>;
 }
 
+/** How often, and how many times, the dialog looks again while a result is on its way. */
+const AUTO_POLL_MS = 4000;
+const AUTO_POLLS = 10;
+
 const failingIds = (report: PageReport): readonly string[] =>
   failingResults(report.state).map((r) => r.testId);
 
@@ -265,6 +395,13 @@ export function PageView() {
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  /** Whether the dialog is checking the viewed version by itself. */
+  const [checking, setChecking] = useState(false);
+  /** Manage tests: open when the person opens it; by default only when there are no tests. */
+  const [manageOpen, setManageOpen] = useState<boolean | null>(null);
+  const manageRef = useRef<HTMLDetailsElement>(null);
+  const autoChecked = useRef(false);
+  const polls = useRef(0);
 
   const load = useCallback(() => {
     call<PageReport>('getPageState')
@@ -279,7 +416,43 @@ export function PageView() {
 
   useEffect(load, [load]);
 
+  // A version without results is checked as soon as the dialog opens, then the dialog refreshes
+  // itself until the result is there, so nobody waits on "pending" or has to press Run now.
+  useEffect(() => {
+    if (!loaded) return undefined;
+    if (!awaitingResult(loaded.report.state)) {
+      setChecking(false);
+      return undefined;
+    }
+    if (!autoChecked.current) {
+      autoChecked.current = true;
+      setChecking(true);
+      call<{ kind: string }>('runNow')
+        .then((outcome) => {
+          if (outcome.kind === 'UNAVAILABLE') setNotice(RUN_NOTICE.UNAVAILABLE ?? null);
+          // The check finished; look twice more in case the stored result lags. When the call
+          // fails instead, keep looking: the page event or the hourly check may still land.
+          polls.current = AUTO_POLLS - 2;
+        })
+        .catch(() => undefined)
+        .finally(load);
+      return undefined;
+    }
+    if (polls.current >= AUTO_POLLS) {
+      setChecking(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      polls.current += 1;
+      load();
+    }, AUTO_POLL_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [loaded, load]);
+
   async function runNow() {
+    polls.current = 0;
     setRunning(true);
     setError(null);
     setNotice(null);
@@ -322,7 +495,13 @@ export function PageView() {
   const failing = failingResults(state);
   const first = failing[0];
   const drafts = state.tests.filter((t) => t.status === 'DRAFT').length;
+  const waiting = draftsToApprove(state);
+  const problem = setupProblem(state);
   const overall: Status = !run ? 'none' : !run.current ? 'pending' : first ? resultStatus(first) : 'pass';
+  const reviewDrafts = () => {
+    setManageOpen(true);
+    manageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const showReport = () => {
     setError(null);
     openReport(state.pageId).catch(() => {
@@ -357,13 +536,42 @@ export function PageView() {
       )}
       <div className="bk-summary">
         <StatusLight
-          status={overall}
+          status={checking ? 'pending' : overall}
           size="medium"
-          label={run ? `${String(run.summary.pass)}/${String(run.summary.total)} passing` : 'No results yet'}
+          label={
+            checking
+              ? 'Checking…'
+              : run
+                ? `${String(run.summary.pass)}/${String(run.summary.total)} passing`
+                : 'No results yet'
+          }
         />
-        <p className="bk-summary__sentence">{headline(state)}</p>
+        <p className="bk-summary__sentence" aria-live="polite">
+          {checking ? 'Checking the version you are viewing. This updates by itself.' : headline(state)}
+        </p>
         {run && <CoverageStrip segments={coverageSegments(state)} />}
       </div>
+      {problem && (
+        <EmptyState title={problem.title} tone="error">
+          <ol className="bk-steps">
+            {problem.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </EmptyState>
+      )}
+      {waiting.length > 0 && (
+        <p className="bk-notice" role="status">
+          <StatusLight status="pending" />
+          <span>
+            {waiting.length} draft{waiting.length === 1 ? '' : 's'} waiting for your approval. Only approved
+            tests run.{' '}
+            <button type="button" className="bk-link" onClick={reviewDrafts}>
+              Review {waiting.length === 1 ? 'it' : 'them'}
+            </button>
+          </span>
+        </p>
+      )}
       {run?.current && shownFailing.map(failingBox)}
       {run?.current && moreFailing.length > 0 && (
         <details className="bk-disclosure">
@@ -400,7 +608,14 @@ export function PageView() {
           {notice}
         </p>
       )}
-      <details className="bk-disclosure" open={state.tests.length === 0 || undefined}>
+      <details
+        ref={manageRef}
+        className="bk-disclosure"
+        open={manageOpen ?? state.tests.length === 0}
+        onToggle={(e) => {
+          setManageOpen(e.currentTarget.open);
+        }}
+      >
         <summary>
           Manage tests{' '}
           <span className="bk-muted">
@@ -416,6 +631,7 @@ export function PageView() {
               </p>
             </EmptyState>
           )}
+          {waiting.length > 1 && <ApproveAll drafts={waiting} onChange={load} />}
           {state.tests.length > 0 && (
             <ul className="bk-checks">
               {state.tests.map((t) => (
