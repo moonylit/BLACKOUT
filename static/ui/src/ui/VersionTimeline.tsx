@@ -19,7 +19,6 @@ const TRIGGER: Readonly<Record<RunTrigger, string>> = {
   EVENT: 'page published',
   RUN_NOW: 'run on request',
   TEST_CHANGE: 'approved tests changed',
-  DEMO: 'demo',
   RECONCILE: 'scheduled check',
 };
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
-import { doc, li, ol, p, panel } from '../demo/adf';
+import { doc, li, ol, p, panel } from '../domain/adfNodes';
 import { PAYMENTS_TESTS, PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
 import type { Runbook, TestRun } from '../domain/records';
 import { normalise } from '../engine/adf';

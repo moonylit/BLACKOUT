@@ -13,7 +13,7 @@ Last checked: 2026-12-13. Source: the official rules at https://codegeist2026.de
 | --- | --- |
 | Solo entrant eligible | Verified |
 | Forge app integrating Atlassian products | Verified; BLACKOUT is a Forge app for Confluence and Jira (D-001, D-002) |
-| No public GitHub repository required | Verified; repository stays private |
+| No public GitHub repository required | Verified; not required. The repository is public on GitHub |
 | No explicit prohibition on AI coding assistants | Verified. Organiser clarification still advisable (owner action) |
 | Originality, ownership and licensing rules apply | Applies; see "Before submitting" |
 

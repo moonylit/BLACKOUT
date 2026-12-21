@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
 import { EXPECTED } from '../../test/golden/paymentsRunbook.expected';
-import { doc, p } from '../demo/adf';
+import { doc, p } from '../domain/adfNodes';
 import { PAYMENTS_TESTS, PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
 import type { TestRun } from '../domain/records';
 import { approveTest, createDraft, retireTest, type AuthoringDeps } from './authoring';

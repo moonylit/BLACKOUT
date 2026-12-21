@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
-import { doc, h, ol, li, p } from '../demo/adf';
+import { doc, h, ol, li, p } from '../domain/adfNodes';
 import { PAYMENTS_TESTS, PAYMENTS_VERSIONS, RESTART_COMMAND } from '../demo/paymentsRunbook';
 import { approveTest, createDraft } from '../services/authoring';
 import { runPage } from '../services/runs';

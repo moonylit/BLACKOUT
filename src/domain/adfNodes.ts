@@ -1,4 +1,5 @@
-// Small ADF builders for fixtures and demo pages. Shapes follow the Atlassian Document Format.
+// Small builders for Atlassian Document Format nodes: Jira ticket bodies and proposal checks are
+// built with them, and tests use them to write pages and incidents.
 
 export interface Node {
   type: string;

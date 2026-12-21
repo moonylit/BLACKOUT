@@ -6,6 +6,7 @@ import { AssertionListSchema, SourceRefSchema, TestResultSchema, TestRevisionSch
 // fields are omitted rather than stored as "".
 
 const PageIdSchema = z.string().regex(/^\d{1,20}$/);
+/** New tests get `t` IDs; `tc-` IDs are named fixtures and records kept from early builds. */
 export const TestIdSchema = z.string().regex(/^t[a-z0-9]{6,40}$|^tc-[a-z0-9-]{1,40}$/);
 const AccountIdSchema = z.string().min(1).max(128);
 const IsoSchema = z.string().min(1).max(40);
@@ -90,7 +91,13 @@ export const StoredRevisionSchema = TestRevisionSchema.extend({
 });
 export type StoredRevision = z.infer<typeof StoredRevisionSchema>;
 
-export const RunTriggerSchema = z.enum(['EVENT', 'RUN_NOW', 'TEST_CHANGE', 'DEMO', 'RECONCILE']);
+/**
+ * What started a run. Runs stored by early development builds may carry the retired trigger
+ * "DEMO", which was a run someone requested; it is read as RUN_NOW so stored records still parse.
+ */
+export const RunTriggerSchema = z
+  .enum(['EVENT', 'RUN_NOW', 'TEST_CHANGE', 'RECONCILE'])
+  .or(z.literal('DEMO').transform((): 'RUN_NOW' => 'RUN_NOW'));
 export type RunTrigger = z.infer<typeof RunTriggerSchema>;
 
 export const TestRunSchema = z.object({
