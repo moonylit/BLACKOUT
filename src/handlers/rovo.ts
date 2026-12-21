@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { IssueKeySchema } from '../domain/incidents';
 import type { AuthoringDeps } from '../services/authoring';
-import { userAccess, type PageAccess } from '../services/confluence';
+import { userAccess, userPages, type PageAccess, type PageReader } from '../services/confluence';
 import { ServiceError, TransientError } from '../services/errors';
 import { createIncidentDraft, incidentView, type IncidentSource } from '../services/incidents';
-import { findRunbook, previewDraft, runbookReport } from '../services/insight';
+import { findRunbook, previewDraft, runbookFix, runbookReport } from '../services/insight';
 import { readIncident, userJira } from '../services/jira';
 import { authoringDeps } from '../services/runtime';
 
@@ -46,12 +46,15 @@ export interface RovoDeps {
   readonly access: (accountId: string) => PageAccess;
   /** Reads incidents as the invoking user. */
   readonly source: IncidentSource;
+  /** Reads page versions as the invoking user, for text shown back to them. */
+  readonly history: PageReader;
 }
 
 const live: RovoDeps = {
   authoring: authoringDeps,
   access: (accountId) => userAccess(accountId),
   source: (issueIdOrKey) => readIncident(userJira(), issueIdOrKey),
+  history: userPages,
 };
 
 /** The incident: the issue Rovo is open on, else a valid key from the input. */
@@ -201,9 +204,42 @@ export function runbookStatusAction(
   });
 }
 
+/**
+ * The fix for a failing runbook: the version that broke each regression, the exact text of the
+ * last passing version, and the wording to put back. Read-only; never edits the page.
+ */
+export function runbookFixAction(payload: unknown, context: unknown, deps: RovoDeps = live): Promise<Result> {
+  return answer(async () => {
+    const access = deps.access(accountOf(context));
+    const parsed = StatusSchema.safeParse(payload);
+    if (!parsed.success)
+      throw new ServiceError('INVALID', 'Name the runbook: its title, page link or page ID.');
+    const query = runbookQueryOf(payload, parsed.data.runbook);
+    const match = await findRunbook(deps.authoring.store, access, query ?? '');
+    if ('candidates' in match) {
+      if (match.candidates.length === 0) {
+        throw new ServiceError('NOT_FOUND', 'You cannot view any runbook that BLACKOUT checks.');
+      }
+      return {
+        ok: true,
+        chooseRunbook: match.candidates.map(({ pageId, title, status }) => ({ pageId, title, status })),
+        note: 'Ask the user which runbook they mean, then call again with its page ID.',
+      };
+    }
+    return runbookFix(
+      deps.authoring,
+      deps.history,
+      access,
+      match.pageId,
+      parsed.data.test?.trim() || undefined,
+    );
+  });
+}
+
 export const readIncidentHandler = (payload: unknown, context: unknown) =>
   readIncidentAction(payload, context);
 export const proposeTestsHandler = (payload: unknown, context: unknown) =>
   proposeTestsAction(payload, context);
 export const runbookStatusHandler = (payload: unknown, context: unknown) =>
   runbookStatusAction(payload, context);
+export const runbookFixHandler = (payload: unknown, context: unknown) => runbookFixAction(payload, context);

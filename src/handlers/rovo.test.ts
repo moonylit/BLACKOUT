@@ -1,7 +1,9 @@
 import { describe, expect, test, vi } from 'vitest';
 import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
 import { doc, h, ol, li, p } from '../demo/adf';
-import { PAYMENTS_VERSIONS, RESTART_COMMAND } from '../demo/paymentsRunbook';
+import { PAYMENTS_TESTS, PAYMENTS_VERSIONS, RESTART_COMMAND } from '../demo/paymentsRunbook';
+import { approveTest, createDraft } from '../services/authoring';
+import { runPage } from '../services/runs';
 import type { Incident } from '../services/jira';
 
 // Rovo actions (V2, V3): model output is only ever a validated DRAFT; the incident's text, even
@@ -9,7 +11,8 @@ import type { Incident } from '../services/jira';
 
 vi.mock('../services/runtime', () => ({ authoringDeps: {} }));
 
-const { proposeTestsAction, readIncidentAction, runbookStatusAction } = await import('./rovo');
+const { proposeTestsAction, readIncidentAction, runbookFixAction, runbookStatusAction } =
+  await import('./rovo');
 
 const PAGE = '4096002';
 const ISSUE = '10031';
@@ -36,13 +39,14 @@ function setup() {
   const seen: string[] = [];
   const deps = {
     authoring: { store, pages, now: fakeClock(), newTestId: fakeIds() },
+    history: pages,
     access: (accountId: string) => fakeAccess(accountId, { incidents: [ISSUE] }),
     source: (issueIdOrKey: string) => {
       seen.push(issueIdOrKey);
       return Promise.resolve({ ok: true as const, incident });
     },
   };
-  return { store, deps, seen };
+  return { store, pages, deps, seen };
 }
 
 const user = { principal: { accountId: 'alice' } };
@@ -187,5 +191,87 @@ describe('Rovo actions', () => {
     expect(store.testCases.size).toBe(0);
 
     expect(await propose([{ ...threshold, subject: 'refunds' }])).toMatchObject({ ok: true });
+  });
+});
+
+describe('suggest-runbook-fix', () => {
+  /** The drain test approved on v1, then v2 deletes the drain step. */
+  async function regressed() {
+    const { store, pages, deps } = setup();
+    const authoring = deps.authoring;
+    const draft = await createDraft(authoring, fakeAccess('alice'), PAGE, PAYMENTS_TESTS[0]);
+    await approveTest(authoring, fakeAccess('bob'), { testId: draft.testId, publishToPageAudience: true });
+    await runPage(authoring, PAGE, 'EVENT');
+    pages.publish(PAYMENTS_VERSIONS.v2, 'mallory');
+    await runPage(authoring, PAGE, 'EVENT');
+    const viewing = { ...deps, access: (accountId: string) => fakeAccess(accountId, { version: 2 }) };
+    return { store, deps: viewing, testId: draft.testId };
+  }
+
+  test('returns the breaking version, the exact removed text and the wording to put back', async () => {
+    const { deps, testId } = await regressed();
+    const fix = await runbookFixAction({ runbook: PAGE }, user, deps);
+    expect(fix).toMatchObject({
+      ok: true,
+      checkedVersion: 2,
+      fixes: [
+        {
+          testId,
+          lastPassingVersion: 1,
+          currentVersion: 2,
+          checks: [
+            {
+              textToRestore: [
+                {
+                  section: 'Recovery procedure',
+                  text: 'Drain the payment queue so no new transactions are accepted.',
+                  missingNow: true,
+                },
+              ],
+              suggestedFix: [
+                'Under "Recovery procedure", put back: "Drain the payment queue so no new transactions are accepted."',
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(fix.note).toMatch(/never edits the page/);
+    expect(JSON.stringify(fix)).not.toContain('mallory');
+  });
+
+  test('changes nothing in storage', async () => {
+    const { deps, store } = await regressed();
+    const before = JSON.stringify([
+      ...store.runs.values(),
+      ...store.runbooks.values(),
+      ...store.testCases.values(),
+    ]);
+    await runbookFixAction({ runbook: PAGE }, user, deps);
+    expect(
+      JSON.stringify([...store.runs.values(), ...store.runbooks.values(), ...store.testCases.values()]),
+    ).toBe(before);
+  });
+
+  test('refuses a page the user cannot view', async () => {
+    const { deps } = await regressed();
+    const denied = { ...deps, access: (accountId: string) => fakeAccess(accountId, { view: false }) };
+    expect(await runbookFixAction({ runbook: PAGE }, user, denied)).toEqual({
+      ok: false,
+      reason: 'You cannot view this page.',
+    });
+  });
+
+  test('says there is nothing to fix when every test passes', async () => {
+    const { deps } = setup();
+    const authoring = deps.authoring;
+    const draft = await createDraft(authoring, fakeAccess('alice'), PAGE, PAYMENTS_TESTS[0]);
+    await approveTest(authoring, fakeAccess('bob'), { testId: draft.testId, publishToPageAudience: true });
+    await runPage(authoring, PAGE, 'EVENT');
+    expect(await runbookFixAction({ runbook: PAGE }, user, deps)).toMatchObject({
+      ok: true,
+      fixes: [],
+      message: 'Every approved test passes; nothing to fix.',
+    });
   });
 });

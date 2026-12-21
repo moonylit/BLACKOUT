@@ -21,3 +21,15 @@ export const openRunbook = (pageId: string): void => {
 export const openIssue = (key: string): void => {
   void router.open(`/browse/${key}`);
 };
+
+/** Confluence's own comparison of two versions of a page, in a new tab. */
+export const compareVersions = (pageId: string, from: number, to: number): void => {
+  void router.open(
+    `/wiki/pages/diffpagesbyversion.action?pageId=${pageId}&selectedPageVersions=${String(from)}&selectedPageVersions=${String(to)}`,
+  );
+};
+
+/** Opens the page in the Confluence editor. */
+export const editPage = (pageId: string): void => {
+  void router.navigate(`/wiki/pages/editpage.action?pageId=${pageId}`);
+};

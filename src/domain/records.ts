@@ -246,3 +246,42 @@ export interface ChecksPreview {
     readonly reason: TestRun['results'][number]['assertions'][number]['reason'];
   }[];
 }
+
+/** One block of the last passing version, as the restore view shows it. */
+export interface RestorePassage {
+  /** Headings the block sits under, joined with " › "; empty at the top of the page. */
+  readonly section: string;
+  readonly kind: 'paragraph' | 'listItem' | 'codeBlock' | 'panel' | 'tableCell' | 'heading';
+  /** The block's exact text in that version, cut only when longer than the limit. */
+  readonly text: string;
+  readonly truncated: boolean;
+  /** Whether the same text is still on the current version; absent when it could not be read. */
+  readonly presentNow?: boolean;
+}
+
+/**
+ * What a failing test's last passing version said (D-035): read live from the page's version
+ * history as the user, evaluated again, never stored.
+ */
+export type RestoreView =
+  | {
+      readonly status: 'READY';
+      readonly pageId: string;
+      readonly lastPassingVersion: number;
+      readonly currentVersion: number;
+      readonly checks: readonly { readonly id: string; readonly passages: readonly RestorePassage[] }[];
+    }
+  | {
+      /** The last passing version no longer passes this test (the test or evaluator changed). */
+      readonly status: 'NOT_REPRODUCED';
+      readonly pageId: string;
+      readonly lastPassingVersion: number;
+      readonly currentVersion: number;
+    }
+  | {
+      /** The version could not be read, for example because it was deleted from the history. */
+      readonly status: 'UNREADABLE';
+      readonly pageId: string;
+      readonly lastPassingVersion: number;
+      readonly currentVersion: number;
+    };

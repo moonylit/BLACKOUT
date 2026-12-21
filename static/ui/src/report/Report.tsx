@@ -258,7 +258,7 @@ export function RunbookReport({ report, onBack }: ReportProps) {
             {failing.length > 0 ? 'Needs attention' : 'Recovered'}
           </h2>
           {failing.map((r) => (
-            <AttentionCard key={r.testId} state={state} result={r} />
+            <AttentionCard key={r.testId} state={state} result={r} versions={history.versions} />
           ))}
           {recovered.map((r) => (
             <RecoveredRow

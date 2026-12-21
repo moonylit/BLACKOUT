@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
 import { PAYMENTS_TESTS, PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
-import { approveTest, createDraft, type AuthoringDeps } from './authoring';
-import { bylineProperties } from './byline';
+import { approveTest, createDraft, retireTest, type AuthoringDeps } from './authoring';
+import { bylineProperties, QUIET_BYLINE } from './byline';
 import { ServiceError } from './errors';
 import { MAX_HISTORY_VERSIONS, runHistory } from './history';
 import { previewChecks } from './preview';
@@ -129,11 +129,28 @@ describe('bylineProperties', () => {
     expect(await bylineProperties(store, pages, fakeAccess('eve', { view: false }), PAGE)).toEqual({});
   });
 
-  test('invites setup on a page without approved tests', async () => {
+  test('shows only the quiet BLACKOUT label on a page without approved tests', async () => {
     const store = new MemoryStore();
-    expect(await bylineProperties(store, new FakePages(PAGE), fakeAccess('alice'), PAGE)).toMatchObject({
-      title: 'Set up tests',
+    expect(await bylineProperties(store, new FakePages(PAGE), fakeAccess('alice'), PAGE)).toEqual(
+      QUIET_BYLINE,
+    );
+    expect(QUIET_BYLINE).toEqual({
+      title: 'BLACKOUT',
+      icon: 'resource:ui;icon.svg',
+      tooltip: 'Runbook regression tests',
     });
+  });
+
+  test('goes quiet again once every test of the page is retired', async () => {
+    const { store, pages, testId } = await approved();
+    const authoring: AuthoringDeps = {
+      store,
+      pages,
+      now: fakeClock(Date.UTC(2026, 11, 15)),
+      newTestId: fakeIds(),
+    };
+    await retireTest(authoring, fakeAccess('alice'), { testId });
+    expect(await bylineProperties(store, pages, fakeAccess('alice'), PAGE)).toEqual(QUIET_BYLINE);
   });
 
   test('shows passing counts for the version being viewed', async () => {

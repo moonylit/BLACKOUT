@@ -15,8 +15,17 @@ export interface BylineProperties {
   readonly tooltip?: string;
 }
 
-const icon = (name: 'pass' | 'fail' | 'review' | 'pending' | 'setup'): string =>
-  `resource:ui;byline/${name}.svg`;
+const icon = (name: 'pass' | 'fail' | 'review' | 'pending'): string => `resource:ui;byline/${name}.svg`;
+
+/**
+ * A page without approved tests keeps the quiet label of the manifest: most pages are not
+ * runbooks, so the byline names the app and nothing more. Opening it still offers to add tests.
+ */
+export const QUIET_BYLINE: BylineProperties = {
+  title: 'BLACKOUT',
+  icon: 'resource:ui;icon.svg',
+  tooltip: 'Runbook regression tests',
+};
 
 export async function bylineProperties(
   store: Store,
@@ -28,13 +37,7 @@ export async function bylineProperties(
   if (viewed === undefined) return {};
   const runbook = await store.getRunbook(pageId);
   const suite = runbook ? await suiteMembers(store, runbook) : [];
-  if (!runbook || suite.length === 0) {
-    return {
-      title: 'Set up tests',
-      icon: icon('setup'),
-      tooltip: 'This page has no approved BLACKOUT tests',
-    };
-  }
+  if (!runbook || suite.length === 0) return QUIET_BYLINE;
   if (runbook.status !== 'ACTIVE') {
     return {
       title: 'Tests unavailable',

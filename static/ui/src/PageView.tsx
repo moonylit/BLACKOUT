@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { describeAssertion } from '../../../src/domain/assertionText';
-import type { PageReport, ResultView, TestView } from '../../../src/domain/records';
+import type { PageReport, ResultView, RunSummaryView, TestView } from '../../../src/domain/records';
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
 import { Remediation } from './Remediation';
 import {
+  breakSummary,
   coverageSegments,
   failingResults,
   firstFailing,
@@ -15,11 +16,13 @@ import {
 import { openReport } from './report/navigation';
 import { RovoAsk } from './RovoAsk';
 import { AnchorChip } from './ui/AnchorChip';
+import { BreakBadge } from './ui/BreakBadge';
 import { CheckRow } from './ui/CheckRow';
 import { CoverageStrip } from './ui/CoverageStrip';
 import { EmptyState, Skeleton } from './ui/EmptyState';
 import { Facts } from './ui/Facts';
 import { PanelShell } from './ui/PanelShell';
+import { RestoreText } from './ui/RestoreText';
 import { StatusLight } from './ui/StatusLight';
 import { resultStatus, timeLabel, versionStatus, type Status } from './ui/status';
 import { VersionDots } from './ui/VersionDots';
@@ -46,14 +49,18 @@ const BOX_LABEL: Partial<Record<Status, string>> = {
 };
 
 function FailingBox({
+  pageId,
   result,
   test,
+  versions,
   canRemediate,
   isNew,
   onChange,
 }: {
+  readonly pageId: string;
   readonly result: ResultView;
   readonly test: TestView | undefined;
+  readonly versions: readonly RunSummaryView[];
   readonly canRemediate: boolean;
   /** It appeared while this dialog was open. */
   readonly isNew: boolean;
@@ -62,15 +69,22 @@ function FailingBox({
   const status = resultStatus(result);
   const failed = result.assertions.filter((a) => a.outcome !== 'PASS');
   const first = firstFailing(result);
+  const broke = breakSummary(result, versions);
+  const requirements = new Map(
+    failed.map((a) => {
+      const definition = test?.assertions?.find((d) => d.id === a.id);
+      return [a.id, definition ? requirementText(definition) : a.id] as const;
+    }),
+  );
   return (
     <div className={`bk-mini${isNew ? ' bk-enter' : ''}`}>
+      {broke && <BreakBadge summary={broke} />}
       <StatusLight status={status} label={BOX_LABEL[status] ?? 'Failing'} />
       <p className="bk-mini__title">{test?.title ?? 'Retired test'}</p>
       <ul className="bk-mini__checks">
-        {failed.map((a) => {
-          const definition = test?.assertions?.find((d) => d.id === a.id);
-          return <li key={a.id}>{definition ? requirementText(definition) : a.id}</li>;
-        })}
+        {[...requirements].map(([id, text]) => (
+          <li key={id}>{text}</li>
+        ))}
       </ul>
       {result.lastPassingVersion !== undefined && (
         <Facts
@@ -86,6 +100,14 @@ function FailingBox({
         suggestedProject={projectOf(test?.sources)}
         onCreated={onChange}
       />
+      {status === 'fail' && (
+        <RestoreText
+          pageId={pageId}
+          testId={result.testId}
+          requirements={requirements}
+          canEdit={canRemediate}
+        />
+      )}
     </div>
   );
 }
@@ -312,8 +334,10 @@ export function PageView() {
   const failingBox = (r: ResultView) => (
     <FailingBox
       key={r.testId}
+      pageId={state.pageId}
       result={r}
       test={tests.get(r.testId)}
+      versions={history.versions}
       canRemediate={state.canEdit}
       isNew={loaded.appeared.has(r.testId)}
       onChange={load}
@@ -324,7 +348,7 @@ export function PageView() {
     <PanelShell
       context="dialog"
       title={state.runbook?.title ?? 'Runbook tests'}
-      meta={run ? `v${String(run.pageVersion)} evaluated ${timeLabel(run.finishedAt)}` : undefined}
+      meta={run ? `v${String(run.pageVersion)} checked ${timeLabel(run.finishedAt)}` : undefined}
     >
       {error && (
         <p role="alert" className="bk-error">

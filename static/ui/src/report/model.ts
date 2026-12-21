@@ -1,5 +1,5 @@
 import { describeAssertion } from '../../../../src/domain/assertionText';
-import type { PageState, ResultView, TestView } from '../../../../src/domain/records';
+import type { PageState, ResultView, RunSummaryView, TestView } from '../../../../src/domain/records';
 import type { Assertion, ReasonCode } from '../../../../src/domain/schemas';
 import type { CoverageSegment } from '../ui/CoverageStrip';
 import { matchLabel, resultStatus, type Status } from '../ui/status';
@@ -140,4 +140,54 @@ export function headline(state: PageState): string {
     s.review > 0 ? `${String(s.review)} need review` : '',
   ].filter((p) => p !== '');
   return `${parts.join(', ')} on v${String(run.pageVersion)}.`;
+}
+
+/** The badge at the top of a failing card: which version broke the test and when BLACKOUT saw it. */
+export interface BreakSummary {
+  /** For example "Broke in v5", or "Broke between v3 and v5" when the exact version is unknown. */
+  readonly label: string;
+  /** When the run that first found the failing version finished, if the history still holds it. */
+  readonly detectedAt?: string;
+}
+
+/**
+ * Only for a regression (a failure after a pass). The editor is never shown: results are
+ * attributed by version (D-033), and the version links to Confluence's own history.
+ */
+export function breakSummary(
+  result: Pick<ResultView, 'outcome' | 'lastPassingVersion' | 'attribution'>,
+  versions: readonly Pick<RunSummaryView, 'pageVersion' | 'finishedAt'>[],
+): BreakSummary | undefined {
+  if (result.outcome !== 'FAIL' || result.lastPassingVersion === undefined) return undefined;
+  const a = result.attribution;
+  const broke =
+    a?.status === 'VERIFIED'
+      ? { label: `Broke in v${String(a.version)}`, version: a.version }
+      : a?.status === 'UNVERIFIED'
+        ? {
+            label: `Broke between v${String(a.afterVersion)} and v${String(a.byVersion)}`,
+            version: a.byVersion,
+          }
+        : { label: `Broke after v${String(result.lastPassingVersion)}`, version: undefined };
+  const seen =
+    broke.version === undefined ? undefined : versions.find((v) => v.pageVersion === broke.version);
+  return { label: broke.label, ...(seen ? { detectedAt: seen.finishedAt } : {}) };
+}
+
+/** Runbooks by where they stand, for the Overview's summary bar. */
+export interface OverviewCounts {
+  readonly passing: number;
+  readonly failing: number;
+  readonly attention: number;
+  readonly noResults: number;
+}
+
+export function overviewCounts(statuses: readonly Status[]): OverviewCounts {
+  const count = (...wanted: Status[]) => statuses.filter((s) => wanted.includes(s)).length;
+  return {
+    passing: count('pass'),
+    failing: count('fail', 'remediation'),
+    attention: count('gap', 'review'),
+    noResults: count('pending', 'none'),
+  };
 }

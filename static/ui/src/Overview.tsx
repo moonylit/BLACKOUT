@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { IncidentListItem } from '../../../src/domain/incidents';
 import type { RunbookListItem, RunHistory, RunSummaryView } from '../../../src/domain/records';
 import { call, messageOf } from './api';
+import { overviewCounts } from './report/model';
 import { EmptyState, Skeleton } from './ui/EmptyState';
 import { PanelShell } from './ui/PanelShell';
 import { StatusLight } from './ui/StatusLight';
@@ -277,8 +278,67 @@ function RunbookRow({
         )}
       </td>
       <td className="bk-nowrap">{remediationText(history)}</td>
-      <td className="bk-nowrap bk-muted">{latest ? timeLabel(latest.finishedAt) : '—'}</td>
+      <td className="bk-nowrap bk-muted">
+        {latest ? <time dateTime={latest.finishedAt}>{timeLabel(latest.finishedAt)}</time> : '—'}
+      </td>
     </tr>
+  );
+}
+
+/**
+ * Shown while none of the runbooks the user can view has approved tests yet: the three steps to
+ * a first result, on their own pages and incidents. Instructions only, no sample content.
+ */
+function GettingStarted() {
+  return (
+    <section className="bk-start" aria-labelledby="bk-start">
+      <h2 id="bk-start" className="bk-heading">
+        Get your first result in 3 steps
+      </h2>
+      <ol className="bk-start__steps">
+        <li className="bk-start__step">
+          <p className="bk-start__title">Write a runbook page</p>
+          <p className="bk-start__text">
+            In Confluence, publish a page with your recovery steps as a numbered list.
+          </p>
+        </li>
+        <li className="bk-start__step">
+          <p className="bk-start__title">Propose tests from a resolved Jira incident</p>
+          <p className="bk-start__text">
+            Open a resolved incident in Jira. In its BLACKOUT panel, choose the recovery steps and the runbook
+            page to create draft tests. You can also write a test from the page&apos;s BLACKOUT byline.
+          </p>
+        </li>
+        <li className="bk-start__step">
+          <p className="bk-start__title">Approve the tests, then break the page</p>
+          <p className="bk-start__text">
+            On the runbook, open the BLACKOUT byline and approve the drafts. Delete one step, publish, and
+            click Run now to see the test fail with the version that broke it.
+          </p>
+        </li>
+      </ol>
+    </section>
+  );
+}
+
+/** Runbooks by where they stand, from the same rows as the table. */
+function SummaryBar({ rows }: { readonly rows: readonly Row[] }) {
+  const counts = overviewCounts(rows.map((r) => r.status));
+  const items = [
+    { key: 'pass', label: 'Passing', value: counts.passing },
+    { key: 'fail', label: 'Failing', value: counts.failing },
+    { key: 'review', label: 'Gaps and reviews', value: counts.attention },
+    { key: 'none', label: 'No results yet', value: counts.noResults },
+  ];
+  return (
+    <dl className="bk-stats" aria-label="Runbooks by status">
+      {items.map((i) => (
+        <div key={i.key} className={`bk-stats__item bk-stats__item--${i.key}`}>
+          <dt>{i.label}</dt>
+          <dd>{i.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -330,14 +390,8 @@ export function Overview({ onOpen }: Props) {
         </EmptyState>
       )}
       {!items && !error && <Skeleton lines={6} />}
-      {items && items.length === 0 && (
-        <EmptyState title="No runbooks with tests yet">
-          <p>
-            Open a runbook page and add a test from the BLACKOUT byline, or turn a resolved incident into
-            tests.
-          </p>
-        </EmptyState>
-      )}
+      {items && items.every((i) => i.health.total === 0) && <GettingStarted />}
+      {items && items.some((i) => i.health.total > 0) && <SummaryBar rows={rows} />}
       {items && items.length > 0 && (
         <section className="bk-section" aria-label="Runbooks">
           <div className="bk-tabs" role="tablist" aria-label="Filter runbooks">
@@ -368,7 +422,7 @@ export function Overview({ onOpen }: Props) {
                     <th scope="col">Tests</th>
                     <th scope="col">Last versions</th>
                     <th scope="col">Remediation</th>
-                    <th scope="col">Last evaluated</th>
+                    <th scope="col">Last checked</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -1,11 +1,13 @@
 import { correctionFor, reasonText } from '../../../../src/domain/corrections';
-import type { PageState, RemediationView, ResultView } from '../../../../src/domain/records';
+import type { PageState, RemediationView, ResultView, RunSummaryView } from '../../../../src/domain/records';
 import { RovoAsk } from '../RovoAsk';
 import { AnchorChip } from '../ui/AnchorChip';
+import { BreakBadge } from '../ui/BreakBadge';
 import { Facts, type Fact } from '../ui/Facts';
 import { RegressionCard } from '../ui/RegressionCard';
+import { RestoreText } from '../ui/RestoreText';
 import { resultStatus } from '../ui/status';
-import { capitalised, findingLabel, firstFailing, requirementText } from './model';
+import { breakSummary, capitalised, findingLabel, firstFailing, requirementText } from './model';
 import { openIssue, openRunbook } from './navigation';
 import { SourceLinks } from './SourceLinks';
 
@@ -57,7 +59,16 @@ function factsOf(state: PageState, result: ResultView): Fact[] {
   ];
 }
 
-export function AttentionCard({ state, result }: { readonly state: PageState; readonly result: ResultView }) {
+export function AttentionCard({
+  state,
+  result,
+  versions,
+}: {
+  readonly state: PageState;
+  readonly result: ResultView;
+  /** The page's recent versions, to tell when BLACKOUT found the break. */
+  readonly versions: readonly RunSummaryView[];
+}) {
   const test = state.tests.find((t) => t.testId === result.testId);
   const title = test?.title ?? 'Retired test';
   const status = resultStatus(result);
@@ -70,10 +81,12 @@ export function AttentionCard({ state, result }: { readonly state: PageState; re
       return { ...a, requirement: definition ? requirementText(definition) : a.id };
     });
   const needsTicket = status === 'fail' && !result.remediation;
+  const broke = breakSummary(result, versions);
   return (
     <RegressionCard
       title={title}
       kind={kind}
+      badge={broke && <BreakBadge summary={broke} />}
       facts={<Facts items={factsOf(state, result)} />}
       actions={
         <>
@@ -121,6 +134,14 @@ export function AttentionCard({ state, result }: { readonly state: PageState; re
           <p key={a.id}>{correctionFor(a.reason, a.requirement)}</p>
         ))}
       </div>
+      {status === 'fail' && (
+        <RestoreText
+          pageId={state.pageId}
+          testId={result.testId}
+          requirements={new Map(failed.map((a) => [a.id, a.requirement]))}
+          canEdit={state.canEdit}
+        />
+      )}
       <details className="bk-tech">
         <summary>Technical details</summary>
         <Facts
