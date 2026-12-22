@@ -63,6 +63,9 @@ export function PageSuggestions({ onSaved, onClose }: Props) {
   };
 
   const remaining = [...chosen].filter((id) => !savedIds.has(id)).length;
+  /** Steps that already have a test are left out rather than offered again. */
+  const open = result?.steps.filter((s) => !s.covered) ?? [];
+  const tested = (result?.steps.length ?? 0) - open.length;
   return (
     <section className="bk-form bk-form--inset" aria-labelledby="bk-suggest">
       <h3 id="bk-suggest" className="bk-caption">
@@ -82,19 +85,25 @@ export function PageSuggestions({ onSaved, onClose }: Props) {
           </p>
         </EmptyState>
       )}
-      {result && result.steps.length > 0 && (
+      {result && result.steps.length > 0 && open.length === 0 && (
+        <p className="bk-plain">
+          Every step BLACKOUT found on this page already has a test. Write a test by hand to check anything
+          else.
+        </p>
+      )}
+      {result && open.length > 0 && (
         <>
           <p className="bk-plain">
             Each step you keep becomes a draft that checks the page still gives it. Drafts run only after
             someone approves them here.
+            {tested > 0 &&
+              ` ${String(tested)} step${tested === 1 ? ' already has' : 's already have'} a test and ${tested === 1 ? 'is' : 'are'} left out.`}
           </p>
           <ul className="bk-checks">
-            {result.steps.map((s) => (
+            {open.map((s) => (
               <li key={s.id} className="bk-check">
                 <div className="bk-check__head">
-                  {s.covered ? (
-                    <StatusLight status="pass" label="Already tested" />
-                  ) : savedIds.has(s.id) ? (
+                  {savedIds.has(s.id) ? (
                     <StatusLight status="pending" label="Saved as draft" />
                   ) : (
                     <label className="bk-confirm">
@@ -122,7 +131,7 @@ export function PageSuggestions({ onSaved, onClose }: Props) {
         </p>
       )}
       <div className="bk-actions">
-        {result && result.steps.length > 0 && (
+        {result && open.length > 0 && (
           <button type="button" disabled={saving || remaining === 0} onClick={() => void save()}>
             {saving ? 'Saving…' : `Save ${String(remaining)} as draft${remaining === 1 ? '' : 's'}`}
           </button>

@@ -301,6 +301,8 @@ export interface ChecksPreview {
     readonly id: string;
     readonly outcome: TestRun['results'][number]['outcome'];
     readonly reason: TestRun['results'][number]['assertions'][number]['reason'];
+    /** An approved test on the page already checks the same text (when asked for). */
+    readonly covered?: boolean;
   }[];
 }
 

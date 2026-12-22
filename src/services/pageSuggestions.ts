@@ -4,7 +4,9 @@ import type { Assertion } from '../domain/schemas';
 import { pageState, type AuthoringDeps } from './authoring';
 import type { PageAccess, PageReader } from './confluence';
 import { isTransientStatus, ServiceError, TransientError } from './errors';
+import { normalise } from '../engine/adf';
 import { extractPageSteps } from './extraction';
+import { approvedRevisions, coveredByApproved } from './preview';
 
 // Tests suggested from the runbook page itself (D-041). The page is read as the signed-in editor,
 // so they see suggestions only from text Confluence shows them; nothing is saved until they save
@@ -72,11 +74,18 @@ export async function suggestPageTests(
   }
   const state = await pageState(deps, access, pageId);
   const existing = state.tests.flatMap((t) => [...(t.assertions ?? []), ...(t.draft?.assertions ?? [])]);
-  const steps: PageStepSuggestion[] = extractPageSteps(read.page.adf).map((c) => {
+  const candidates = extractPageSteps(read.page.adf);
+  // An approved test covers a step when it checks the same text, whatever kind of check it is.
+  const approvedCover = coveredByApproved(
+    normalise(read.page.adf),
+    await approvedRevisions(deps.store, pageId),
+    candidates.map((c) => c.proposal),
+  );
+  const steps: PageStepSuggestion[] = candidates.map((c, i) => {
     const key = checkKey(c.proposal);
-    const covered = existing.some(
-      (e) => (key !== undefined && checkKey(e) === key) || coversProposal(e, c.proposal),
-    );
+    const covered =
+      approvedCover[i] === true ||
+      existing.some((e) => (key !== undefined && checkKey(e) === key) || coversProposal(e, c.proposal));
     return {
       id: c.id,
       excerpt: c.excerpt,

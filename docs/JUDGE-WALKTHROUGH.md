@@ -88,13 +88,13 @@ Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. The **BL
 3. **`kubectl rollout restart deploy/payments` card:** click **Save draft**.
 4. **Third card** ("we drained the payment queue before the restart", from a comment): click **Not this step**. Its wording is not in the runbook. It stays hidden in this browser when you open the panel again; **Show 1 hidden step** brings it back.
 
-When several steps are fine as proposed, **Save all N as drafts** saves each as its own draft in one click. Steps already saved, now or on an earlier visit, show **Saved as draft** or **In an approved test**, so they are not offered twice.
+When several steps are fine as proposed, **Save all N as drafts** saves each as its own draft in one click. Steps already saved, now or on an earlier visit, show **Saved as draft** or **In an approved test**, so they are not offered twice. A step that any approved test on the chosen runbook already checks (the same text on the page, however the check is written) also shows **In an approved test**.
 
 Why the short phrase: BLACKOUT proposes the instruction without its explanation ("so no new transactions are accepted"), so *"Never drain…"* reads as **prohibited** and *"If needed, drain…"* as **hedged**. With the full incident sentence as the phrase, both would read as **not found**.
 
 If the incident links to a Confluence page (a smart link or a pasted page URL in its description or a comment), the panel offers that page first under **Linked in this incident** and picks it when nothing was saved from the incident before.
 
-Alternatives: **Propose with Rovo**, or ask the BLACKOUT agent *"Analyze this incident and propose regression tests"*. You can also write a test by hand from the runbook's byline (**Write a test**), or click **Suggest tests from this page** there: BLACKOUT reads the steps under the page's recovery-style headings (or its numbered list), marks those a test already checks, and saves the ones you keep as drafts. Agent proposals and suggestions are always drafts.
+Alternatives: **Propose with Rovo**, or ask the BLACKOUT agent *"Analyze this incident and propose regression tests"*. You can also write a test by hand from the runbook's byline (**Write a test**), or click **Suggest tests from this page** there: BLACKOUT reads the steps under the page's recovery-style headings (or its numbered list), leaves out the steps a test already checks, and saves the ones you keep as drafts. Agent proposals and suggestions are always drafts.
 
 ## 6. Approve
 
