@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p static/ui",
     "test": "vitest run --passWithNoTests",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
-    "build": "npm run build -w static/ui"
+    "build": "npm run build -w static/ui",
+    "audit:prod": "node scripts/audit.mjs"
   },
   "dependencies": {
     "@forge/api": "^8.6.0",
