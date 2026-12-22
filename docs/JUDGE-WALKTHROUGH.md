@@ -84,13 +84,13 @@ Publish. The byline under the title shows a quiet **BLACKOUT** label, because th
 Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. The **BLACKOUT** panel, *Recovery steps from this incident*, shows three cards, each with its evidence and a **Preview** of whether the runbook contains it.
 
 1. Paste the **Payments recovery runbook** link into **Or a Confluence page link or ID**, or select it if already listed. With only one runbook, or after a first save, it is chosen for you.
-2. **Drain card:** click **Edit**. Shorten the action phrase to `drain the payment queue`. Optionally, add `flush the payment queue` under **Aliases (comma separated)**. Click **Save draft**.
+2. **Drain card:** the proposed check is the instruction alone, *Drain the payment queue*, without the explanation after it. Click **Save draft**. Optionally, click **Edit** first and add `flush the payment queue` under **Aliases (comma separated)**.
 3. **`kubectl rollout restart deploy/payments` card:** click **Save draft**.
 4. **Third card** ("we drained the payment queue before the restart", from a comment): click **Not this step**. Its wording is not in the runbook. It stays hidden in this browser when you open the panel again; **Show 1 hidden step** brings it back.
 
 When several steps are fine as proposed, **Save all N as drafts** saves each as its own draft in one click. Steps already saved, now or on an earlier visit, show **Saved as draft** or **In an approved test**, so they are not offered twice.
 
-Why shorten the phrase: with the short phrase, *"Never drain…"* reads as **prohibited** and *"If needed, drain…"* as **hedged**. With the full incident sentence as the phrase, both read as **not found**.
+Why the short phrase: BLACKOUT proposes the instruction without its explanation ("so no new transactions are accepted"), so *"Never drain…"* reads as **prohibited** and *"If needed, drain…"* as **hedged**. With the full incident sentence as the phrase, both would read as **not found**.
 
 Alternatives: **Propose with Rovo**, or ask the BLACKOUT agent *"Analyze this incident and propose regression tests"*. You can also write a test by hand from the runbook's byline (**Write a test**). Agent proposals are always drafts.
 
