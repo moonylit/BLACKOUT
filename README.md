@@ -6,11 +6,8 @@
   </picture>
 </p>
 
-<h3 align="center">Your code has regression tests. Your operational knowledge should too.</h3>
-
 <p align="center">
-BLACKOUT turns the recovery steps from resolved Jira incidents into human-approved regression tests for Confluence runbooks.<br>
-When an edit removes a required step, BLACKOUT shows what changed and tracks the fix through recovery.
+BLACKOUT turns the recovery steps in resolved Jira incidents into approved tests for Confluence runbooks, and tells you when an edit breaks one.
 </p>
 
 <p align="center">
@@ -29,7 +26,7 @@ When an edit removes a required step, BLACKOUT shows what changed and tracks the
   &nbsp;·&nbsp;
   <a href="#architecture"><b>Architecture</b></a>
   &nbsp;·&nbsp;
-  <a href="#engineering-reliability"><b>Testing</b></a>
+  <a href="#reliability"><b>Testing</b></a>
 </p>
 
 <br>
@@ -47,25 +44,16 @@ When an edit removes a required step, BLACKOUT shows what changed and tracks the
   <br><sub>Checkout recovery runbook · 2/3 passing · Development capture</sub>
 </p>
 
-## How BLACKOUT works
+## How it works
 
-A team learns to drain the payment queue before restarting a service. Months later, a runbook edit drops that step. BLACKOUT catches the omission by checking each published version against the recovery procedure the team approved.
+A team learns to drain the payment queue before restarting a service. Months later a runbook edit drops that step. BLACKOUT notices.
 
-1. **Extract.** A resolved Jira incident's recovery steps are extracted deterministically, each with its source excerpt.
-2. **Propose.** The steps become a draft test, in the Jira issue panel, through the native Rovo agent, or by hand. Drafts never run.
-3. **Approve.** A person with edit permission on the runbook and access to every source incident approves the test and explicitly authorizes publishing it.
-4. **Evaluate.** Each new Confluence page version triggers a Forge event, and the deterministic evaluator returns `PASS`, `FAIL` or `REVIEW_REQUIRED` for every approved test.
-5. **Detect.** A test that passed and now fails is a verified regression, with its last passing version and, where every version in between can be read, the first failing one.
-6. **Remediate.** One click creates one Jira ticket for the regression, as the person who clicked. With break alerts on, BLACKOUT opens it by itself as soon as the regression is found, and Jira emails the people who approved and created the test.
-7. **Recover.** When a later version satisfies the requirement again, the test shows as fixed and the remediation is resolved in BLACKOUT.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/graphics/regression-lifecycle-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/graphics/regression-lifecycle-light.svg">
-    <img src="docs/assets/graphics/regression-lifecycle-light.svg" width="100%" alt="Explanatory illustration, not a screenshot. Page version 12 passes 6 of 6 tests. Version 13 deletes the drain step, so the drain test and the drain-before-restart test fail: 4 of 6, verified regression, Jira remediation opened. Version 14 restores the step: 6 of 6, remediation resolved.">
-  </picture>
-</p>
+1. Recovery steps from a resolved incident become draft tests: in the Jira panel, through the Rovo agent, from the runbook page itself, or by hand.
+2. A runbook editor who can read the source incidents approves each test. Drafts never run.
+3. Every published version of the page is checked against the approved tests: `PASS`, `FAIL` or `REVIEW_REQUIRED`. Plain TypeScript decides, not a model.
+4. A test that passed and now fails is a regression, with its last passing version and, when the versions in between can be read, the first failing one.
+5. One click opens a Jira ticket for it. With break alerts on, BLACKOUT opens the ticket itself and Jira emails the test's approver and creator.
+6. When a later version passes, the test shows as fixed and the regression as resolved. BLACKOUT never closes tickets.
 
 ## What you see in Jira and Confluence
 
@@ -99,13 +87,7 @@ A team learns to drain the payment queue before restarting a service. Months lat
   <sub>Rovo names the breaking version and the text to put back.</sub>
 </p>
 
-## Finding what is not yet protected
-
-The global page lists runbook pages that have no tests yet, in the spaces where your team already uses BLACKOUT (a page counts by its title or by sitting under a *Runbooks* page), marks which resolved incidents already have tests, and has one search box for runbooks, gaps and incidents. The table downloads as a CSV file. In Jira, the incident panel offers the Confluence pages the incident links to as the runbook. On a runbook, **Suggest tests from this page** turns the page's own recovery steps into drafts, and each approved test shows the date it was approved.
-
-## Rovo and human approval
-
-Rovo can propose draft tests and explain recorded results. Publishing an incident-derived test requires an editor who can read the source issues and comments and confirms what the page audience will see. The TypeScript evaluator decides each outcome without calling a model.
+The overview also lists runbook pages in the same spaces that have no tests yet, and saves its table as CSV.
 
 ## Architecture
 
@@ -117,56 +99,7 @@ Rovo can propose draft tests and explain recorded results. Publishing an inciden
   </picture>
 </p>
 
-Everything runs on Atlassian Forge: Custom UI modules in Confluence and Jira, a page-event trigger, a per-page queue, an hourly reconciliation, a Rovo agent with four actions, and Forge-hosted storage. BLACKOUT has no remotes and no external egress. Permission checks run on the server and fail closed.
-
-<details>
-<summary><b>Editable Mermaid version</b></summary>
-
-```mermaid
-flowchart LR
-    subgraph AUTHORING["1 · Test authoring"]
-        INC["Resolved Jira incident<br/>read as the user"]
-        EXT["Recovery extraction<br/>deterministic"]
-        ROVO_P["Rovo proposal<br/>AI · draft only"]
-        APPROVE{{"Human approval<br/>edit permission · source access · publish confirmation"}}
-        SUITE["Approved test suite"]
-        INC --> EXT --> APPROVE
-        INC -.-> ROVO_P -.-> APPROVE
-        APPROVE --> SUITE
-    end
-
-    STORE[("Forge-hosted storage<br/>KVS + Custom Entity Store")]
-    SUITE --> STORE
-
-    subgraph EVALUATION["2 · Continuous evaluation"]
-        EDIT["Confluence runbook edit"]
-        EVENT["Forge event<br/>page updated · snapshotted · published"]
-        Q[["Queue page-runs<br/>one run at a time per page"]]
-        ENGINE["Deterministic evaluator<br/>pure TypeScript"]
-        REPORT["Regression report<br/>PASS · FAIL · REVIEW_REQUIRED"]
-        REM["Jira remediation<br/>one ticket per regression"]
-        REC["Recovery<br/>test fixed · remediation resolved"]
-        ROVO_E["Rovo explains<br/>AI · reports actions only"]
-        EDIT --> EVENT --> Q --> ENGINE --> REPORT --> REM --> REC
-        REPORT -.-> ROVO_E
-    end
-
-    RECON["Run now · hourly reconcile"] --> Q
-    STORE <--> ENGINE
-
-    classDef ai stroke-dasharray: 5 5,stroke:#6A55E0
-    classDef human stroke:#F5A524,stroke-width:2px
-    classDef remed stroke:#D92D2D
-    classDef ok stroke:#13894F
-    class ROVO_P,ROVO_E ai
-    class APPROVE human
-    class REM remed
-    class REC ok
-```
-
-The same source is in [`docs/architecture.mmd`](docs/architecture.mmd). The full design is in [`ARCHITECTURE.md`](ARCHITECTURE.md) and the decision record in [`DECISIONS.md`](DECISIONS.md).
-
-</details>
+Everything runs on Forge: Custom UI in Confluence and Jira, a page-event trigger, a per-page queue, an hourly reconcile, a Rovo agent with four actions and Forge storage. No remotes, no egress. Permission checks run on the server and fail closed. More in [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DECISIONS.md`](DECISIONS.md) and the diagram source [`docs/architecture.mmd`](docs/architecture.mmd).
 
 ## Technology
 
@@ -178,18 +111,18 @@ The same source is in [`docs/architecture.mmd`](docs/architecture.mmd). The full
   </picture>
 </p>
 
-TypeScript in strict mode across backend and UI. Every resolver payload, event, Rovo action input and REST response is parsed with Zod. The Custom UI uses Atlassian design tokens, so it follows the site's light and dark theme. CI runs lint, format, typecheck, tests and `npm audit` on Node 24.
+Strict TypeScript throughout, Zod on every input, and a React UI built from Atlassian design tokens, so it follows the site's light or dark theme. CI runs lint, format, typecheck, tests and a dependency audit on Node 24.
 
-## Engineering reliability
+## Reliability
 
-- **Deterministic by construction.** Runs are keyed by page, history epoch, page version, suite revision and evaluator version, so a repeated event returns the stored result instead of a new one.
-- **No stale overwrites.** One run at a time per page, idempotent run keys and conditional writes. An older or duplicate event never replaces a newer result.
-- **Content identity.** A result is shown as current only if the page content at that version still matches the run's content hash. Rewritten history starts a new epoch.
-- **One ticket per regression.** A remediation is claimed with a create-if-absent write before Jira is called, so repeated or concurrent clicks return the same ticket.
-- **Data minimisation.** BLACKOUT retains approved procedures and checks, source references, evaluation results and account-linked activity. It does not store entire pages or incidents. See the [privacy process](ARCHITECTURE.md#51-privacy-processing-d-034) for reporting and historical redaction limits.
-- **Bounded work.** A termination suite runs pathological pages in a worker that is stopped after five seconds.
+- Runs are keyed by page, version, suite and evaluator version, so a repeated event returns the stored result.
+- One run per page at a time, with conditional writes: an old or duplicate event never overwrites a newer result.
+- A result counts as current only while the page content still matches the run's content hash.
+- Repeated or concurrent clicks get the same remediation ticket.
+- Whole pages and incidents are never stored. See the [privacy process](ARCHITECTURE.md#51-privacy-processing-d-034).
+- Pathological pages are tested in a worker that is stopped after five seconds.
 
-Production **3.1.0** is eligible for **Runs on Atlassian**. The [585 application tests](TESTING.md) include golden cases, adversarial inputs and termination checks.
+Production **3.1.0** is eligible for **Runs on Atlassian**. The [585 tests](TESTING.md) include golden, adversarial and termination cases.
 
 ## Install
 
@@ -199,17 +132,14 @@ Production **3.1.0** is eligible for **Runs on Atlassian**. The [585 application
 
 ## Limitations
 
-- **Currency thresholds.** BLACKOUT supports INR, USD and EUR only. It treats $ as USD and does not convert currencies. Use explicit currency codes when symbols could be ambiguous.
-- **Scope.** A pass confirms that the page documents the approved procedure. BLACKOUT never executes commands or tests infrastructure.
-- **Exact by design.** Matching uses approved wording and aliases, not semantic similarity. Unapproved paraphrases never pass silently.
-- **English cues.** Prohibition, hedge and condition rules are written for English.
-- **Classic pages.** Live docs receive page events but have not been verified in the browser.
-- **Unread content.** Include and excerpt macros are not expanded. Content that cannot be read in scope returns `REVIEW_REQUIRED`.
-- **Limits.** 100 approved tests per page and 10 checks per test. Regression attribution reads at most 10 versions.
-- **Timing.** Page events can arrive minutes late. Opening the byline checks the version you are viewing at once; **Run now** checks it again on request.
-- **Remediation tickets.** A person creates the ticket, or BLACKOUT opens it as the app when break alerts are on for that runbook (one ticket per regression). BLACKOUT never closes Jira tickets.
-- **Rovo.** The agent needs Rovo on the site, and Rovo usage is billed to the customer's organisation.
-- **Privacy.** Historical text redaction requires a verified request. Custom reporting periods and coordination across installations remain unconfirmed. See the [privacy policy](https://moonylit.github.io/BLACKOUT/privacy/).
+- Matching uses approved wording and aliases, not meaning, so a paraphrase never passes silently. Words like "never" and "if needed" are read in English only.
+- A pass means the page documents the procedure, not that recovery works. BLACKOUT never runs commands.
+- Amounts: INR, USD and EUR only, `$` is read as USD, and nothing is converted.
+- Include and excerpt macros are not expanded; unreadable content gives `REVIEW_REQUIRED`. Live docs are untested in the browser.
+- 100 approved tests per page, 10 checks per test, and attribution looks back 10 versions.
+- Page events can arrive minutes late. Opening the byline checks the current version straight away.
+- The agent needs Rovo on the site, billed to the customer.
+- Redacting old text needs a verified request, and custom reporting periods are not yet confirmed. See the [privacy policy](https://moonylit.github.io/BLACKOUT/privacy/).
 
 ## Attribution and disclosure
 
