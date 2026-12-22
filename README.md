@@ -14,7 +14,7 @@ When an edit removes a required step, BLACKOUT shows what changed and tracks the
 </p>
 
 <p align="center">
-  <img src="docs/assets/badges/production.svg" height="24" alt="Production 3.0.0">
+  <img src="docs/assets/badges/production.svg" height="24" alt="Production 3.1.0">
   <img src="docs/assets/badges/tests.svg" height="24" alt="585 application tests passing">
   <img src="docs/assets/badges/runs-on-atlassian.svg" height="24" alt="Runs on Atlassian: eligible">
   <img src="docs/assets/badges/runtime.svg" height="24" alt="Runtime: Forge, nodejs24.x">
@@ -144,7 +144,7 @@ flowchart LR
         Q[["Queue page-runs<br/>one run at a time per page"]]
         ENGINE["Deterministic evaluator<br/>pure TypeScript"]
         REPORT["Regression report<br/>PASS · FAIL · REVIEW_REQUIRED"]
-        REM["Jira remediation<br/>one ticket, created by a person"]
+        REM["Jira remediation<br/>one ticket per regression"]
         REC["Recovery<br/>test fixed · remediation resolved"]
         ROVO_E["Rovo explains<br/>AI · reports actions only"]
         EDIT --> EVENT --> Q --> ENGINE --> REPORT --> REM --> REC
@@ -189,11 +189,11 @@ TypeScript in strict mode across backend and UI. Every resolver payload, event, 
 - **Data minimisation.** BLACKOUT retains approved procedures and checks, source references, evaluation results and account-linked activity. It does not store entire pages or incidents. See the [privacy process](ARCHITECTURE.md#51-privacy-processing-d-034) for reporting and historical redaction limits.
 - **Bounded work.** A termination suite runs pathological pages in a worker that is stopped after five seconds.
 
-Production **3.0.0** is eligible for **Runs on Atlassian**. The [585 application tests](TESTING.md) include golden cases, adversarial inputs and termination checks.
+Production **3.1.0** is eligible for **Runs on Atlassian**. The [585 application tests](TESTING.md) include golden cases, adversarial inputs and termination checks.
 
 ## Install
 
-1. As a site administrator, [open the BLACKOUT installer](https://developer.atlassian.com/console/install/83928662-3151-4435-abdf-b4048e98be77?signature=AYABeIKgCkpjITWIDHOdwRoPzEQAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBF%2BZf3KsvDnjEy2dkfldCagAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDHgfgnFGJ6OTf0QY%2FQIBEIA718Hf8GYA5ifMeyF4t3zoTnpVWtH9Re1%2FKU6wrD8WhushXWOinIsjvwZ62b851xgADHq6PwZQngtkOzkAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEKQqC%2ByQrz%2FkJ4nQAPV9KEAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwj1YKrqgWx3d77%2BLAgEQgDtO87lJVEmHAdrNv%2FYl3v7d0SQbOYJwwf5NfAzKg4nwAPzY2q3Jhs4jr8gXTHZoORKxkQ95xG9eNXscXgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQF5CkKzuq7BuVAtoCppP9sAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzSywD%2FgYkIilE8omgCARCAO7IFteCczmhkw%2Bn9o8nHXgJXfgdQlZoSdVhLPylQNq%2FQFP3FTxOb3GynTho0blE1rJWG0Qfb0I3u%2BMonAgAAAAAMAAAQAAAAAAAAAAAAAAAAAC%2FnZ1toicG7cr9Ls1GOM4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLjuWeR4Re9flRAOvmFD3c%2BOAyJfHs1vqqA0VrdGdLYQysZ61aURqWl7Mbt%2BIrm%2BQGGNmzsX9iW0Coh7QrvzQoQ6A8%3D&product=confluence&product=jira), choose **Get app** and install for **Confluence**. Connect **Jira** on the same site for incident extraction and remediation.
+1. As a site administrator, [open the BLACKOUT installer](https://developer.atlassian.com/console/install/83928662-3151-4435-abdf-b4048e98be77?signature=AYABeIKgCkpjITWIDHOdwRoPzEQAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBF%2BZf3KsvDnjEy2dkfldCagAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDHgfgnFGJ6OTf0QY%2FQIBEIA718Hf8GYA5ifMeyF4t3zoTnpVWtH9Re1%2FKU6wrD8WhushXWOinIsjvwZ62b851xgADHq6PwZQngtkOzkAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEKQqC%2ByQrz%2FkJ4nQAPV9KEAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwj1YKrqgWx3d77%2BLAgEQgDtO87lJVEmHAdrNv%2FYl3v7d0SQbOYJwwf5NfAzKg4nwAPzY2q3Jhs4jr8gXTHZoORKxkQ95xG9eNXscXgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQF5CkKzuq7BuVAtoCppP9sAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzSywD%2FgYkIilE8omgCARCAO7IFteCczmhkw%2Bn9o8nHXgJXfgdQlZoSdVhLPylQNq%2FQFP3FTxOb3GynTho0blE1rJWG0Qfb0I3u%2BMonAgAAAAAMAAAQAAAAAAAAAAAAAAAAAC%2FnZ1toicG7cr9Ls1GOM4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLjuWeR4Re9flRAOvmFD3c%2BOAyJfHs1vqqA0VrdGdLYQysZ61aURqWl7Mbt%2BIrm%2BQGGNmzsX9iW0Coh7QrvzQoQ6A8%3D&product=confluence&product=jira), choose **Get app** and your site, and **tick Jira as well as Confluence** before installing. Jira is unticked by default and is needed for incident extraction and remediation.
 2. In **Space settings → Permissions → Apps**, grant BLACKOUT **Viewer** access to the runbook space so background checks can read the page.
 3. Follow the [public installation guide and judge walkthrough](docs/JUDGE-WALKTHROUGH.md) to approve two tests, reproduce a regression and verify recovery in about 15 minutes. Rovo is optional.
 
@@ -207,7 +207,7 @@ Production **3.0.0** is eligible for **Runs on Atlassian**. The [585 application
 - **Unread content.** Include and excerpt macros are not expanded. Content that cannot be read in scope returns `REVIEW_REQUIRED`.
 - **Limits.** 100 approved tests per page and 10 checks per test. Regression attribution reads at most 10 versions.
 - **Timing.** Page events can arrive minutes late. Opening the byline checks the version you are viewing at once; **Run now** checks it again on request.
-- **Manual remediation.** Tickets are created by a person, and BLACKOUT never closes Jira tickets.
+- **Remediation tickets.** A person creates the ticket, or BLACKOUT opens it as the app when break alerts are on for that runbook (one ticket per regression). BLACKOUT never closes Jira tickets.
 - **Rovo.** The agent needs Rovo on the site, and Rovo usage is billed to the customer's organisation.
 - **Privacy.** Historical text redaction requires a verified request. Custom reporting periods and coordination across installations remain unconfirmed. See the [privacy policy](https://moonylit.github.io/BLACKOUT/privacy/).
 
