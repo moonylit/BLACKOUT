@@ -160,6 +160,7 @@ export async function listResolvedIncidents(
   );
   return found.issues.slice(0, MAX_LISTED_INCIDENTS).map((i) => ({
     issueKey: i.key,
+    ...(i.id ? { issueId: i.id } : {}),
     summary: i.fields.summary.slice(0, 255),
     ...(i.fields.resolutiondate ? { resolvedAt: i.fields.resolutiondate } : {}),
   }));

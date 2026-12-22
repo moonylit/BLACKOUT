@@ -1,8 +1,10 @@
 import type { Candidate, IncidentListItem, IncidentView } from '../../../src/domain/incidents';
 import type {
   ChecksPreview,
+  CoverageGaps,
   PageReport,
   PageState,
+  PageSuggestions,
   ResultView,
   RestoreView,
   RunbookListItem,
@@ -545,8 +547,10 @@ export function incident(fixture: Fixture): IncidentView {
 export const INCIDENTS: readonly IncidentListItem[] = [
   {
     issueKey: 'BLK-31',
+    issueId: '10031',
     summary: 'Payments outage: checkout returned 502 for 23 minutes',
     resolvedAt: '2026-12-12T11:02:00.000Z',
+    tests: { approved: 2, drafts: 1 },
   },
   {
     issueKey: 'BLK-34',
@@ -554,6 +558,51 @@ export const INCIDENTS: readonly IncidentListItem[] = [
     resolvedAt: '2026-12-13T08:40:00.000Z',
   },
 ];
+
+/** Runbook pages without tests in the fixture runbooks' space. */
+export const COVERAGE_GAPS: CoverageGaps = {
+  spaces: 1,
+  pages: [
+    { pageId: '4096101', title: 'Card network failover', reason: 'TITLE' },
+    { pageId: '4096102', title: 'Ledger replay', reason: 'UNDER_RUNBOOKS' },
+  ],
+  truncated: false,
+};
+
+/** Steps suggested from the fixture runbook page; the drain step is already tested. */
+export const PAGE_SUGGESTIONS: PageSuggestions = {
+  pageVersion: 9,
+  steps: [
+    {
+      id: 'c1a2b3c4d5e6f',
+      excerpt: 'Drain the payment queue so no new transactions are accepted.',
+      test: {
+        title: 'Drain the payment queue',
+        procedure:
+          'The runbook tells the responder to drain the payment queue so no new transactions are accepted.',
+        assertions: [
+          {
+            id: 'step',
+            kind: 'action',
+            phrase: 'Drain the payment queue',
+            aliases: [],
+          },
+        ],
+      },
+      covered: true,
+    },
+    {
+      id: 'c2b3c4d5e6f7a',
+      excerpt: 'Promote the replica.',
+      test: {
+        title: 'Promote the replica',
+        procedure: 'The runbook tells the responder to promote the replica.',
+        assertions: [{ id: 'step', kind: 'action', phrase: 'Promote the replica', aliases: [] }],
+      },
+      covered: false,
+    },
+  ],
+};
 
 /** A preview: phrases the fictional page contains pass, anything else is not found. */
 export function preview(input: unknown): ChecksPreview {

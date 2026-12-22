@@ -35,7 +35,7 @@ vi.mock('@forge/api', () => ({
   route: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values),
 }));
 
-const { appPages, mapLimit, userAccess } = await import('./confluence');
+const { appPages, mapLimit, spacePages, userAccess } = await import('./confluence');
 const { TransientError } = await import('./errors');
 
 const page = (id: string, version: number) => ({
@@ -174,5 +174,59 @@ describe('mapLimit', () => {
     });
     expect(out).toEqual([2, 4, 6, 8, 10, 12, 14]);
     expect(peak).toBe(3);
+  });
+});
+
+describe('spacePages', () => {
+  const requested: string[] = [];
+  const answers: { status: number; body?: unknown }[] = [];
+
+  const lister = spacePages(() => ({
+    requestConfluence: (path: unknown) => {
+      requested.push(String(path));
+      const next = answers.shift() ?? { status: 500 };
+      return Promise.resolve(new Response(JSON.stringify(next.body ?? {}), { status: next.status }));
+    },
+  }));
+  const batch = (ids: readonly string[], next?: string) => ({
+    results: ids.map((id) => ({ id, title: `Page ${id}`, parentId: id === '1' ? null : '1' })),
+    ...(next ? { _links: { next } } : {}),
+  });
+
+  beforeEach(() => {
+    requested.length = 0;
+    answers.length = 0;
+  });
+
+  test('follows the next cursor and keeps titles and parents', async () => {
+    answers.push(
+      { status: 200, body: batch(['1', '2'], '/wiki/api/v2/spaces/9/pages?cursor=abc&limit=250') },
+      { status: 200, body: batch(['3']) },
+    );
+    const list = await lister.list('9', 10);
+    expect(list).toEqual({
+      pages: [
+        { pageId: '1', title: 'Page 1' },
+        { pageId: '2', title: 'Page 2', parentId: '1' },
+        { pageId: '3', title: 'Page 3', parentId: '1' },
+      ],
+      truncated: false,
+    });
+    expect(requested[1]).toContain('cursor=abc');
+  });
+
+  test('stops at the limit and says so', async () => {
+    answers.push({ status: 200, body: batch(['1', '2', '3'], '/wiki/api/v2/spaces/9/pages?cursor=x') });
+    const list = await lister.list('9', 2);
+    expect(list.pages).toHaveLength(2);
+    expect(list.truncated).toBe(true);
+    expect(requested).toHaveLength(1);
+  });
+
+  test('a space the user cannot see lists nothing; Confluence trouble is retried later', async () => {
+    answers.push({ status: 403 });
+    expect(await lister.list('9', 10)).toEqual({ pages: [], truncated: false });
+    answers.push({ status: 503 });
+    await expect(lister.list('9', 10)).rejects.toBeInstanceOf(TransientError);
   });
 });

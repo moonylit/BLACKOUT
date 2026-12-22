@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 import {
   checkKey,
+  confluencePageLinks,
   coversProposal,
+  linksIn,
   CreateIncidentTestInputSchema,
   pageIdFrom,
   type Candidate,
   type IncidentLink,
+  type IncidentListItem,
   type IncidentView,
   type LinkedTestView,
 } from '../domain/incidents';
@@ -131,7 +134,65 @@ export async function incidentView(
     candidates,
     tests: linked.map((l) => l.view),
     savedSteps: savedStepsOf(incident.issueId, candidates, linked),
+    linkedPages: await linkedPagesOf(access, incident),
   };
+}
+
+const MAX_LINKED_PAGES = 5;
+
+/**
+ * Confluence pages the incident links to that the user can view on this site, so the panel can
+ * offer them as the runbook. Only IDs and the titles the user sees are returned; a link that
+ * cannot be checked is left out.
+ */
+async function linkedPagesOf(
+  access: PageAccess,
+  incident: Incident,
+): Promise<{ pageId: string; title: string }[]> {
+  const links = [incident.description, ...incident.comments.map((c) => c.body)].flatMap(linksIn);
+  const pages = confluencePageLinks(links).slice(0, MAX_LINKED_PAGES);
+  const checked = await mapLimit(pages, LINK_CHECK_CONCURRENCY, async ({ pageId, origin }) => {
+    try {
+      if (!(await access.canView(pageId))) return undefined;
+      // A link to another site with the same page ID is not this page.
+      const site = await access.siteUrl?.(pageId);
+      if (origin && site && origin !== site) return undefined;
+      return { pageId, title: (await access.viewedTitle?.(pageId)) ?? `Page ${pageId}` };
+    } catch {
+      return undefined;
+    }
+  });
+  return checked.filter((p) => p !== undefined);
+}
+
+/**
+ * Marks the listed incidents that already have tests, counting only tests the incident panel
+ * would show this user (D-019, D-020). A count that cannot be read is left off, never guessed.
+ */
+export async function withTestMarks(
+  deps: AuthoringDeps,
+  access: PageAccess,
+  items: readonly IncidentListItem[],
+): Promise<IncidentListItem[]> {
+  return mapLimit(items, LINK_CHECK_CONCURRENCY, async (item) => {
+    if (!item.issueId) return item;
+    try {
+      const links = await deps.store.listIncidentLinks(item.issueId);
+      const seen = new Set<string>();
+      let approved = 0;
+      let drafts = 0;
+      for (const link of links) {
+        if (seen.has(link.testId)) continue;
+        seen.add(link.testId);
+        const linked = await linkedView(deps, access, link);
+        if (linked?.view.status === 'APPROVED') approved += 1;
+        else if (linked?.view.status === 'DRAFT') drafts += 1;
+      }
+      return approved + drafts > 0 ? { ...item, tests: { approved, drafts } } : item;
+    } catch {
+      return item;
+    }
+  });
 }
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');

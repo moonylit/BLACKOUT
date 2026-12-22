@@ -1,8 +1,10 @@
 import { router } from '@forge/bridge';
 import { useEffect, useMemo, useState } from 'react';
 import type { IncidentListItem } from '../../../src/domain/incidents';
-import type { RunbookListItem, RunHistory, RunSummaryView } from '../../../src/domain/records';
+import type { CoverageGaps, RunbookListItem, RunHistory, RunSummaryView } from '../../../src/domain/records';
 import { call, messageOf } from './api';
+import { download, fileName, toCsv } from './exportFile';
+import { matchesQuery } from './search';
 import { overviewCounts } from './report/model';
 import { openRunbook } from './report/navigation';
 import { EmptyState, Skeleton } from './ui/EmptyState';
@@ -14,8 +16,19 @@ import { VersionDots } from './ui/VersionDots';
 // Global page: every runbook the user can view, like a CI dashboard, with the recent runs, and
 // the resolved incidents tests can be made from. Columns show only what the resolvers return.
 
+/** What the incident list says about the tests already made from an incident. */
+function testsMark(tests: IncidentListItem['tests']): string | undefined {
+  if (!tests) return undefined;
+  const parts = [
+    tests.approved > 0 ? `${String(tests.approved)} approved` : '',
+    tests.drafts > 0 ? `${String(tests.drafts)} draft${tests.drafts === 1 ? '' : 's'}` : '',
+  ].filter((p) => p !== '');
+  const total = tests.approved + tests.drafts;
+  return `${String(total)} test${total === 1 ? '' : 's'}: ${parts.join(', ')}`;
+}
+
 /** Resolved incidents of a project, opened in Jira to make tests from them. */
-function Incidents() {
+function Incidents({ query }: { readonly query: string }) {
   const [projectKey, setProjectKey] = useState('');
   const [items, setItems] = useState<IncidentListItem[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -69,23 +82,39 @@ function Incidents() {
           <p className="bk-muted">No resolved incidents in {projectKey}.</p>
         ) : (
           <ul className="bk-checks">
-            {items.map((i) => (
-              <li key={i.issueKey} className="bk-check">
-                <div className="bk-check__head">
-                  <button
-                    type="button"
-                    className="bk-chip bk-chip--neutral bk-chip--link"
-                    onClick={() => {
-                      void router.open(`/browse/${i.issueKey}`);
-                    }}
-                  >
-                    <code>{i.issueKey}</code>
-                  </button>
-                  <span className="bk-check__title">{i.summary}</span>
-                  {i.resolvedAt && <span className="bk-check__note">resolved {timeLabel(i.resolvedAt)}</span>}
-                </div>
-              </li>
-            ))}
+            {items.filter((i) => matchesQuery(query, i.issueKey, i.summary)).length === 0 && (
+              <li className="bk-muted">No incidents match the search.</li>
+            )}
+            {items
+              .filter((i) => matchesQuery(query, i.issueKey, i.summary))
+              .map((i) => (
+                <li key={i.issueKey} className="bk-check">
+                  <div className="bk-check__head">
+                    <button
+                      type="button"
+                      className="bk-chip bk-chip--neutral bk-chip--link"
+                      onClick={() => {
+                        void router.open(`/browse/${i.issueKey}`);
+                      }}
+                    >
+                      <code>{i.issueKey}</code>
+                    </button>
+                    <span className="bk-check__title">{i.summary}</span>
+                    {i.tests ? (
+                      <span
+                        className={`bk-chip ${i.tests.approved > 0 ? 'bk-chip--pass' : 'bk-chip--neutral'}`}
+                      >
+                        {testsMark(i.tests)}
+                      </span>
+                    ) : (
+                      <span className="bk-check__note">no tests yet</span>
+                    )}
+                    {i.resolvedAt && (
+                      <span className="bk-check__note">resolved {timeLabel(i.resolvedAt)}</span>
+                    )}
+                  </div>
+                </li>
+              ))}
           </ul>
         ))}
     </section>
@@ -301,6 +330,112 @@ function RunbookRow({
   );
 }
 
+const REASON_TEXT = { TITLE: 'title', UNDER_RUNBOOKS: 'under a Runbooks page' } as const;
+
+/**
+ * Runbook pages BLACKOUT does not watch yet, in the spaces of the runbooks the user can view
+ * (D-041). Pages count by their title or by sitting under a Runbooks page.
+ */
+function Unprotected({ query }: { readonly query: string }) {
+  const [gaps, setGaps] = useState<CoverageGaps | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => {
+    setError(null);
+    call<CoverageGaps>('listCoverageGaps')
+      .then(setGaps)
+      .catch((e: unknown) => {
+        setError(messageOf(e));
+      });
+  };
+  useEffect(load, []);
+  if (error) {
+    return (
+      <section className="bk-section" aria-labelledby="bk-unprotected">
+        <h2 id="bk-unprotected" className="bk-heading">
+          Runbooks without tests
+        </h2>
+        <p role="status" className="bk-muted">
+          {error}{' '}
+          <button type="button" className="bk-button--subtle" onClick={load}>
+            Try again
+          </button>
+        </p>
+      </section>
+    );
+  }
+  if (!gaps || gaps.spaces === 0) return null;
+  const shown = gaps.pages.filter((p) => matchesQuery(query, p.title));
+  return (
+    <section className="bk-section" aria-labelledby="bk-unprotected">
+      <h2 id="bk-unprotected" className="bk-heading">
+        Runbooks without tests <span className="bk-tab__count">{gaps.pages.length}</span>
+      </h2>
+      <p className="bk-plain">
+        Pages in the {gaps.spaces === 1 ? 'space' : `${String(gaps.spaces)} spaces`} of your BLACKOUT runbooks
+        whose title says runbook, playbook, recovery, failover or rollback, or that sit under a Runbooks page.
+        Nothing checks them yet: open one and write its first test from the BLACKOUT byline.
+      </p>
+      {gaps.pages.length === 0 ? (
+        <p className="bk-muted">Every runbook page found in these spaces has BLACKOUT tests.</p>
+      ) : shown.length === 0 ? (
+        <p className="bk-muted">No runbooks without tests match the search.</p>
+      ) : (
+        <ul className="bk-checks">
+          {shown.map((p) => (
+            <li key={p.pageId} className="bk-check">
+              <div className="bk-check__head">
+                <StatusLight status="none" label="No tests" />
+                <button
+                  type="button"
+                  className="bk-row-link"
+                  onClick={() => {
+                    void router.open(`/wiki/pages/viewpage.action?pageId=${p.pageId}`);
+                  }}
+                >
+                  {p.title}
+                </button>
+                <span className="bk-check__note">by {REASON_TEXT[p.reason]}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {gaps.truncated && (
+        <p className="bk-muted">Only part of these spaces was checked; very large spaces are read in part.</p>
+      )}
+    </section>
+  );
+}
+
+/** The runbook table as a CSV file: what the table shows, one row per runbook. */
+function exportRunbooks(rows: readonly Row[]): void {
+  const csv = toCsv(
+    [
+      'Runbook',
+      'Page ID',
+      'Status',
+      'Tests passing',
+      'Tests',
+      'Checked version',
+      'Last checked',
+      'Remediation',
+      'Needs attention',
+    ],
+    rows.map(({ item, status, latest, history }) => [
+      item.title,
+      item.pageId,
+      item.status === 'ACTIVE' ? STATUS_LABEL[status] : 'Unreadable',
+      item.health.total > 0 ? item.health.pass : undefined,
+      item.health.total,
+      latest ? latest.pageVersion : undefined,
+      latest?.finishedAt,
+      remediationText(history) === '—' ? undefined : remediationText(history),
+      attentionText(latest),
+    ]),
+  );
+  download(fileName('blackout-runbooks'), csv);
+}
+
 /**
  * Shown while none of the runbooks the user can view has approved tests yet: the three steps to
  * a first result, on their own pages and incidents. Instructions only, no sample content.
@@ -367,6 +502,7 @@ export function Overview({ onOpen }: Props) {
   const [items, setItems] = useState<RunbookListItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('all');
+  const [query, setQuery] = useState('');
   const histories = useHistories(items);
 
   const load = () => {
@@ -380,7 +516,8 @@ export function Overview({ onOpen }: Props) {
   useEffect(load, []);
 
   const rows = useMemo(() => (items ?? []).map((i) => rowOf(i, histories.get(i.pageId))), [items, histories]);
-  const shown = rows.filter((r) => inTab(r, tab));
+  const searched = rows.filter((r) => matchesQuery(query, r.item.title));
+  const shown = searched.filter((r) => inTab(r, tab));
   const failing = rows.filter((r) => r.status === 'fail').length;
 
   return (
@@ -409,6 +546,32 @@ export function Overview({ onOpen }: Props) {
       {!items && !error && <Skeleton lines={6} />}
       {items && items.every((i) => i.health.total === 0) && <GettingStarted />}
       {items && items.some((i) => i.health.total > 0) && <SummaryBar rows={rows} />}
+      {items && (
+        <div className="bk-toolbar">
+          <label className="bk-field bk-field--grow">
+            Search
+            <input
+              type="search"
+              value={query}
+              placeholder="Runbook, page or incident"
+              onChange={(e) => {
+                setQuery(e.target.value);
+              }}
+            />
+          </label>
+          {shown.length > 0 && (
+            <button
+              type="button"
+              className="bk-button--subtle"
+              onClick={() => {
+                exportRunbooks(shown);
+              }}
+            >
+              Download CSV
+            </button>
+          )}
+        </div>
+      )}
       {items && items.length > 0 && (
         <section className="bk-section" aria-label="Runbooks">
           <div className="bk-tabs" role="tablist" aria-label="Filter runbooks">
@@ -423,12 +586,15 @@ export function Overview({ onOpen }: Props) {
                   setTab(t.id);
                 }}
               >
-                {t.label} <span className="bk-tab__count">{rows.filter((r) => inTab(r, t.id)).length}</span>
+                {t.label}{' '}
+                <span className="bk-tab__count">{searched.filter((r) => inTab(r, t.id)).length}</span>
               </button>
             ))}
           </div>
           {shown.length === 0 ? (
-            <p className="bk-muted">No runbooks in this view.</p>
+            <p className="bk-muted">
+              {query.trim() ? 'No runbooks match the search.' : 'No runbooks in this view.'}
+            </p>
           ) : (
             <div className="bk-table-wrap">
               <table className="bk-table bk-table--runbooks">
@@ -452,8 +618,9 @@ export function Overview({ onOpen }: Props) {
           )}
         </section>
       )}
-      <RecentRuns rows={rows} />
-      <Incidents />
+      {items && <Unprotected query={query} />}
+      <RecentRuns rows={searched} />
+      <Incidents query={query} />
     </PanelShell>
   );
 }

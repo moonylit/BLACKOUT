@@ -97,6 +97,11 @@
   max-width: 14rem;
 }
 
+.bk-field--grow {
+  flex: 1 1 16rem;
+  max-width: 28rem;
+}
+
 .bk-toolbar {
   display: flex;
   flex-wrap: wrap;

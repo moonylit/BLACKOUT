@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { AssertionListSchema, SourceRefSchema, TestResultSchema, TestRevisionSchema } from './schemas';
+import {
+  AssertionListSchema,
+  SourceRefSchema,
+  TestResultSchema,
+  TestRevisionSchema,
+  type Assertion,
+} from './schemas';
 
 // Stored records (ARCHITECTURE §5) and resolver payloads. Every value read from storage or sent by
 // the UI is parsed with these schemas. Custom entity strings must be non-empty, so optional
@@ -165,6 +171,8 @@ export interface TestView {
   readonly draft?: Pick<Draft, 'procedure' | 'assertions' | 'createdAt'> & { readonly sourceCount: number };
   /** Keys of the source incidents the user can browse; incidents they cannot see are left out. */
   readonly sources?: readonly string[];
+  /** When the running revision was approved. Who approved it is not shown (privacy, D-041). */
+  readonly approvedAt?: string;
 }
 
 /** The Jira ticket of a regression, as the page view shows it. */
@@ -203,6 +211,44 @@ export interface PageState {
   };
   readonly tests: readonly TestView[];
   readonly evaluatorVersion: string;
+}
+
+/**
+ * A page that looks like a runbook but has no BLACKOUT tests, in a space that already has
+ * BLACKOUT runbooks. `reason` says which rule matched: its title, or a "Runbooks" page above it.
+ */
+export interface UnprotectedRunbook {
+  readonly pageId: string;
+  readonly title: string;
+  readonly reason: 'TITLE' | 'UNDER_RUNBOOKS';
+}
+
+export interface CoverageGaps {
+  /** Spaces looked through: those of the runbooks the user can view. */
+  readonly spaces: number;
+  readonly pages: readonly UnprotectedRunbook[];
+  /** Some spaces had more pages than were read, or more matches than are listed. */
+  readonly truncated: boolean;
+}
+
+/** A test BLACKOUT suggests from a step of the runbook page itself (D-041). */
+export interface PageStepSuggestion {
+  readonly id: string;
+  /** The step as the page states it now, shown to the editor reading the page. Never stored. */
+  readonly excerpt: string;
+  /** A ready test: title, one-sentence procedure and one check, all editable before approval. */
+  readonly test: {
+    readonly title: string;
+    readonly procedure: string;
+    readonly assertions: readonly Assertion[];
+  };
+  /** An approved test, or a draft the user can see, already checks this step. */
+  readonly covered: boolean;
+}
+
+export interface PageSuggestions {
+  readonly pageVersion: number;
+  readonly steps: readonly PageStepSuggestion[];
 }
 
 export interface RunbookListItem {

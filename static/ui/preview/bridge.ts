@@ -1,8 +1,10 @@
 import { setGlobalTheme } from '@atlaskit/tokens/set-global-theme';
 import {
+  COVERAGE_GAPS,
   FIXTURES,
   INCIDENTS,
   PAGE_ID,
+  PAGE_SUGGESTIONS,
   incident,
   pageReport,
   preview,
@@ -54,6 +56,8 @@ const RESOLVERS: Record<string, (payload: Record<string, unknown> | undefined) =
   listRunbooks: () => runbookList(fixture),
   getIncident: () => incident(fixture),
   listIncidents: () => INCIDENTS,
+  listCoverageGaps: () => COVERAGE_GAPS,
+  suggestPageTests: () => PAGE_SUGGESTIONS,
   previewChecks: (payload) => preview(payload),
   getRestoreView: (payload) => restoreView(typeof payload?.pageId === 'string' ? payload.pageId : PAGE_ID),
   runNow: () => ({ kind: 'EXISTING' }),

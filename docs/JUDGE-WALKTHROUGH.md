@@ -92,7 +92,9 @@ When several steps are fine as proposed, **Save all N as drafts** saves each as 
 
 Why the short phrase: BLACKOUT proposes the instruction without its explanation ("so no new transactions are accepted"), so *"Never drain…"* reads as **prohibited** and *"If needed, drain…"* as **hedged**. With the full incident sentence as the phrase, both would read as **not found**.
 
-Alternatives: **Propose with Rovo**, or ask the BLACKOUT agent *"Analyze this incident and propose regression tests"*. You can also write a test by hand from the runbook's byline (**Write a test**). Agent proposals are always drafts.
+If the incident links to a Confluence page (a smart link or a pasted page URL in its description or a comment), the panel offers that page first under **Linked in this incident** and picks it when nothing was saved from the incident before.
+
+Alternatives: **Propose with Rovo**, or ask the BLACKOUT agent *"Analyze this incident and propose regression tests"*. You can also write a test by hand from the runbook's byline (**Write a test**), or click **Suggest tests from this page** there: BLACKOUT reads the steps under the page's recovery-style headings (or its numbered list), marks those a test already checks, and saves the ones you keep as drafts. Agent proposals and suggestions are always drafts.
 
 ## 6. Approve
 
@@ -101,7 +103,7 @@ Alternatives: **Propose with Rovo**, or ask the BLACKOUT agent *"Analyze this in
 3. Tick **"Publish this test's title, procedure and checks to everyone who can view this page"**, and the second confirmation for content derived from the incident.
 4. Click **Approve** on each draft, or use **Approve all 2** with the same two confirmations once.
 
-The suite runs, and the byline shows **Tests 2/2**.
+The suite runs, and the byline shows **Tests 2/2**. Under **Manage tests**, each approved test shows its revision and the date it was approved (for example *rev 1, approved 21 Dec 2026*). Who approved it is not shown.
 
 ## 7. Detect a regression
 
@@ -146,6 +148,16 @@ A test needs the step *instructed*. Mentioning it in a warning, a timeline or a 
 - **Alert when a test breaks.** In the byline dialog, click **Alert me when a test breaks**, enter the Jira project key, tick the sharing confirmation and click **Turn on alerts**. BLACKOUT checks that you and the app can both create issues there. Break the runbook again: the remediation ticket opens by itself, and the people who approved and created the test are added as watchers, so Jira emails them. If the app cannot create issues in that project, the dialog says so and **Create remediation ticket** stays available. A Jira admin can grant the app *Create issues* in the project, for example through the `atlassian-addons-project-access` role.
 - **Edit a test.** Under **Manage tests**, click **Edit** on an approved test, change a check (for example add an alias) and click **Save edit**. The approved version keeps running; the edit shows as **Pending edit, not running yet** until an editor approves it, and then runs as the test's next revision. **Discard edit** drops it.
 - **Write and approve at once.** **Write a test** has a **Severity** choice and an **Approve it now** confirmation, so a test you write yourself can be saved and approved in one step.
+
+## 12. Find unprotected runbooks (optional)
+
+1. In Confluence, add a page to the same space titled *"Card network failover"*, or any page under a page titled *Runbooks*. Do not add tests to it.
+2. Open *Apps → BLACKOUT*. **Runbooks without tests** lists it with the rule that matched (**by title** or **by under a Runbooks page**). Click it to open the page and add its first test.
+3. Type in **Search** to filter the runbook table, this list and the incident list at once.
+4. Under **Create tests from incidents**, enter the Jira project key and click **Show incidents**: the incident you used shows **2 tests: 2 approved**; incidents without tests say **no tests yet**.
+5. Click **Download CSV** to save the runbook table as it is filtered (status, tests passing, checked version, last checked, remediation).
+
+BLACKOUT looks only in the spaces of runbooks you can already see with tests, and counts a page as a runbook when its title says runbook, playbook, recovery, failover or rollback, or when it sits under a page titled Runbooks or Playbooks. Pages are listed as you, so only pages you may view appear.
 
 ## Limitations
 

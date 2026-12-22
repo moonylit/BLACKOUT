@@ -4,6 +4,7 @@ import type { PageReport, ResultView, RunSummaryView, TestView } from '../../../
 import { Alerts } from './Alerts';
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
+import { PageSuggestions } from './PageSuggestions';
 import { rowsFromAssertions } from './testForm';
 import { Remediation } from './Remediation';
 import {
@@ -29,7 +30,7 @@ import { Facts } from './ui/Facts';
 import { PanelShell } from './ui/PanelShell';
 import { RestoreText } from './ui/RestoreText';
 import { StatusLight } from './ui/StatusLight';
-import { resultStatus, timeLabel, versionStatus, type Status } from './ui/status';
+import { dateLabel, resultStatus, timeLabel, versionStatus, type Status } from './ui/status';
 import { VersionDots } from './ui/VersionDots';
 
 // Byline dialog: the latest result in one glance, the failing test and its remediation, then
@@ -328,7 +329,11 @@ function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolea
     <CheckRow
       status={test.status === 'APPROVED' ? 'pass' : 'pending'}
       title={test.title}
-      note={test.status === 'APPROVED' ? `rev ${String(test.revision)}` : 'Draft'}
+      note={
+        test.status === 'APPROVED'
+          ? `rev ${String(test.revision)}${test.approvedAt ? `, approved ${dateLabel(test.approvedAt)}` : ''}`
+          : 'Draft'
+      }
     >
       {test.sources && (
         <div className="bk-inline">
@@ -458,6 +463,7 @@ export function PageView() {
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
   /** Whether the dialog is checking the viewed version by itself. */
   const [checking, setChecking] = useState(false);
   /** Manage tests: open when the person opens it; by default only when there are no tests. */
@@ -718,6 +724,16 @@ export function PageView() {
                   load();
                 }}
               />
+            ) : suggesting ? (
+              <PageSuggestions
+                onClose={() => {
+                  setSuggesting(false);
+                }}
+                onSaved={() => {
+                  setSuggesting(false);
+                  load();
+                }}
+              />
             ) : (
               <div className="bk-actions">
                 <button
@@ -727,6 +743,15 @@ export function PageView() {
                   }}
                 >
                   Write a test
+                </button>
+                <button
+                  type="button"
+                  className="bk-button--subtle"
+                  onClick={() => {
+                    setSuggesting(true);
+                  }}
+                >
+                  Suggest tests from this page
                 </button>
               </div>
             ))}

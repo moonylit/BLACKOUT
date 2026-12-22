@@ -65,7 +65,14 @@ const pageLink = (pageId: string) => () => {
   void router.open(`/wiki/pages/viewpage.action?pageId=${pageId}`);
 };
 
-function RunbookChoice({ value, onChange }: { value: string; onChange: (page: string) => void }) {
+interface ChoiceProps {
+  readonly value: string;
+  readonly onChange: (page: string) => void;
+  /** Confluence pages the incident links to, offered first. */
+  readonly linked?: readonly { readonly pageId: string; readonly title: string }[] | undefined;
+}
+
+function RunbookChoice({ value, onChange, linked = [] }: ChoiceProps) {
   const [runbooks, setRunbooks] = useState<RunbookListItem[]>([]);
   useEffect(() => {
     // Listing is a convenience; a page link always works.
@@ -75,8 +82,10 @@ function RunbookChoice({ value, onChange }: { value: string; onChange: (page: st
         setRunbooks([]);
       });
   }, []);
-  // With only one runbook there is nothing to choose.
-  const only = runbooks.length === 1 ? runbooks[0]?.pageId : undefined;
+  // With only one runbook, and no page linked in the incident, there is nothing to choose.
+  const only = runbooks.length === 1 && linked.length === 0 ? runbooks[0]?.pageId : undefined;
+  const others = runbooks.filter((r) => !linked.some((l) => l.pageId === r.pageId));
+  const listed = [...linked, ...others];
   useEffect(() => {
     if (only && value === '') onChange(only);
   }, [only, value, onChange]);
@@ -84,21 +93,41 @@ function RunbookChoice({ value, onChange }: { value: string; onChange: (page: st
     <fieldset className="bk-choice">
       <legend className="bk-caption">Runbook for the new tests</legend>
       <div className="bk-choice__fields">
-        {runbooks.length > 0 && (
+        {listed.length > 0 && (
           <label className="bk-field">
             Existing runbook
             <select
-              value={runbooks.some((r) => r.pageId === value) ? value : ''}
+              value={listed.some((r) => r.pageId === value) ? value : ''}
               onChange={(e) => {
                 onChange(e.target.value);
               }}
             >
               <option value="">Choose…</option>
-              {runbooks.map((r) => (
-                <option key={r.pageId} value={r.pageId}>
-                  {r.title}
-                </option>
-              ))}
+              {linked.length > 0 && (
+                <optgroup label="Linked in this incident">
+                  {linked.map((r) => (
+                    <option key={r.pageId} value={r.pageId}>
+                      {r.title}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {others.length > 0 &&
+                (linked.length > 0 ? (
+                  <optgroup label="Runbooks with BLACKOUT tests">
+                    {others.map((r) => (
+                      <option key={r.pageId} value={r.pageId}>
+                        {r.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : (
+                  others.map((r) => (
+                    <option key={r.pageId} value={r.pageId}>
+                      {r.title}
+                    </option>
+                  ))
+                ))}
             </select>
           </label>
         )}
@@ -117,6 +146,9 @@ function RunbookChoice({ value, onChange }: { value: string; onChange: (page: st
         <p className="bk-muted bk-flush">
           Choose a runbook to save drafts and see which steps it already covers.
         </p>
+      )}
+      {linked.some((l) => l.pageId === pageIdFrom(value)) && (
+        <p className="bk-muted bk-flush">This page is linked in the incident.</p>
       )}
     </fieldset>
   );
@@ -324,8 +356,9 @@ export function IncidentPanel() {
   );
   const found = useStepPreview(visible, page);
   const pageId = pageIdFrom(page);
-  // The runbook these tests went to before is the likely one again.
-  const usedPage = view?.tests.find((t) => t.status !== 'RETIRED')?.pageId;
+  // The runbook these tests went to before is the likely one again; otherwise a page the
+  // incident links to.
+  const usedPage = view?.tests.find((t) => t.status !== 'RETIRED')?.pageId ?? view?.linkedPages?.[0]?.pageId;
   useEffect(() => {
     if (usedPage) setPage((current) => (current === '' ? usedPage : current));
   }, [usedPage]);
@@ -455,7 +488,7 @@ export function IncidentPanel() {
             <strong>{toReview}</strong> to review, <strong>{drafts}</strong> draft{drafts === 1 ? '' : 's'},{' '}
             <strong>{approved}</strong> approved. Only approved tests run.
           </p>
-          <RunbookChoice value={page} onChange={setPage} />
+          <RunbookChoice value={page} onChange={setPage} linked={view.linkedPages} />
           {toReview > 1 && (
             <div className="bk-actions">
               <button
