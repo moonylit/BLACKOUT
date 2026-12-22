@@ -32,11 +32,7 @@ export const QUIET_BYLINE: BylineProperties = {
  * Drafts on the page that this user could approve: only editors see them, and only drafts whose
  * source incidents they can read (D-019). A count only; no draft text leaves storage.
  */
-export async function draftsToApprove(
-  store: Store,
-  access: PageAccess,
-  pageId: string,
-): Promise<number> {
+export async function draftsToApprove(store: Store, access: PageAccess, pageId: string): Promise<number> {
   if (!(await access.canEdit(pageId))) return 0;
   const drafts = (await store.listTestCases(pageId)).filter(
     (t) => t.status !== 'RETIRED' && t.draft !== undefined,
