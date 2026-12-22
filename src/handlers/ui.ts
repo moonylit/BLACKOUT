@@ -140,7 +140,12 @@ resolver.define('getRunHistory', (request: Request) =>
 
 resolver.define('previewChecks', (request: Request) =>
   handle('previewChecks', () =>
-    previewChecks(authoringDeps.pages, userAccess(identify(request).accountId), request.payload),
+    previewChecks(
+      authoringDeps.pages,
+      userAccess(identify(request).accountId),
+      request.payload,
+      authoringDeps.store,
+    ),
   ),
 );
 

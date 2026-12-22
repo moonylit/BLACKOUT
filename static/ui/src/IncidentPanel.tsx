@@ -154,9 +154,19 @@ function RunbookChoice({ value, onChange, linked = [] }: ChoiceProps) {
   );
 }
 
-/** Whether each step is already in the chosen runbook, on its current version. */
-function useStepPreview(candidates: readonly Candidate[], page: string): ReadonlyMap<string, boolean> | null {
-  const [found, setFound] = useState<ReadonlyMap<string, boolean> | null>(null);
+interface StepPreview {
+  /** The step is in the chosen runbook, on its current version. */
+  readonly found: boolean;
+  /** An approved test on that runbook already checks the same text. */
+  readonly covered: boolean;
+}
+
+/** Whether each step is already in the chosen runbook, and already tested there. */
+function useStepPreview(
+  candidates: readonly Candidate[],
+  page: string,
+): ReadonlyMap<string, StepPreview> | null {
+  const [found, setFound] = useState<ReadonlyMap<string, StepPreview> | null>(null);
   useEffect(() => {
     setFound(null);
     if (!pageIdFrom(page) || candidates.length === 0) return undefined;
@@ -168,7 +178,17 @@ function useStepPreview(candidates: readonly Candidate[], page: string): Readonl
       call<ChecksPreview | null>('previewChecks', { page, assertions: built.assertions })
         .then((preview) => {
           if (cancelled || !preview) return;
-          setFound(new Map(shown.map((c, i) => [c.id, preview.checks[i]?.outcome === 'PASS'])));
+          setFound(
+            new Map(
+              shown.map((c, i) => [
+                c.id,
+                {
+                  found: preview.checks[i]?.outcome === 'PASS',
+                  covered: preview.checks[i]?.covered === true,
+                },
+              ]),
+            ),
+          );
         })
         .catch(() => undefined);
     }, PREVIEW_DELAY_MS);
@@ -367,8 +387,10 @@ export function IncidentPanel() {
       (view?.savedSteps ?? []).map((s) => [s.id, s.status] as const),
     );
     for (const id of savedIds) if (!statuses.has(id)) statuses.set(id, 'DRAFT');
+    // A step an approved test on the chosen runbook already checks is not offered again.
+    for (const [id, step] of found ?? []) if (step.covered) statuses.set(id, 'APPROVED');
     return statuses;
-  }, [view, savedIds]);
+  }, [view, savedIds, found]);
 
   if (!view) {
     return (
@@ -512,7 +534,7 @@ export function IncidentPanel() {
               <ReviewCard
                 key={c.id}
                 candidate={c}
-                found={found?.get(c.id)}
+                found={found?.get(c.id)?.found}
                 canSave={pageId !== undefined}
                 saved={savedAs.get(c.id)}
                 selected={selected.has(c.id)}

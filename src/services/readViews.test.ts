@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
+import { DEMO_INCIDENTS } from '../demo/incidents';
 import { PAYMENTS_TESTS, PAYMENTS_VERSIONS } from '../demo/paymentsRunbook';
+import { extractCandidates } from './extraction';
 import { approveTest, createDraft, retireTest, reviseTest, type AuthoringDeps } from './authoring';
 import { bylineProperties, QUIET_BYLINE } from './byline';
 import { ServiceError } from './errors';
@@ -121,6 +123,37 @@ describe('previewChecks', () => {
     });
     expect(JSON.stringify(preview)).not.toContain('payment queue');
     expect(store.runs.size).toBe(before);
+  });
+});
+
+describe('previewChecks with the approved tests', () => {
+  test('marks incident steps an approved test already checks, and only those', async () => {
+    const { store, pages } = await approved();
+    const demo = DEMO_INCIDENTS[0];
+    if (!demo) throw new Error('no demo incident');
+    const candidates = extractCandidates({
+      description: demo.description,
+      comments: demo.comments.map((body, i) => ({ id: String(500 + i), body })),
+    });
+    const assertions = candidates.map((c, i) => ({ ...c.proposal, id: `s${String(i)}` }));
+    const preview = await previewChecks(pages, fakeAccess('alice'), { page: PAGE, assertions }, store);
+    const marks = candidates.map((c, i) => [c.excerpt.slice(0, 40), preview?.checks[i]?.covered]);
+    // The drain step has an approved test; the restart command has none; the comment's wording
+    // is not on the page, so it stays offered (the walkthrough's Not this step card).
+    expect(marks).toEqual([
+      [expect.stringMatching(/^Drain the payment queue/), true],
+      [expect.stringContaining('kubectl rollout restart'), false],
+      [expect.stringMatching(/^Recovery: we drained the payment queue/), false],
+    ]);
+  });
+
+  test('without the store, nothing is marked', async () => {
+    const { pages } = await approved();
+    const preview = await previewChecks(pages, fakeAccess('alice'), {
+      page: PAGE,
+      assertions: drainTest.assertions,
+    });
+    expect(preview?.checks[0]).not.toHaveProperty('covered');
   });
 });
 

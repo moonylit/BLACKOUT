@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { FakePages, MemoryStore, fakeAccess, fakeClock, fakeIds } from '../../test/fakes/memoryStore';
-import { PAYMENTS_VERSIONS, RESTART_COMMAND } from '../demo/paymentsRunbook';
+import { PAYMENTS_TESTS, PAYMENTS_VERSIONS, RESTART_COMMAND } from '../demo/paymentsRunbook';
 import { doc, h, li, ol, p } from '../domain/adfNodes';
 import { approveTest, createDraft, type AuthoringDeps } from './authoring';
 import { ServiceError } from './errors';
@@ -73,6 +73,22 @@ describe('suggestPageTests', () => {
       procedure: 'The runbook tells the responder to promote the replica.',
       assertions: [{ id: 'step', kind: 'action', phrase: 'Promote the replica', aliases: [] }],
     });
+  });
+
+  test('a step an approved test checks another way counts as covered', async () => {
+    const { deps, pages } = setup();
+    const alice = fakeAccess('alice');
+    // The retry step is approved as a config value; the page suggests it as an action.
+    const retry = PAYMENTS_TESTS.find((t) => t.testId === 'tc-retry');
+    if (!retry) throw new Error('no retry test');
+    const { testId } = await createDraft(deps, alice, PAGE, {
+      title: retry.title,
+      procedure: retry.procedure,
+      assertions: retry.assertions,
+    });
+    await approveTest(deps, alice, { testId, publishToPageAudience: true });
+    const steps = (await suggestPageTests(deps, alice, pages, PAGE)).steps;
+    expect(steps.filter((s) => s.covered).map((s) => s.test.title)).toEqual(['Set PAYMENT_RETRY_LIMIT=3']);
   });
 
   test('a suggestion saves as a valid draft', async () => {
