@@ -1,8 +1,33 @@
 # Install BLACKOUT and test a runbook
 
-Follow a fictional incident from Jira to Confluence, remove a recovery step and watch BLACKOUT detect the regression. Allow about 15 minutes. Use a test project and a Confluence space where you can safely edit a fictional runbook. The example command is text for the runbook. Do not execute it.
+There are two ways to try BLACKOUT. Both need the app installed first ([section 2](#2-install)).
+
+- **[Try it in 5 minutes](#try-it-in-5-minutes):** one small runbook, tests suggested from the page, a break and its Jira ticket.
+- **The full guide, about 15 minutes ([sections 1 to 9](#1-before-you-start)):** starts from a resolved Jira incident, as teams normally would, and covers recovery, alerts and Rovo.
+
+Use a test project and a Confluence space where you can safely edit a fictional runbook. The example commands are text for the runbook. Do not execute them.
 
 ---
+
+## Try it in 5 minutes
+
+1. [Install BLACKOUT](#2-install) with Jira ticked, and give it the **Viewer** role in one Confluence space (section 2, step 3).
+2. In that space, create a **page** (not a live doc) named *Quick test runbook*, paste this text and publish:
+
+   ```text
+   ## Recovery procedure
+
+   1. Drain the payment queue.
+   2. Restart the payments service.
+   3. Confirm that new payments go through.
+   ```
+
+3. Under the title, click **BLACKOUT**, then **Suggest tests from this page**. It finds the three steps. Click **Save 3 as drafts**.
+4. Click **Review them**, tick the confirmation and click **Approve all 3**. The dialog shows **3/3 passing**.
+5. Edit the page, delete step 1 and publish. Click the BLACKOUT label again. The dialog checks the new version by itself and shows **2/3 passing**, **Broke in v2** and the exact step that is missing.
+6. In the same dialog, click **Create remediation ticket**, enter a Jira project key, tick the sharing confirmation and click **Create remediation ticket** again. The ticket says what to put back.
+
+In daily use, tests normally come from resolved Jira incidents: BLACKOUT reads the recovery steps that worked and suggests a test for each one. The full guide below shows that.
 
 ## 1. Before you start
 
@@ -30,7 +55,7 @@ BLACKOUT requests the following scopes. `storage:app`, `read:page:confluence`, `
 
 1. [Open the BLACKOUT installer](https://developer.atlassian.com/console/install/83928662-3151-4435-abdf-b4048e98be77?signature=AYABeIKgCkpjITWIDHOdwRoPzEQAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBF%2BZf3KsvDnjEy2dkfldCagAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDHgfgnFGJ6OTf0QY%2FQIBEIA718Hf8GYA5ifMeyF4t3zoTnpVWtH9Re1%2FKU6wrD8WhushXWOinIsjvwZ62b851xgADHq6PwZQngtkOzkAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEKQqC%2ByQrz%2FkJ4nQAPV9KEAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwj1YKrqgWx3d77%2BLAgEQgDtO87lJVEmHAdrNv%2FYl3v7d0SQbOYJwwf5NfAzKg4nwAPzY2q3Jhs4jr8gXTHZoORKxkQ95xG9eNXscXgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQF5CkKzuq7BuVAtoCppP9sAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzSywD%2FgYkIilE8omgCARCAO7IFteCczmhkw%2Bn9o8nHXgJXfgdQlZoSdVhLPylQNq%2FQFP3FTxOb3GynTho0blE1rJWG0Qfb0I3u%2BMonAgAAAAAMAAAQAAAAAAAAAAAAAAAAAC%2FnZ1toicG7cr9Ls1GOM4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLjuWeR4Re9flRAOvmFD3c%2BOAyJfHs1vqqA0VrdGdLYQysZ61aURqWl7Mbt%2BIrm%2BQGGNmzsX9iW0Coh7QrvzQoQ6A8%3D&product=confluence&product=jira), select **Get app** and choose your site.
 2. On the installer screen, **tick Jira as well as Confluence**. Jira is unticked by default. Confluence is required, and Jira is needed for the incident, remediation and alert steps in this walkthrough. Then review the permissions and install.
-3. **Give the app read access to the runbook space.** Go to *Space settings → Permissions → Apps* and give **BLACKOUT** the **Viewer** role. Background runs read the page as the app. Without this role the runbook cannot be read, and its tests do not run; the byline dialog then shows these steps.
+3. **Give the app read access to the runbook space.** Go to *Space settings → Users*, click **Add people and agents**, search for **BLACKOUT**, choose the **Viewer** role and click **Add**, then **Save**. Background runs read the page as the app. Without this role the runbook cannot be read, and its tests do not run; the byline dialog then shows these steps.
 
 ## 3. Prepare a resolved incident
 
