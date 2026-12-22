@@ -2,7 +2,7 @@
 
 There are two ways to try BLACKOUT. Both need the app installed first ([section 2](#2-install)).
 
-- **[Try it in 5 minutes](#try-it-in-5-minutes)** after installing: one small runbook, tests suggested from the page, a break and its Jira ticket.
+- **[Try it in 5 minutes](#try-it-in-5-minutes)** after installing: one small runbook, tests suggested from the page, a break, its Jira ticket and, if the site has Rovo, one question to the BLACKOUT agent.
 - **The full guide, about 15 minutes ([sections 1 to 9](#1-before-you-start)):** starts from a resolved Jira incident, as teams normally would, and covers recovery, alerts and Rovo.
 
 Use a test project and a Confluence space where you can safely edit a fictional runbook. The example commands are text for the runbook. Do not execute them.
@@ -26,8 +26,9 @@ Use a test project and a Confluence space where you can safely edit a fictional 
 4. Under **Approve all 3 drafts**, tick the confirmation and click **Approve all 3**. The dialog shows **3/3 passing**.
 5. Edit the page, delete step 1 and publish. Click the BLACKOUT label again (it may read **Tests pending**). The dialog checks the new version by itself and shows **2/3 passing**, **Broke in v2** and the exact step that is missing.
 6. In the same dialog, click **Create remediation ticket**, enter the key of any Jira project where you can create issues, tick the sharing confirmation and click **Create remediation ticket** again. The Jira ticket says which step to put back.
+7. **If the site has Rovo:** in the same dialog, click **Ask Rovo**. The BLACKOUT agent opens and explains the results. Then ask it *"What broke in this runbook, and how do I fix it?"*: it names the page version that broke the test and the exact text to put back. Without Rovo, the button gives you the question to copy instead, and steps 1 to 6 still work.
 
-In daily use, tests normally come from resolved Jira incidents: BLACKOUT reads the recovery steps that worked and suggests a test for each one. The full guide below shows that, along with recovery, alerts and the Rovo agent.
+In daily use, tests normally come from resolved Jira incidents: BLACKOUT reads the recovery steps that worked and suggests a test for each one. The full guide below shows that, along with recovery, alerts and proposing tests with Rovo.
 
 ## 1. Before you start
 
