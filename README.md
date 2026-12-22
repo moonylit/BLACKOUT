@@ -10,6 +10,8 @@
 BLACKOUT turns the recovery steps in resolved Jira incidents into approved tests for Confluence runbooks, and tells you when an edit breaks one.
 </p>
 
+<p align="center"><a href="https://youtu.be/lEqKfrtLyew"><b>Watch the demo (4 min)</b></a></p>
+
 <p align="center">
   <img src="docs/assets/badges/production.svg" height="24" alt="Production 3.1.0">
   <img src="docs/assets/badges/tests.svg" height="24" alt="585 application tests passing">

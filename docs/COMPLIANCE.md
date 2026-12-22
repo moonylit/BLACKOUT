@@ -31,7 +31,7 @@ Five equally weighted criteria; technical implementation is the first tie-breake
 | --- | --- | --- |
 | Working installation link | Production deploy, distribution set to **Sharing** (Forge docs) | Production 3.1.0 sharing enabled. [Installation guide](JUDGE-WALKTHROUGH.md) verified to site selection. |
 | Configuration instructions for judges | Install with Jira ticked as well as Confluence (Jira is unticked by default), then follow the walkthrough in a test project and space | [Public judge walkthrough](JUDGE-WALKTHROUGH.md) |
-| Demo video, public on YouTube, under 5 minutes | Live demo of the walkthrough | Not yet published |
+| Demo video, public on YouTube, under 5 minutes | Live demo of the walkthrough | [Public on YouTube](https://youtu.be/lEqKfrtLyew), 3:59 |
 
 ## Platform and cost
 | Item | Status |
@@ -45,7 +45,7 @@ Five equally weighted criteria; technical implementation is the first tie-breake
 ## Before submitting
 - ☐ Install link tested from an account that is not an app contributor.
 - ☐ Configuration instructions tested on a clean site.
-- ☐ Video public on YouTube and under 5 minutes.
+- ☑ Video public on YouTube and under 5 minutes (3:59).
 - ☑ Image and logo sources and terms recorded in [ASSET-ATTRIBUTION.md](ASSET-ATTRIBUTION.md).
 - ☐ npm dependency licences (Atlaskit and others) listed and checked for compatibility.
 - ☑ AI-tool use disclosed in the README.
