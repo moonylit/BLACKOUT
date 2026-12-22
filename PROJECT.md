@@ -20,7 +20,7 @@ It is continuous integration for operational documentation.
 
 ## 3. Differentiation
 
-Existing Codegeist entries cover incident simulations, readiness scores, incident search, remediation tasks and AI assistants (for example *Incident Rehearsal* and *Been Here Before*). BLACKOUT leads with:
+Other incident and runbook tools cover incident simulations, readiness scores, incident search, remediation tasks and AI assistants. BLACKOUT leads with:
 
 1. Reusable tests derived from real historical incidents, each traceable to its source.
 2. Human-approved, structured recovery assertions (not keyword search, not AI opinion).

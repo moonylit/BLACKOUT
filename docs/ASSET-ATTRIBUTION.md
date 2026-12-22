@@ -4,7 +4,7 @@ Every image in this README is stored in this repository. No image is loaded from
 
 ## Original BLACKOUT assets
 
-Created for BLACKOUT. No licence has been chosen for the project, so these assets are covered by the same "all rights reserved" position as the rest of the repository until a licence is added.
+Created for BLACKOUT. Like the rest of the repository, they are © 2026 Mohammad Ayaan, all rights reserved.
 
 | Asset | Files |
 |---|---|

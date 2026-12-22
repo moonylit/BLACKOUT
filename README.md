@@ -43,8 +43,8 @@ When an edit removes a required step, BLACKOUT shows what changed and tracks the
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/BLACKOUT-development-02-active-regression-timeline.jpg" width="100%" alt="Removing the queue drain step leaves five of eight checks passing on version 14.">
-  <br><sub>Payments Recovery Runbook · 5/8 passing · Development capture</sub>
+  <img src="docs/assets/screenshots/BLACKOUT-01-byline-regression.jpg" width="100%" alt="The byline dialog shows a verified regression that broke in version 2.">
+  <br><sub>Checkout recovery runbook · 2/3 passing · Development capture</sub>
 </p>
 
 ## How BLACKOUT works
@@ -69,34 +69,34 @@ A team learns to drain the payment queue before restarting a service. Months lat
 
 ## What you see in Jira and Confluence
 
-[Development captures](docs/SCREENSHOT-GUIDE.md) from a fictional payments incident.
+[Development captures](docs/SCREENSHOT-GUIDE.md) from a fictional checkout incident.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/BLACKOUT-development-05-jira-selected-runbook.jpg" width="100%" alt="The Jira panel shows procedures from BLK-2 with Payments Recovery Runbook selected.">
+      <img src="docs/assets/screenshots/BLACKOUT-02-jira-recovery-steps.jpg" width="100%" alt="The Jira panel shows recovery steps from BLK-9 with their evidence.">
       <p><b>Jira recovery steps</b></p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/BLACKOUT-development-01-passing-baseline.jpg" width="100%" alt="Eight approved checks pass on version 13.">
-      <p><b>Baseline · 8/8</b></p>
+      <img src="docs/assets/screenshots/BLACKOUT-03-runbooks-overview.jpg" width="100%" alt="The overview lists runbooks, their status and pages without tests.">
+      <p><b>Runbooks overview</b></p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/BLACKOUT-development-03-regression-details.jpg" width="100%" alt="Three regression cards show which requirements the edit broke.">
-      <p><b>Three verified regressions</b></p>
+      <img src="docs/assets/screenshots/BLACKOUT-04-remediation-ticket.jpg" width="100%" alt="Remediation ticket BLK-10 names the failed requirement and the fix.">
+      <p><b>Remediation ticket</b></p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/BLACKOUT-development-06-restored-recovery.jpg" width="100%" alt="Restoring the step brings version 15 back to eight passing checks and records three recoveries.">
-      <p><b>Recovery · 8/8</b></p>
+      <img src="docs/assets/screenshots/BLACKOUT-05-recovered-report.jpg" width="100%" alt="Version 3 passes all three tests and BLK-10 is resolved.">
+      <p><b>Recovery · 3/3</b></p>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/assets/screenshots/BLACKOUT-development-04-native-rovo-correction.jpg" width="80%" alt="Rovo identifies the missing step and recommends draining the queue before restarting.">
+  <img src="docs/assets/screenshots/BLACKOUT-06-rovo-fix.jpg" width="80%" alt="Rovo names the version that broke the test and the text to put back.">
   <br>
-  <sub>Rovo recommends restoring the queue drain before the restart.</sub>
+  <sub>Rovo names the breaking version and the text to put back.</sub>
 </p>
 
 ## Finding what is not yet protected
@@ -215,11 +215,11 @@ Production **3.1.0** is eligible for **Runs on Atlassian**. The [585 application
 
 BLACKOUT is an independent project built on Atlassian Forge. It is not affiliated with, endorsed by or certified by Atlassian. Atlassian, Jira, Confluence, Rovo and Forge are trademarks of Atlassian. Product marks in this README are neutral labelled icons, not Atlassian logos. Third-party technology logos are used to identify the software BLACKOUT is built with, and their sources and terms are listed in [`docs/ASSET-ATTRIBUTION.md`](docs/ASSET-ATTRIBUTION.md).
 
-The payments incidents, runbook and figures used in demonstrations are fictional.
+The incidents, runbooks and figures used in demonstrations are fictional.
 
 Mohammad Ayaan used AI assistance for implementation, testing and documentation.
 
-**Licence.** No licence has been selected yet. Until a `LICENSE` file is added, all rights are reserved.
+**Licence.** © 2026 Mohammad Ayaan. All rights reserved.
 
 ## Developer
 
