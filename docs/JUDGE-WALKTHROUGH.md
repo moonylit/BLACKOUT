@@ -2,7 +2,7 @@
 
 There are two ways to try BLACKOUT. Both need the app installed first ([section 2](#2-install)).
 
-- **[Try it in 5 minutes](#try-it-in-5-minutes):** one small runbook, tests suggested from the page, a break and its Jira ticket.
+- **[Try it in 5 minutes](#try-it-in-5-minutes)** after installing: one small runbook, tests suggested from the page, a break and its Jira ticket.
 - **The full guide, about 15 minutes ([sections 1 to 9](#1-before-you-start)):** starts from a resolved Jira incident, as teams normally would, and covers recovery, alerts and Rovo.
 
 Use a test project and a Confluence space where you can safely edit a fictional runbook. The example commands are text for the runbook. Do not execute them.
@@ -12,7 +12,7 @@ Use a test project and a Confluence space where you can safely edit a fictional 
 ## Try it in 5 minutes
 
 1. [Install BLACKOUT](#2-install) with Jira ticked, and give it the **Viewer** role in one Confluence space (section 2, step 3).
-2. In that space, create a **page** (not a live doc) named *Quick test runbook*, paste this text and publish:
+2. In that space, create a **page** (not a live doc) named *Quick test runbook*, paste or type this text and publish. It should show as a heading and a numbered list:
 
    ```text
    ## Recovery procedure
@@ -23,11 +23,11 @@ Use a test project and a Confluence space where you can safely edit a fictional 
    ```
 
 3. Under the title, click **BLACKOUT**, then **Suggest tests from this page**. It finds the three steps. Click **Save 3 as drafts**.
-4. Click **Review them**, tick the confirmation and click **Approve all 3**. The dialog shows **3/3 passing**.
-5. Edit the page, delete step 1 and publish. Click the BLACKOUT label again. The dialog checks the new version by itself and shows **2/3 passing**, **Broke in v2** and the exact step that is missing.
-6. In the same dialog, click **Create remediation ticket**, enter a Jira project key, tick the sharing confirmation and click **Create remediation ticket** again. The ticket says what to put back.
+4. Under **Approve all 3 drafts**, tick the confirmation and click **Approve all 3**. The dialog shows **3/3 passing**.
+5. Edit the page, delete step 1 and publish. Click the BLACKOUT label again (it may read **Tests pending**). The dialog checks the new version by itself and shows **2/3 passing**, **Broke in v2** and the exact step that is missing.
+6. In the same dialog, click **Create remediation ticket**, enter the key of any Jira project where you can create issues, tick the sharing confirmation and click **Create remediation ticket** again. The Jira ticket says which step to put back.
 
-In daily use, tests normally come from resolved Jira incidents: BLACKOUT reads the recovery steps that worked and suggests a test for each one. The full guide below shows that.
+In daily use, tests normally come from resolved Jira incidents: BLACKOUT reads the recovery steps that worked and suggests a test for each one. The full guide below shows that, along with recovery, alerts and the Rovo agent.
 
 ## 1. Before you start
 
@@ -106,7 +106,7 @@ Publish. The byline under the title shows a quiet **BLACKOUT** label, because th
 
 ## 5. Turn an incident into tests
 
-Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. The **BLACKOUT** panel, *Recovery steps from this incident*, shows three cards, each with its evidence and a **Preview** of whether the runbook contains it.
+Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. If the BLACKOUT panel is not on the issue yet, click the apps button next to the issue title (**View app actions**) and choose **BLACKOUT**. The **BLACKOUT** panel, *Recovery steps from this incident*, shows three cards, each with its evidence and a **Preview** of whether the runbook contains it.
 
 1. Paste the **Payments recovery runbook** link into **Or a Confluence page link or ID**, or select it if already listed. With only one runbook, or after a first save, it is chosen for you.
 2. **Drain card:** the proposed check is the instruction alone, *Drain the payment queue*, without the explanation after it. Click **Save draft**. Optionally, click **Edit** first and add `flush the payment queue` under **Aliases (comma separated)**.
@@ -128,13 +128,13 @@ Alternatives: **Propose with Rovo**, or ask the BLACKOUT agent *"Analyze this in
 3. Tick **"Publish this test's title, procedure and checks to everyone who can view this page"**, and the second confirmation for content derived from the incident.
 4. Click **Approve** on each draft, or use **Approve all 2** with the same two confirmations once.
 
-The suite runs, and the byline shows **Tests 2/2**. Under **Manage tests**, each approved test shows its revision and the date it was approved (for example *rev 1, approved 21 Dec 2026*). Who approved it is not shown.
+The suite runs and the dialog shows **2/2 passing**. After a page reload, the byline shows **Tests 2/2**. Under **Manage tests**, each approved test shows its revision and the date it was approved (for example *rev 1, approved 21 Dec 2026*). Who approved it is not shown.
 
 ## 7. Detect a regression
 
 1. Edit the runbook, **delete step 1** ("Drain the payment queue…") and publish.
 2. Open the byline. When the version you are viewing has no result yet, the dialog checks it at once and updates by itself (**Checking…**); there is no need to wait for the page event or press **Run now**.
-3. Expected: the drain test **FAILS** (reason *not found*) as a **verified regression**. A red badge at the top of its card reads **Broke in vN** with the time BLACKOUT found it. The restart test still **PASSES**, and the byline shows **Tests 1/2**.
+3. Expected: the drain test **FAILS** (reason *not found*) as a **verified regression**. A red badge at the top of its card reads **Broke in vN** with the time BLACKOUT found it. The restart test still **PASSES**: the dialog shows **1/2 passing** and, after a page reload, the byline shows **Tests 1/2**.
 4. Under the failing test, **Text in vN, the last version where this test passed** shows the deleted step exactly as it was, marked **Missing now**, read live from the page history. Click **Copy text**, **Compare versions** (Confluence's own comparison) or **Edit page**. BLACKOUT never edits the page itself.
 5. Click **Open full report** for the full-page view, or open *Apps → BLACKOUT*: the summary bar counts passing and failing runbooks, and **Failing** filters the table. In the report's **Version history**, select a version and click **See what changed in vN** for Confluence's comparison with the version before it.
 
@@ -152,8 +152,8 @@ The suite runs, and the byline shows **Tests 2/2**. Under **Manage tests**, each
 Restore step 1, publish and open the byline; the dialog checks the new version by itself. If you added the alias in step 5, you can instead add *"Flush the payment queue first."* as a new step 1.
 
 Expected:
-- The drain test is **FIXED** and the byline returns to **Tests 2/2**.
-- The remediation shows **"Resolved in BLACKOUT: the test passes again on page version N"**. BLACKOUT leaves the Jira ticket open for its owner to close; it never closes tickets.
+- The dialog shows **2/2 passing**, and the byline returns to **Tests 2/2** after a page reload.
+- **Open full report** lists the drain test under **Recovered** (**Recovered in vN**) and marks the ticket **Resolved** in the version history. BLACKOUT leaves the Jira ticket open for its owner to close; it never closes tickets.
 
 ## 10. Try other wording (optional)
 
