@@ -19,6 +19,8 @@ export function PageSuggestions({ onSaved, onClose }: Props) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  /** Steps saved by an earlier attempt that then failed part-way; never saved twice. */
+  const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     call<Suggestions>('suggestPageTests')
@@ -35,16 +37,17 @@ export function PageSuggestions({ onSaved, onClose }: Props) {
     if (!result) return;
     setSaving(true);
     setSaveError(null);
-    let saved = 0;
+    const done = new Set(savedIds);
     try {
-      for (const step of result.steps.filter((s) => chosen.has(s.id))) {
+      for (const step of result.steps.filter((s) => chosen.has(s.id) && !done.has(s.id))) {
         await call('createTest', { ...step.test, severity: 'HIGH' });
-        saved += 1;
+        done.add(step.id);
       }
       onSaved();
     } catch (e) {
-      setSaveError(`${saved > 0 ? `${String(saved)} saved, then: ` : ''}${messageOf(e)}`);
-      if (saved > 0) onSaved();
+      // Keep the panel open so the error is read; the saved drafts appear when it closes.
+      setSavedIds(done);
+      setSaveError(`${done.size > 0 ? `${String(done.size)} saved, then: ` : ''}${messageOf(e)}`);
     } finally {
       setSaving(false);
     }
@@ -59,6 +62,7 @@ export function PageSuggestions({ onSaved, onClose }: Props) {
     });
   };
 
+  const remaining = [...chosen].filter((id) => !savedIds.has(id)).length;
   return (
     <section className="bk-form bk-form--inset" aria-labelledby="bk-suggest">
       <h3 id="bk-suggest" className="bk-caption">
@@ -90,6 +94,8 @@ export function PageSuggestions({ onSaved, onClose }: Props) {
                 <div className="bk-check__head">
                   {s.covered ? (
                     <StatusLight status="pass" label="Already tested" />
+                  ) : savedIds.has(s.id) ? (
+                    <StatusLight status="pending" label="Saved as draft" />
                   ) : (
                     <label className="bk-confirm">
                       <input
@@ -117,11 +123,16 @@ export function PageSuggestions({ onSaved, onClose }: Props) {
       )}
       <div className="bk-actions">
         {result && result.steps.length > 0 && (
-          <button type="button" disabled={saving || chosen.size === 0} onClick={() => void save()}>
-            {saving ? 'Saving…' : `Save ${String(chosen.size)} as draft${chosen.size === 1 ? '' : 's'}`}
+          <button type="button" disabled={saving || remaining === 0} onClick={() => void save()}>
+            {saving ? 'Saving…' : `Save ${String(remaining)} as draft${remaining === 1 ? '' : 's'}`}
           </button>
         )}
-        <button type="button" className="bk-button--subtle" onClick={onClose} disabled={saving}>
+        <button
+          type="button"
+          className="bk-button--subtle"
+          onClick={savedIds.size > 0 ? onSaved : onClose}
+          disabled={saving}
+        >
           Close
         </button>
       </div>
