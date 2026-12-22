@@ -20,7 +20,7 @@ flowchart LR
         Q[["Queue page-runs<br/>one run at a time per page"]]
         ENGINE["Deterministic evaluator<br/>pure TypeScript"]
         REPORT["Regression report<br/>PASS · FAIL · REVIEW_REQUIRED"]
-        REM["Jira remediation<br/>one ticket, created by a person"]
+        REM["Jira remediation<br/>one ticket per regression"]
         REC["Recovery<br/>test fixed · remediation resolved"]
         ROVO_E["Rovo explains<br/>AI · reports actions only"]
         EDIT --> EVENT --> Q --> ENGINE --> REPORT --> REM --> REC

@@ -14,7 +14,7 @@ When an edit removes a required step, BLACKOUT shows what changed and tracks the
 </p>
 
 <p align="center">
-  <img src="docs/assets/badges/production.svg" height="24" alt="Production 3.0.0">
+  <img src="docs/assets/badges/production.svg" height="24" alt="Production 3.1.0">
   <img src="docs/assets/badges/tests.svg" height="24" alt="585 application tests passing">
   <img src="docs/assets/badges/runs-on-atlassian.svg" height="24" alt="Runs on Atlassian: eligible">
   <img src="docs/assets/badges/runtime.svg" height="24" alt="Runtime: Forge, nodejs24.x">
@@ -144,7 +144,7 @@ flowchart LR
         Q[["Queue page-runs<br/>one run at a time per page"]]
         ENGINE["Deterministic evaluator<br/>pure TypeScript"]
         REPORT["Regression report<br/>PASS · FAIL · REVIEW_REQUIRED"]
-        REM["Jira remediation<br/>one ticket, created by a person"]
+        REM["Jira remediation<br/>one ticket per regression"]
         REC["Recovery<br/>test fixed · remediation resolved"]
         ROVO_E["Rovo explains<br/>AI · reports actions only"]
         EDIT --> EVENT --> Q --> ENGINE --> REPORT --> REM --> REC
@@ -189,7 +189,7 @@ TypeScript in strict mode across backend and UI. Every resolver payload, event, 
 - **Data minimisation.** BLACKOUT retains approved procedures and checks, source references, evaluation results and account-linked activity. It does not store entire pages or incidents. See the [privacy process](ARCHITECTURE.md#51-privacy-processing-d-034) for reporting and historical redaction limits.
 - **Bounded work.** A termination suite runs pathological pages in a worker that is stopped after five seconds.
 
-Production **3.0.0** is eligible for **Runs on Atlassian**. The [585 application tests](TESTING.md) include golden cases, adversarial inputs and termination checks.
+Production **3.1.0** is eligible for **Runs on Atlassian**. The [585 application tests](TESTING.md) include golden cases, adversarial inputs and termination checks.
 
 ## Install
 
@@ -207,7 +207,7 @@ Production **3.0.0** is eligible for **Runs on Atlassian**. The [585 application
 - **Unread content.** Include and excerpt macros are not expanded. Content that cannot be read in scope returns `REVIEW_REQUIRED`.
 - **Limits.** 100 approved tests per page and 10 checks per test. Regression attribution reads at most 10 versions.
 - **Timing.** Page events can arrive minutes late. Opening the byline checks the version you are viewing at once; **Run now** checks it again on request.
-- **Manual remediation.** Tickets are created by a person, and BLACKOUT never closes Jira tickets.
+- **Remediation tickets.** A person creates the ticket, or BLACKOUT opens it as the app when break alerts are on for that runbook (one ticket per regression). BLACKOUT never closes Jira tickets.
 - **Rovo.** The agent needs Rovo on the site, and Rovo usage is billed to the customer's organisation.
 - **Privacy.** Historical text redaction requires a verified request. Custom reporting periods and coordination across installations remain unconfirmed. See the [privacy policy](https://moonylit.github.io/BLACKOUT/privacy/).
 
