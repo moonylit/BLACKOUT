@@ -5,7 +5,7 @@ import { EmptyState, Skeleton } from './ui/EmptyState';
 import { EvidenceQuote } from './ui/EvidenceQuote';
 import { StatusLight } from './ui/StatusLight';
 
-// Tests suggested from this runbook page's own steps (D-038). The editor picks steps and saves
+// Tests suggested from this runbook page's own steps (D-040). The editor picks steps and saves
 // them as drafts; each draft is approved with the usual confirmations before it runs.
 
 interface Props {

@@ -153,7 +153,7 @@ const inPageRecovery: RecoveryRule = (block) =>
 const inNumberedList: RecoveryRule = (block) => block.kind === 'listItem' && block.listOrdinal !== undefined;
 
 /**
- * Steps of a runbook page (D-038), read with the incident step reader: the blocks under its
+ * Steps of a runbook page (D-040), read with the incident step reader: the blocks under its
  * recovery-style sections, or its numbered steps when it has no such section. Pure; duplicates
  * removed. The page's own text is the evidence, so nothing here is stored.
  */

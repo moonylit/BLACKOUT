@@ -169,7 +169,7 @@ export interface TestView {
   readonly draft?: Pick<Draft, 'procedure' | 'assertions' | 'createdAt'> & { readonly sourceCount: number };
   /** Keys of the source incidents the user can browse; incidents they cannot see are left out. */
   readonly sources?: readonly string[];
-  /** When the running revision was approved. Who approved it is not shown (privacy, D-038). */
+  /** When the running revision was approved. Who approved it is not shown (privacy, D-040). */
   readonly approvedAt?: string;
 }
 
@@ -229,7 +229,7 @@ export interface CoverageGaps {
   readonly truncated: boolean;
 }
 
-/** A test BLACKOUT suggests from a step of the runbook page itself (D-038). */
+/** A test BLACKOUT suggests from a step of the runbook page itself (D-040). */
 export interface PageStepSuggestion {
   readonly id: string;
   /** The step as the page states it now, shown to the editor reading the page. Never stored. */
