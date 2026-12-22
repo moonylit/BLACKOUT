@@ -42,7 +42,7 @@ const RUN_NOTICE: Readonly<Record<string, string>> = {
   SUPERSEDED: 'A newer run already covers this page.',
   SKIPPED: 'Nothing to run: this page has no approved tests, or its content cannot be evaluated.',
   UNAVAILABLE:
-    'BLACKOUT could not read this page. In Space settings, then Permissions, then Apps, give BLACKOUT the Viewer role, then choose Run now.',
+    'BLACKOUT could not read this page. In Space settings, then Users, add BLACKOUT with the Viewer role, then choose Run now.',
 };
 
 /** The project of an issue key such as OPS-2, or empty. */

@@ -213,8 +213,8 @@ export function setupProblem(state: PageState): { title: string; steps: readonly
   return {
     title: 'BLACKOUT cannot read this page, so its tests do not run',
     steps: [
-      'Open Space settings, then Permissions, then Apps.',
-      'Give BLACKOUT the Viewer role in this space.',
+      'Open Space settings, then Users, then Add people and agents.',
+      'Search for BLACKOUT and give it the Viewer role.',
       'Come back here and choose Run now.',
     ],
   };
