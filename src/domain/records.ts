@@ -151,6 +151,8 @@ export const ApproveTestInputSchema = z.object({
 });
 
 export const TestIdInputSchema = z.object({ testId: TestIdSchema });
+/** An edit of a test: a draft's new content, or the next revision of an approved test. */
+export const ReviseTestInputSchema = CreateTestInputSchema.extend({ testId: TestIdSchema });
 
 // ---------- views returned to the UI ----------
 
@@ -169,7 +171,7 @@ export interface TestView {
   readonly draft?: Pick<Draft, 'procedure' | 'assertions' | 'createdAt'> & { readonly sourceCount: number };
   /** Keys of the source incidents the user can browse; incidents they cannot see are left out. */
   readonly sources?: readonly string[];
-  /** When the running revision was approved. Who approved it is not shown (privacy, D-040). */
+  /** When the running revision was approved. Who approved it is not shown (privacy, D-041). */
   readonly approvedAt?: string;
 }
 
@@ -229,7 +231,7 @@ export interface CoverageGaps {
   readonly truncated: boolean;
 }
 
-/** A test BLACKOUT suggests from a step of the runbook page itself (D-040). */
+/** A test BLACKOUT suggests from a step of the runbook page itself (D-041). */
 export interface PageStepSuggestion {
   readonly id: string;
   /** The step as the page states it now, shown to the editor reading the page. Never stored. */
@@ -254,6 +256,8 @@ export interface RunbookListItem {
   readonly title: string;
   readonly status: Runbook['status'];
   readonly health: Health;
+  /** On a runbook without approved tests: drafts this user could approve there, when any. */
+  readonly drafts?: number;
 }
 
 /** One page version in a runbook's history: the latest run of that version, without evidence. */

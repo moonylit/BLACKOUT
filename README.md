@@ -15,7 +15,7 @@ When an edit removes a required step, BLACKOUT shows what changed and tracks the
 
 <p align="center">
   <img src="docs/assets/badges/production.svg" height="24" alt="Production 3.0.0">
-  <img src="docs/assets/badges/tests.svg" height="24" alt="562 application tests passing">
+  <img src="docs/assets/badges/tests.svg" height="24" alt="582 application tests passing">
   <img src="docs/assets/badges/runs-on-atlassian.svg" height="24" alt="Runs on Atlassian: eligible">
   <img src="docs/assets/badges/runtime.svg" height="24" alt="Runtime: Forge, nodejs24.x">
 </p>
@@ -56,7 +56,7 @@ A team learns to drain the payment queue before restarting a service. Months lat
 3. **Approve.** A person with edit permission on the runbook and access to every source incident approves the test and explicitly authorizes publishing it.
 4. **Evaluate.** Each new Confluence page version triggers a Forge event, and the deterministic evaluator returns `PASS`, `FAIL` or `REVIEW_REQUIRED` for every approved test.
 5. **Detect.** A test that passed and now fails is a verified regression, with its last passing version and, where every version in between can be read, the first failing one.
-6. **Remediate.** One click creates one Jira ticket for the regression, as the person who clicked.
+6. **Remediate.** One click creates one Jira ticket for the regression, as the person who clicked. With break alerts on, BLACKOUT opens it by itself as soon as the regression is found, and Jira emails the people who approved and created the test.
 7. **Recover.** When a later version satisfies the requirement again, the test shows as fixed and the remediation is resolved in BLACKOUT.
 
 <p align="center">
@@ -189,7 +189,7 @@ TypeScript in strict mode across backend and UI. Every resolver payload, event, 
 - **Data minimisation.** BLACKOUT retains approved procedures and checks, source references, evaluation results and account-linked activity. It does not store entire pages or incidents. See the [privacy process](ARCHITECTURE.md#51-privacy-processing-d-034) for reporting and historical redaction limits.
 - **Bounded work.** A termination suite runs pathological pages in a worker that is stopped after five seconds.
 
-Production **3.0.0** is eligible for **Runs on Atlassian**. The [562 application tests](TESTING.md) include golden cases, adversarial inputs and termination checks.
+Production **3.0.0** is eligible for **Runs on Atlassian**. The [582 application tests](TESTING.md) include golden cases, adversarial inputs and termination checks.
 
 ## Install
 
@@ -206,7 +206,7 @@ Production **3.0.0** is eligible for **Runs on Atlassian**. The [562 application
 - **Classic pages.** Live docs receive page events but have not been verified in the browser.
 - **Unread content.** Include and excerpt macros are not expanded. Content that cannot be read in scope returns `REVIEW_REQUIRED`.
 - **Limits.** 100 approved tests per page and 10 checks per test. Regression attribution reads at most 10 versions.
-- **Timing.** Page events can arrive minutes late. **Run now** gives the result immediately.
+- **Timing.** Page events can arrive minutes late. Opening the byline checks the version you are viewing at once; **Run now** checks it again on request.
 - **Manual remediation.** Tickets are created by a person, and BLACKOUT never closes Jira tickets.
 - **Rovo.** The agent needs Rovo on the site, and Rovo usage is billed to the customer's organisation.
 - **Privacy.** Historical text redaction requires a verified request. Custom reporting periods and coordination across installations remain unconfirmed. See the [privacy policy](https://moonylit.github.io/BLACKOUT/privacy/).

@@ -17,6 +17,7 @@ const jira: RemediationJira = {
   issueTypeFor: () => Promise.resolve('10001'),
   createIssue: () => Promise.resolve({ id: '20001', key: 'OPS-1' }),
   findByLabel: () => Promise.resolve(undefined),
+  addWatcher: () => Promise.resolve(),
 };
 
 const withSite = (access: PageAccess): PageAccess => ({ ...access, siteUrl: () => Promise.resolve(SITE) });

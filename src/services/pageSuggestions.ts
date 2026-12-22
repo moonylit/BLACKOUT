@@ -6,7 +6,7 @@ import type { PageAccess, PageReader } from './confluence';
 import { isTransientStatus, ServiceError, TransientError } from './errors';
 import { extractPageSteps } from './extraction';
 
-// Tests suggested from the runbook page itself (D-040). The page is read as the signed-in editor,
+// Tests suggested from the runbook page itself (D-041). The page is read as the signed-in editor,
 // so they see suggestions only from text Confluence shows them; nothing is saved until they save
 // a suggestion as a draft, which then goes through the usual approval.
 

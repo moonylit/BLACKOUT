@@ -726,3 +726,9 @@
   padding-left: var(--ds-space-250);
   text-align: left;
 }
+
+/* Break alerts in the byline dialog. */
+.bk-alerts {
+  display: grid;
+  gap: var(--ds-space-100);
+}

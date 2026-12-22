@@ -577,14 +577,14 @@ export const PAGE_SUGGESTIONS: PageSuggestions = {
       id: 'c1a2b3c4d5e6f',
       excerpt: 'Drain the payment queue so no new transactions are accepted.',
       test: {
-        title: 'Drain the payment queue so no new transactions are accepted',
+        title: 'Drain the payment queue',
         procedure:
           'The runbook tells the responder to drain the payment queue so no new transactions are accepted.',
         assertions: [
           {
             id: 'step',
             kind: 'action',
-            phrase: 'Drain the payment queue so no new transactions are accepted',
+            phrase: 'Drain the payment queue',
             aliases: [],
           },
         ],

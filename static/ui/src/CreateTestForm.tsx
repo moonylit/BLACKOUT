@@ -30,18 +30,41 @@ const UNITS = ['INR', 'USD', 'EUR', 'second', 'percent', 'count'].map((u) => [u,
 /** Kinds whose text is typed exactly as the system reads it. */
 const MONO_KINDS: ReadonlySet<Kind> = new Set<Kind>(['command', 'configKey']);
 
+export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM';
+
 export interface TestFields {
   readonly title: string;
+  /** Defaults to HIGH on the server. */
+  readonly severity?: Severity;
   readonly procedure: string;
   readonly assertions: Record<string, unknown>[];
 }
 
+const SEVERITIES = [
+  ['CRITICAL', 'Critical'],
+  ['HIGH', 'High'],
+  ['MEDIUM', 'Medium'],
+] as const;
+
 interface Props {
   readonly onCreated: () => void;
   /** Prefilled values, for example from an incident's recovery steps. Remount to change them. */
-  readonly initial?: { readonly title: string; readonly procedure: string; readonly rows: readonly Row[] };
-  /** Saves the draft; defaults to a manual test on the current page. */
-  readonly save?: (fields: TestFields) => Promise<void>;
+  readonly initial?: {
+    readonly title: string;
+    readonly procedure: string;
+    readonly rows: readonly Row[];
+    readonly severity?: Severity;
+  };
+  /** Saves the draft; defaults to a manual test on the current page. Returns the test it saved. */
+  readonly save?: (fields: TestFields) => Promise<unknown>;
+  /**
+   * Offers to approve the saved draft at once, with the publication confirmation: only for a test
+   * with no source incidents, whose approval needs no second confirmation.
+   */
+  readonly canApprove?: boolean;
+  /** The title and severity were published with an approved revision and cannot change here. */
+  readonly titleLocked?: boolean;
+  readonly submitLabel?: string;
   readonly heading?: string;
   /** The runbook to preview the checks on (page ID or link); no preview without one. */
   readonly previewPage?: string | undefined;
@@ -77,9 +100,14 @@ function usePreview(rows: readonly Row[], page: string | undefined): ChecksPrevi
   return preview;
 }
 
-const saveOnPage = async (fields: TestFields): Promise<void> => {
-  await call('createTest', { ...fields });
-};
+/** The test a save returned, when it says. */
+const savedTestId = (saved: unknown): string | undefined =>
+  typeof saved === 'object' && saved !== null && 'testId' in saved && typeof saved.testId === 'string'
+    ? saved.testId
+    : undefined;
+
+const saveOnPage = (fields: TestFields): Promise<{ testId: string }> =>
+  call<{ testId: string }>('createTest', { ...fields });
 
 interface SelectProps {
   readonly label: string;
@@ -220,8 +248,13 @@ export function CreateTestForm({
   heading,
   previewPage,
   onCancel,
+  canApprove = false,
+  titleLocked = false,
+  submitLabel,
 }: Props) {
   const [title, setTitle] = useState(initial?.title ?? '');
+  const [severity, setSeverity] = useState<Severity>(initial?.severity ?? 'HIGH');
+  const [approveNow, setApproveNow] = useState(false);
   const [procedure, setProcedure] = useState(initial?.procedure ?? '');
   const [sequence, setSequence] = useState((initial?.rows.length ?? 1) + 1);
   const [rows, setRows] = useState<Row[]>(
@@ -245,7 +278,18 @@ export function CreateTestForm({
     setBusy(true);
     setError(null);
     try {
-      await save({ title, procedure, assertions: built.assertions });
+      const saved = await save({ title, severity, procedure, assertions: built.assertions });
+      const testId = savedTestId(saved);
+      if (approveNow && testId) {
+        try {
+          await call('approveTest', { testId, publishToPageAudience: true });
+        } catch (e) {
+          // The draft is saved; approving it is still possible from its card.
+          setError(`Saved as a draft, but not approved: ${messageOf(e)}`);
+          onCreated();
+          return;
+        }
+      }
       setTitle('');
       setProcedure('');
       setRows([newRow(1)]);
@@ -282,8 +326,23 @@ export function CreateTestForm({
           }}
           required
           maxLength={120}
+          readOnly={titleLocked}
         />
       </label>
+      {titleLocked ? (
+        <p className="bk-muted bk-flush">
+          The title and severity stay as approved. To change them, write a new test and retire this one.
+        </p>
+      ) : (
+        <SelectField
+          label="Severity"
+          value={severity}
+          options={SEVERITIES}
+          onChange={(value) => {
+            setSeverity(value as Severity);
+          }}
+        />
+      )}
       <label className="bk-field">
         Required procedure
         <textarea
@@ -330,6 +389,21 @@ export function CreateTestForm({
           approved.
         </p>
       )}
+      {canApprove && (
+        <label className="bk-confirm">
+          <input
+            type="checkbox"
+            checked={approveNow}
+            onChange={(e) => {
+              setApproveNow(e.target.checked);
+            }}
+          />
+          <span>
+            Approve it now: publish this test&apos;s title, procedure and checks to everyone who can view this
+            page
+          </span>
+        </label>
+      )}
       {error && (
         <p role="alert" className="bk-error">
           {error}
@@ -337,7 +411,7 @@ export function CreateTestForm({
       )}
       <div className="bk-actions bk-editor__footer">
         <button type="submit" className="bk-button--primary" disabled={busy}>
-          {busy ? 'Saving…' : 'Save draft'}
+          {busy ? 'Saving…' : approveNow ? 'Save and approve' : (submitLabel ?? 'Save draft')}
         </button>
         {onCancel && (
           <button type="button" className="bk-button--subtle" onClick={onCancel}>

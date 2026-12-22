@@ -23,12 +23,12 @@ describe('extractPageSteps', () => {
     expect(steps).toEqual([
       expect.objectContaining({
         kind: 'action',
-        phrase: 'Drain the payment queue so no new transactions are accepted',
+        phrase: 'Drain the payment queue',
       }),
       expect.objectContaining({ kind: 'command', command: RESTART_COMMAND }),
       expect.objectContaining({
         kind: 'action',
-        phrase: 'Set PAYMENT_RETRY_LIMIT=3 until the backlog clears',
+        phrase: 'Set PAYMENT_RETRY_LIMIT=3',
       }),
       expect.objectContaining({ kind: 'action', phrase: 'Promote the replica' }),
       expect.objectContaining({ kind: 'action', phrase: 'Update the connection string' }),
@@ -62,9 +62,9 @@ describe('suggestPageTests', () => {
     const result = await suggestPageTests(deps, alice, pages, PAGE);
     expect(result.pageVersion).toBe(1);
     expect(result.steps.map((s) => [s.test.title, s.covered])).toEqual([
-      ['Drain the payment queue so no new transactions are accepted', true],
+      ['Drain the payment queue', true],
       [`Run ${RESTART_COMMAND}`, false],
-      ['Set PAYMENT_RETRY_LIMIT=3 until the backlog clears', false],
+      ['Set PAYMENT_RETRY_LIMIT=3', false],
       ['Promote the replica', false],
       ['Update the connection string', false],
     ]);

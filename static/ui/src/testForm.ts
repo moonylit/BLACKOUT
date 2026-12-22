@@ -82,6 +82,49 @@ export function rowFromProposal(proposal: Assertion, sequence: number): Row {
   }
 }
 
+/**
+ * An approved test's checks as editable rows, keeping their IDs so order checks still point at the
+ * same steps; undefined when a check uses something the editor cannot show (a scope, a forbidden
+ * command or command options), so editing could never silently drop it.
+ */
+export function rowsFromAssertions(assertions: readonly Assertion[]): Row[] | undefined {
+  const rows: Row[] = [];
+  for (const a of assertions) {
+    if (a.scope) return undefined;
+    const row = { ...newRow(1), id: a.id };
+    switch (a.kind) {
+      case 'action':
+        rows.push({ ...row, kind: 'action', text: a.phrase, extra: a.aliases.join(', ') });
+        break;
+      case 'command':
+        if (a.allowExtraArgs || a.allowProse) return undefined;
+        rows.push({ ...row, kind: 'command', text: a.command });
+        break;
+      case 'configKey':
+        rows.push({ ...row, kind: 'configKey', text: a.key, extra: a.value ?? '' });
+        break;
+      case 'threshold':
+        rows.push({
+          ...row,
+          kind: 'threshold',
+          text: a.subject,
+          extra: String(a.value),
+          comparator: a.comparator,
+          unit: a.unit,
+        });
+        break;
+      case 'absent':
+        if (a.match.kind !== 'action') return undefined;
+        rows.push({ ...row, kind: 'absent', text: a.match.phrase });
+        break;
+      case 'order':
+        rows.push({ ...row, kind: 'order', before: a.before, after: a.after });
+        break;
+    }
+  }
+  return rows;
+}
+
 type Built = { ok: true; assertions: Record<string, unknown>[] } | { ok: false; error: string };
 
 function build(row: Row, rows: readonly Row[]): Record<string, unknown> | string {

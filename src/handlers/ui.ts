@@ -1,10 +1,19 @@
+import api from '@forge/api';
 import Resolver from '@forge/resolver';
 import { z } from 'zod';
 import type { AppInfo } from '../domain/appInfo';
 import { ProjectInputSchema } from '../domain/incidents';
 import type { PageReport, RunbookListItem } from '../domain/records';
 import { EVALUATOR_VERSION } from '../engine/version';
-import { approveTest, createDraft, pageState, retireTest } from '../services/authoring';
+import { alertsView, setAlerts } from '../services/alerts';
+import {
+  approveTest,
+  createDraft,
+  discardEdit,
+  pageState,
+  retireTest,
+  reviseTest,
+} from '../services/authoring';
 import { appSpaceProbe, userAccess, userPages, userSpacePages } from '../services/confluence';
 import { coverageGaps } from '../services/coverage';
 import { ServiceError, TransientError } from '../services/errors';
@@ -171,6 +180,28 @@ resolver.define('createRemediation', (request: Request) =>
   }),
 );
 
+resolver.define('getAlerts', (request: Request) =>
+  handle('getAlerts', () => {
+    const { accountId, pageId } = identify(request);
+    return alertsView(authoringDeps, userAccess(accountId), pageId ?? pageFromPayload(request));
+  }),
+);
+
+resolver.define('setAlerts', (request: Request) =>
+  handle('setAlerts', () => {
+    const { accountId, pageId } = identify(request);
+    return setAlerts(
+      authoringDeps,
+      userAccess(accountId),
+      remediationJira(userJira()),
+      remediationJira(api.asApp()),
+      pageId ?? pageFromPayload(request),
+      request.payload,
+      siteOf(request),
+    );
+  }),
+);
+
 resolver.define('createTest', (request: Request) =>
   handle('createTest', async () => {
     const { accountId, pageId } = requirePage(request);
@@ -202,6 +233,18 @@ resolver.define('approveTest', (request: Request) =>
     const approved = await approveTest(authoringDeps, userAccess(accountId), request.payload);
     return { ...approved, queued: await queueTestChange(approved.pageId) };
   }),
+);
+
+resolver.define('reviseTest', (request: Request) =>
+  handle('reviseTest', () =>
+    reviseTest(authoringDeps, userAccess(identify(request).accountId), request.payload),
+  ),
+);
+
+resolver.define('discardEdit', (request: Request) =>
+  handle('discardEdit', () =>
+    discardEdit(authoringDeps, userAccess(identify(request).accountId), request.payload),
+  ),
 );
 
 resolver.define('retireTest', (request: Request) =>

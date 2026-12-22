@@ -97,6 +97,34 @@ describe('Rovo actions', () => {
     expect(store.revisions.size).toBe(0);
   });
 
+  test('propose-tests links the runbook where the draft is approved', async () => {
+    const { deps } = setup();
+    const ids = await stepIds(deps);
+    const withSite = {
+      ...deps,
+      access: (accountId: string) => ({
+        ...fakeAccess(accountId, { incidents: [ISSUE] }),
+        siteUrl: () => Promise.resolve('https://example.atlassian.net'),
+      }),
+    };
+    const saved = await proposeTestsAction(
+      {
+        ...inJira,
+        page: PAGE,
+        title: 'Restart the payments deployment',
+        procedure: 'Restart the payments deployment.',
+        checks: JSON.stringify([{ id: 'restart', kind: 'command', command: RESTART_COMMAND }]),
+        stepIds: ids.join(','),
+      },
+      user,
+      withSite,
+    );
+    expect(saved).toMatchObject({
+      ok: true,
+      approveLink: `https://example.atlassian.net/wiki/pages/viewpage.action?pageId=${PAGE}`,
+    });
+  });
+
   test('rejects invalid proposals with a reason and stores nothing', async () => {
     const { deps, store } = setup();
     const [first] = await stepIds(deps);

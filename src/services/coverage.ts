@@ -3,7 +3,7 @@ import { mapLimit, type PageAccess, type SpacePage, type SpacePageLister } from 
 import { visibleRunbookRecords } from './insight';
 import type { Store } from './store';
 
-// Runbooks without tests (D-040). BLACKOUT has no list of a site's runbooks, so it looks only in
+// Runbooks without tests (D-041). BLACKOUT has no list of a site's runbooks, so it looks only in
 // the spaces where the user can already see BLACKOUT runbooks, and counts a page as a runbook by
 // its title or by sitting under a "Runbooks" page. Pages are listed as the user, so Confluence
 // shows only what they may view; titles are returned, never stored.

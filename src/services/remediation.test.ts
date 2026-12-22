@@ -38,6 +38,7 @@ function fakeJira(options: { canCreate?: boolean; failCreate?: boolean } = {}) {
         index < 0 ? undefined : { id: String(20001 + index), key: `OPS-${String(index + 1)}` },
       );
     },
+    addWatcher: () => Promise.resolve(),
   };
   return { jira, created };
 }

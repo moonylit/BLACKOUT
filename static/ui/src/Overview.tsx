@@ -6,6 +6,7 @@ import { call, messageOf } from './api';
 import { download, fileName, toCsv } from './exportFile';
 import { matchesQuery } from './search';
 import { overviewCounts } from './report/model';
+import { openRunbook } from './report/navigation';
 import { EmptyState, Skeleton } from './ui/EmptyState';
 import { PanelShell } from './ui/PanelShell';
 import { StatusLight } from './ui/StatusLight';
@@ -161,7 +162,7 @@ interface Row {
 
 function statusOf(item: RunbookListItem, latest: RunSummaryView | undefined): Status {
   const h = item.health;
-  if (h.total === 0) return 'none';
+  if (h.total === 0) return (item.drafts ?? 0) > 0 ? 'pending' : 'none';
   if (item.status !== 'ACTIVE') return 'pending';
   if (latest) return versionStatus(latest);
   if (h.fail > 0) return 'fail';
@@ -270,6 +271,13 @@ function RunbookRow({
 }) {
   const { item, history, latest } = row;
   const attention = attentionText(latest);
+  const drafts = item.health.total === 0 ? (item.drafts ?? 0) : 0;
+  const label =
+    item.status !== 'ACTIVE'
+      ? 'Unreadable'
+      : drafts > 0
+        ? `${String(drafts)} draft${drafts === 1 ? '' : 's'} to approve`
+        : STATUS_LABEL[row.status];
   return (
     <tr>
       <td>
@@ -283,16 +291,24 @@ function RunbookRow({
           >
             {item.title}
           </button>
+        ) : drafts > 0 ? (
+          // Drafts are approved on the runbook itself, from its BLACKOUT byline.
+          <button
+            type="button"
+            className="bk-row-link"
+            onClick={() => {
+              openRunbook(item.pageId);
+            }}
+          >
+            {item.title}
+          </button>
         ) : (
           <span>{item.title}</span>
         )}
         {attention && <span className="bk-muted">{attention}</span>}
       </td>
       <td className="bk-nowrap">
-        <StatusLight
-          status={row.status}
-          label={item.status === 'ACTIVE' ? STATUS_LABEL[row.status] : 'Unreadable'}
-        />
+        <StatusLight status={row.status} label={label} />
       </td>
       <td className="bk-mono bk-nowrap">
         {item.health.total > 0 ? `${String(item.health.pass)}/${String(item.health.total)}` : '—'}
@@ -318,7 +334,7 @@ const REASON_TEXT = { TITLE: 'title', UNDER_RUNBOOKS: 'under a Runbooks page' } 
 
 /**
  * Runbook pages BLACKOUT does not watch yet, in the spaces of the runbooks the user can view
- * (D-040). Pages count by their title or by sitting under a Runbooks page.
+ * (D-041). Pages count by their title or by sitting under a Runbooks page.
  */
 function Unprotected({ query }: { readonly query: string }) {
   const [gaps, setGaps] = useState<CoverageGaps | null>(null);
@@ -447,8 +463,9 @@ function GettingStarted() {
         <li className="bk-start__step">
           <p className="bk-start__title">Approve the tests, then break the page</p>
           <p className="bk-start__text">
-            On the runbook, open the BLACKOUT byline and approve the drafts. Delete one step, publish, and
-            click Run now to see the test fail with the version that broke it.
+            On the runbook, open the BLACKOUT byline and approve the drafts. Delete one step, publish and open
+            the byline again: it checks the new version and shows the test failing with the version that broke
+            it.
           </p>
         </li>
       </ol>

@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { code, codeBlock, doc, h, li, p, ul } from '../domain/adfNodes';
 import { DEMO_INCIDENTS } from '../demo/incidents';
 import { RESTART_COMMAND } from '../demo/paymentsRunbook';
-import { extractCandidates, MAX_CANDIDATES, MAX_EXCERPT_CHARS, type IncidentText } from './extraction';
+import {
+  actionOf,
+  extractCandidates,
+  MAX_CANDIDATES,
+  MAX_EXCERPT_CHARS,
+  type IncidentText,
+} from './extraction';
 
 const incident = (slug: string): IncidentText => {
   const found = DEMO_INCIDENTS.find((i) => i.slug === slug);
@@ -25,16 +31,14 @@ const proposals = (text: IncidentText): string[] =>
 describe('recovery step extraction (A2)', () => {
   it('finds the documented recovery of each demo incident and skips impact notes and logs', () => {
     expect(proposals(incident('queue-backlog'))).toEqual([
-      'action: Drain the payment queue so no new transactions are accepted',
+      'action: Drain the payment queue',
       `command: ${RESTART_COMMAND}`,
       'action: we drained the payment queue before the restart',
     ]);
     expect(proposals(incident('refund-approval'))).toEqual([
       'action: Refund approval is required for refunds of ₹10,000 or more',
     ]);
-    expect(proposals(incident('retry-storm'))).toEqual([
-      'action: Set PAYMENT_RETRY_LIMIT=3 until the backlog clears',
-    ]);
+    expect(proposals(incident('retry-storm'))).toEqual(['action: Set PAYMENT_RETRY_LIMIT=3']);
     expect(proposals(incident('primary-restart'))).toEqual([
       'absent: restart the primary database during recovery',
       'action: add the warning to the payments runbook and review it each quarter',
@@ -42,7 +46,7 @@ describe('recovery step extraction (A2)', () => {
     expect(proposals(incident('replication-lag'))).toEqual([
       'action: Promote the replica',
       'action: Update the connection string',
-      'action: promoted the replica at 16:22; lag cleared within a minute',
+      'action: promoted the replica at 16:22',
     ]);
   });
 
@@ -103,6 +107,22 @@ describe('recovery step extraction (A2)', () => {
       comments: [],
     };
     expect(extractCandidates(text)).toHaveLength(MAX_CANDIDATES);
+  });
+
+  it('proposes the instruction without its explanation, but keeps conditions', () => {
+    expect(actionOf('Drain the payment queue so no new transactions are accepted')).toBe(
+      'Drain the payment queue',
+    );
+    expect(actionOf('Restart the workers, because the cache is stale')).toBe('Restart the workers');
+    expect(actionOf('Page the on-call; they own the rollback')).toBe('Page the on-call');
+    expect(actionOf('Promote the replica if replication lag exceeds 30 seconds')).toBe(
+      'Promote the replica if replication lag exceeds 30 seconds',
+    );
+    expect(actionOf('Drain the payment queue before the restart')).toBe(
+      'Drain the payment queue before the restart',
+    );
+    // A cut that would leave one word keeps the whole step.
+    expect(actionOf('Wait until the backlog clears')).toBe('Wait until the backlog clears');
   });
 
   it('returns nothing for malformed or empty documents', () => {

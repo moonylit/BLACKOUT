@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import { AssertionListSchema } from '../../../src/domain/schemas';
-import { newRow, parseNumber, removeRow, rowFromProposal, toAssertions, type Row } from './testForm';
+import {
+  newRow,
+  parseNumber,
+  removeRow,
+  rowFromProposal,
+  rowsFromAssertions,
+  toAssertions,
+  type Row,
+} from './testForm';
 
 const row = (sequence: number, patch: Partial<Row>): Row => ({ ...newRow(sequence), ...patch });
 
@@ -79,5 +87,34 @@ describe('test editor model', () => {
     });
     expect(parseNumber('12abc')).toBeUndefined();
     expect(parseNumber('0')).toBe(0);
+  });
+});
+
+describe('editing an approved test', () => {
+  const approved = AssertionListSchema.parse([
+    { id: 'drain', kind: 'action', phrase: 'drain the payment queue', aliases: ['flush the payment queue'] },
+    { id: 'restart', kind: 'command', command: 'kubectl rollout restart deploy/payments' },
+    { id: 'limit', kind: 'configKey', key: 'PAYMENT_RETRY_LIMIT', value: '3' },
+    { id: 'refunds', kind: 'threshold', subject: 'refunds', comparator: '>=', value: 10000, unit: 'INR' },
+    { id: 'no-db', kind: 'absent', match: { kind: 'action', phrase: 'restart the primary database' } },
+    { id: 'first', kind: 'order', before: 'drain', after: 'restart' },
+  ]);
+
+  test('round-trips every check the editor can show, keeping IDs', () => {
+    const rows = rowsFromAssertions(approved);
+    expect(rows?.map((r) => r.id)).toEqual(['drain', 'restart', 'limit', 'refunds', 'no-db', 'first']);
+    const built = toAssertions(rows ?? []);
+    expect(built.ok && AssertionListSchema.parse(built.assertions)).toEqual(approved);
+  });
+
+  test('refuses checks the editor would drop', () => {
+    const scoped = AssertionListSchema.parse([
+      { id: 'a', kind: 'action', phrase: 'promote the replica', scope: { headings: ['Database failover'] } },
+    ]);
+    expect(rowsFromAssertions(scoped)).toBeUndefined();
+    const loose = AssertionListSchema.parse([
+      { id: 'c', kind: 'command', command: 'kubectl get pods', allowProse: true },
+    ]);
+    expect(rowsFromAssertions(loose)).toBeUndefined();
   });
 });

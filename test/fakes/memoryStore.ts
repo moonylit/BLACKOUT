@@ -1,5 +1,6 @@
 import { incidentLinkKey, type IncidentLink } from '../../src/domain/incidents';
 import type { Runbook, StoredRevision, TestCase, TestRun } from '../../src/domain/records';
+import type { AlertSetting } from '../../src/domain/alerts';
 import type { Remediation } from '../../src/domain/remediation';
 import type { PageAccess, PageRead, PageReader } from '../../src/services/confluence';
 import { revisionKey, type Store, type TestChange } from '../../src/services/store';
@@ -51,6 +52,20 @@ export class MemoryStore implements Store {
       runbooks: all.slice(start, end).map(clone),
       ...(end < all.length ? { cursor: String(end) } : {}),
     });
+  }
+
+  readonly alerts = new Map<string, AlertSetting>();
+  getAlertSetting(pageId: string) {
+    const value = this.alerts.get(pageId);
+    return Promise.resolve(value && clone(value));
+  }
+  putAlertSetting(setting: AlertSetting) {
+    this.alerts.set(setting.pageId, clone(setting));
+    return Promise.resolve();
+  }
+  deleteAlertSetting(pageId: string) {
+    this.alerts.delete(pageId);
+    return Promise.resolve();
   }
 
   reconcilePosition: string | undefined;

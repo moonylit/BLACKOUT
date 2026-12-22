@@ -139,21 +139,25 @@ export function proposeTestsAction(
         .filter(Boolean),
       ...(parsed.data.severity ? { severity: parsed.data.severity } : {}),
     };
+    const access = deps.access(accountId);
     const draft = await createIncidentDraft(
       deps.authoring,
-      deps.access(accountId),
+      access,
       deps.source,
       incidentOf(payload),
       input,
       'ROVO',
     );
     const preview = await previewDraft(deps.authoring.pages, draft);
+    // Where the editor approves it: the runbook page, whose BLACKOUT byline lists waiting drafts.
+    const site = access.siteUrl ? await access.siteUrl(draft.pageId).catch(() => undefined) : undefined;
     return {
       ok: true,
       testId: draft.testId,
       pageId: draft.pageId,
       status: 'DRAFT',
-      next: 'Saved as a draft. It does not run until an editor of the runbook reviews and approves it in BLACKOUT on that page.',
+      next: 'Saved as a draft. It does not run until an editor of the runbook reviews and approves it in BLACKOUT on that page: open approveLink and click the BLACKOUT byline, which lists the drafts to approve.',
+      ...(site ? { approveLink: `${site}/wiki/pages/viewpage.action?pageId=${draft.pageId}` } : {}),
       ...(preview
         ? {
             currentRunbook: {
