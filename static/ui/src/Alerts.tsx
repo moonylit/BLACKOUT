@@ -3,7 +3,7 @@ import type { AlertFailure, AlertsView } from '../../../src/domain/alerts';
 import { call, messageOf } from './api';
 import { StatusLight } from './ui/StatusLight';
 
-// Break alerts (D-037): with them on, a confirmed regression opens its Jira ticket by itself and
+// Break alerts (D-038): with them on, a confirmed regression opens its Jira ticket by itself and
 // the people who approved and created the test watch it. Editors turn them on per runbook.
 
 const PROJECT_KEY = /^[A-Z][A-Z0-9_]{1,19}$/;

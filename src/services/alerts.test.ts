@@ -14,7 +14,7 @@ import {
 } from './remediation';
 import { runPage, type RunDeps } from './runs';
 
-// Break alerts (D-037): an opted-in runbook opens its remediation ticket as the app when a run
+// Break alerts (D-038): an opted-in runbook opens its remediation ticket as the app when a run
 // shows a confirmed regression, once per episode, with the test's approver and creator watching.
 
 const PAGE = '2002';

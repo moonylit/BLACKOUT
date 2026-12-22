@@ -86,7 +86,7 @@ Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. The **BL
 1. Paste the **Payments recovery runbook** link into **Or a Confluence page link or ID**, or select it if already listed. With only one runbook, or after a first save, it is chosen for you.
 2. **Drain card:** click **Edit**. Shorten the action phrase to `drain the payment queue`. Optionally, add `flush the payment queue` under **Aliases (comma separated)**. Click **Save draft**.
 3. **`kubectl rollout restart deploy/payments` card:** click **Save draft**.
-4. **Third card** ("we drained the payment queue before the restart", from a comment): click **Not this step**. Its wording is not in the runbook.
+4. **Third card** ("we drained the payment queue before the restart", from a comment): click **Not this step**. Its wording is not in the runbook. It stays hidden in this browser when you open the panel again; **Show 1 hidden step** brings it back.
 
 When several steps are fine as proposed, **Save all N as drafts** saves each as its own draft in one click. Steps already saved, now or on an earlier visit, show **Saved as draft** or **In an approved test**, so they are not offered twice.
 

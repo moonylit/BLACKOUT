@@ -30,7 +30,7 @@ export interface RunDeps {
   readonly store: Store;
   readonly pages: PageReader;
   readonly now: () => string;
-  /** Jira as the app, for break alerts (D-037); without it no ticket is opened automatically. */
+  /** Jira as the app, for break alerts (D-038); without it no ticket is opened automatically. */
   readonly alertJira?: RemediationJira;
 }
 

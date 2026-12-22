@@ -13,7 +13,7 @@ import {
 import { ServiceError } from './errors';
 import { runPage } from './runs';
 
-// Editing a test (D-038): a draft changes in place; an approved test gets a draft of its next
+// Editing a test (D-039): a draft changes in place; an approved test gets a draft of its next
 // revision that runs only once approved, while the approved revision keeps running.
 
 const PAGE = '2002';

@@ -73,7 +73,7 @@ export interface Store {
   /** A page's remediations, from an index (may lag behind recent writes). */
   listRemediations(pageId: string): Promise<Remediation[]>;
 
-  /** A runbook's break alerts (D-037), if they are on. */
+  /** A runbook's break alerts (D-038), if they are on. */
   getAlertSetting(pageId: string): Promise<AlertSetting | undefined>;
   putAlertSetting(setting: AlertSetting): Promise<void>;
   deleteAlertSetting(pageId: string): Promise<void>;

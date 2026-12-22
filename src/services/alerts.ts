@@ -23,7 +23,7 @@ import { remediationTicket } from './remediationTicket';
 import { nextStamp } from './runbookState';
 import { suiteMembers } from './suite';
 
-// Break alerts (D-037). With alerts on, a published run that shows a confirmed regression opens
+// Break alerts (D-038). With alerts on, a published run that shows a confirmed regression opens
 // that regression's remediation ticket by itself, as the app, in the project an editor chose. It is
 // the same ticket, label and one-per-episode claim as the manual button, so the two never create
 // a second ticket, and when the app cannot create it the button is offered as before. Jira

@@ -275,7 +275,7 @@ Trigger delivery can take up to 3 minutes (*verified*). **Run now** covers the w
 Resolver, as the user: check the user can view the page, fetch the current version, then the same service path as 7.1 steps 3–5. It does not go through the queue, so correctness relies on the run key and the conditional update, not on serialisation. Seven tests on one page are expected to finish in well under 25 s (to be measured in F2).
 
 ### 7.3 Remediation (deduplicated)
-One click as the user, from the page view or the full report (D-010, D-031, D-036), or automatically as the app when an editor turned on break alerts for the runbook (§7.3.1, D-037). Only a confirmed regression qualifies: FAIL after having passed. REVIEW REQUIRED never creates a ticket (D-022).
+One click as the user, from the page view or the full report (D-010, D-031, D-036), or automatically as the app when an editor turned on break alerts for the runbook (§7.3.1, D-038). Only a confirmed regression qualifies: FAIL after having passed. REVIEW REQUIRED never creates a ticket (D-022).
 1. Revalidate on the server, as the user: edit permission on the page; the runbook is ACTIVE; the published run is for the version the user is viewing, in the current epoch, suite and evaluator; the test is a suite member whose result there is FAIL with a `lastPassingVersion`.
 2. `dedupeKey = sha256(pageId, testId, lastPassingVersion ?? 'never')`: one key per regression episode, unchanged by test revision edits. An OPEN or DONE record returns its issue; a CLAIMED one younger than 15 minutes is reported as pending.
 3. Read the destination project's create metadata as the user: Jira lists only the issue types the user may create, so a project without any is refused before anything is recorded.
@@ -285,7 +285,7 @@ One click as the user, from the page view or the full report (D-010, D-031, D-03
 7. Every published run (including reconciliation) marks OPEN records DONE when their test passes on a later page version. The Jira issue is not changed. A regression that comes back has a new `lastPassingVersion`, so it gets a new ticket.
 8. The page view shows each result's ticket: the current episode's for a failing test (read directly), the last resolved one for a passing test. The issue key is shown only to users who can browse the issue.
 
-### 7.3.1 Break alerts (D-037)
+### 7.3.1 Break alerts (D-038)
 An editor turns alerts on per runbook with a project key and the same sharing confirmation; the resolver first checks that the user and the app can both create issues there (create metadata as each). The setting (`alerts:{pageId}`: project, time, site origin, last failure) holds no account. After every published run (step 7), for each suite member whose result is a confirmed regression without a record, the app runs steps 2 to 6 as itself with no `claimedBy`, then adds the failing revision's approver and the test's creator as watchers so Jira notifies them. A refusal is recorded on the setting and shown to editors; the manual button stays available. A stale unattributed claim is settled by the next run's label search.
 
 ### 7.4 Test authoring (Jira issue panel)
@@ -323,7 +323,7 @@ Rovo credits are paid by the customer's organisation, not the developer (*verifi
 | Requirement | Design |
 | --- | --- |
 | Respect product permissions | UI and Rovo use caller access for Jira, draft and evidence checks. Background page checks use the app identity. |
-| Authorization | Enforced in resolvers and actions, never only in the UI. Approval: page edit + source incident browse + explicit publication (D-009, D-019). Run now and results: page view. Settings and demo: Confluence admin. Any page ID taken from input (Rovo, global page) and every listing of runbooks is checked per page, as the user; pages the user cannot view are omitted, not shown as restricted (D-020). |
+| Authorization | Enforced in resolvers and actions, never only in the UI. Approval: page edit + source incident browse + explicit publication (D-009, D-019). Run now and results: page view. Any page ID taken from input (Rovo, global page) and every listing of runbooks is checked per page, as the user; pages the user cannot view are omitted, not shown as restricted (D-020). |
 | Background runs | Run as the app; results are visible only on the page, to people who can view the page. Restricted pages the app cannot read → runbook state `INACCESSIBLE`, no data stored. |
 | Cross-tenant isolation | Forge storage is per installation; no external storage or egress. |
 | Untrusted input | Zod on every resolver payload, event and action input; size limits; ADF parsed as data; nothing rendered as HTML (React escaping only). |

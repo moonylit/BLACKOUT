@@ -293,7 +293,7 @@ export async function approveTest(
 }
 
 /**
- * Edits a test (D-038). A draft gets its new content in place. An approved test gets a draft of its
+ * Edits a test (D-039). A draft gets its new content in place. An approved test gets a draft of its
  * next revision; the approved revision keeps running until an editor approves the edit through the
  * usual approval, and its title and severity stay as approved, since they were published with it.
  * The source incidents stay attached, so approving the edit checks access to them again.

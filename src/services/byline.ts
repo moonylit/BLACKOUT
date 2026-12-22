@@ -57,7 +57,8 @@ export async function bylineProperties(
   const runbook = await store.getRunbook(pageId);
   const suite = runbook ? await suiteMembers(store, runbook) : [];
   if (!runbook) return QUIET_BYLINE;
-  const drafts = await draftsToApprove(store, access, pageId);
+  // The draft count is extra: when its permission checks fail, the results are still shown.
+  const drafts = await draftsToApprove(store, access, pageId).catch(() => 0);
   if (suite.length === 0) {
     // Drafts saved from Jira or Rovo wait here; the byline is where an editor finds them.
     return drafts > 0

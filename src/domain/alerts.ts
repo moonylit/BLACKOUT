@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ProjectKeySchema } from './incidents';
 import { TestIdSchema } from './records';
 
-// Break alerts (D-037): a runbook can open its remediation ticket by itself, as the app, as soon
+// Break alerts (D-038): a runbook can open its remediation ticket by itself, as the app, as soon
 // as a published run shows a confirmed regression. An editor turns it on per runbook and confirms
 // once that the test is shared with the Jira project. No account is stored here: the ticket's
 // watchers are the people already recorded as having approved or created the failing test.

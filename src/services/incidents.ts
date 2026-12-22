@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   checkKey,
+  coversProposal,
   CreateIncidentTestInputSchema,
   pageIdFrom,
   type Candidate,
@@ -33,12 +34,20 @@ async function loadIncident(source: IncidentSource, issueIdOrKey: string): Promi
   throw new ServiceError('FORBIDDEN', 'You cannot view this incident in Jira.');
 }
 
+/** A test made from this incident, with the checks and source references the user may see. */
+interface LinkedTest {
+  readonly view: LinkedTestView;
+  readonly checks: readonly Assertion[];
+  /** Where in the incident its steps came from: no quoted text is stored, only the place. */
+  readonly sources: readonly SourceRef[];
+}
+
 /** A linked test the user may see, with the checks they may see; undefined when hidden (D-019, D-020). */
 async function linkedView(
   deps: AuthoringDeps,
   access: PageAccess,
   link: IncidentLink,
-): Promise<{ view: LinkedTestView; checks: readonly Assertion[] } | undefined> {
+): Promise<LinkedTest | undefined> {
   const head = await deps.store.getTestCase(link.testId);
   if (!head || !(await access.canView(head.pageId))) return undefined;
   // A title is published only once a revision was approved; until then it is incident content.
@@ -61,24 +70,40 @@ async function linkedView(
       status: head.status,
     },
     checks: [...(approved?.assertions ?? []), ...(draftVisible && head.draft ? head.draft.assertions : [])],
+    sources: [...(approved?.sources ?? []), ...(draftVisible && head.draft ? head.draft.sources : [])],
   };
 }
 
-/** Steps whose check is already in a visible draft or approved test; approved wins over draft. */
+/**
+ * Steps already in a visible draft or approved test; approved wins over draft. A step counts when
+ * a test has its proposed check, or the check after an edit that shortened its phrase, taken from
+ * the same place in this incident (description, or the same comment).
+ */
 function savedStepsOf(
+  issueId: string,
   candidates: readonly Candidate[],
-  linked: readonly { view: LinkedTestView; checks: readonly Assertion[] }[],
+  linked: readonly LinkedTest[],
 ): IncidentView['savedSteps'] {
   const status = new Map<string, 'DRAFT' | 'APPROVED'>();
-  for (const { view, checks } of linked) {
+  const mark = (id: string, found: 'DRAFT' | 'APPROVED') => {
+    if (status.get(id) !== 'APPROVED') status.set(id, found);
+  };
+  for (const { view, checks, sources } of linked) {
     if (view.status === 'RETIRED') continue;
-    for (const check of checks) {
-      const key = checkKey(check);
-      if (key && status.get(key) !== 'APPROVED') status.set(key, view.status);
+    for (const c of candidates) {
+      const key = checkKey(c.proposal);
+      if (key !== undefined && checks.some((check) => checkKey(check) === key)) {
+        mark(c.id, view.status);
+        continue;
+      }
+      const fromHere = sources.some(
+        (s) => s.issueId === issueId && s.field === c.field && (s.commentId ?? '') === (c.commentId ?? ''),
+      );
+      if (fromHere && checks.some((check) => coversProposal(check, c.proposal))) mark(c.id, view.status);
     }
   }
   return candidates.flatMap((c) => {
-    const found = status.get(checkKey(c.proposal) ?? '');
+    const found = status.get(c.id);
     return found ? [{ id: c.id, status: found }] : [];
   });
 }
@@ -105,7 +130,7 @@ export async function incidentView(
     resolved: incident.resolved,
     candidates,
     tests: linked.map((l) => l.view),
-    savedSteps: savedStepsOf(candidates, linked),
+    savedSteps: savedStepsOf(incident.issueId, candidates, linked),
   };
 }
 
