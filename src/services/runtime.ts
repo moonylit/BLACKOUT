@@ -2,7 +2,9 @@ import { Queue } from '@forge/events';
 import { randomBytes } from 'node:crypto';
 import type { RunJob } from '../domain/pageEvent';
 import type { AuthoringDeps } from './authoring';
+import api from '@forge/api';
 import { appPages } from './confluence';
+import { remediationJira } from './jira';
 import { kvsStore } from './kvsStore';
 import type { RunDeps } from './runs';
 
@@ -15,7 +17,13 @@ export const now = (): string => new Date().toISOString();
 const TEST_ID_BYTES = 5;
 const newTestId = (): string => `t${Date.now().toString(36)}${randomBytes(TEST_ID_BYTES).toString('hex')}`;
 
-export const runDeps: RunDeps = { store: kvsStore, pages: appPages, now };
+/** Break alerts open tickets as the app (D-038): runs happen with nobody signed in. */
+export const runDeps: RunDeps = {
+  store: kvsStore,
+  pages: appPages,
+  now,
+  alertJira: remediationJira(api.asApp()),
+};
 export const authoringDeps: AuthoringDeps = { store: kvsStore, pages: appPages, now, newTestId };
 
 /** Most events in one push (Forge async events limit). */

@@ -107,7 +107,7 @@ footer {border-top:1px solid var(--line);padding:1.3rem 0 2rem; display:flex;jus
 <p>BLACKOUT checks your page access before displaying results. It reconstructs current evidence only when the accessible page version, content, approved tests and evaluation rules match the recorded run. Historical results may appear without quotations.</p>
 <p>To show or approve an incident draft, BLACKOUT checks page editing rights and access to the relevant Jira issues and comments. Rovo actions also check your access.</p>
 <p class="notice"><strong>Approval changes the audience.</strong> When an editor confirms publication, the approved test and its procedure become visible to people who can view the page. That can include people who cannot read the original Jira comment. Review the wording before approval.</p>
-<p>Creating a remediation ticket requires separate confirmation. The ticket can include the test title, procedure, failed checks, version details and a page link. Jira controls who can see it.
+<p>Creating a remediation ticket requires separate confirmation. The ticket can include the test title, procedure, failed checks, version details and a page link. Jira controls who can see it. If a page editor turns on break alerts for a runbook, BLACKOUT creates that ticket itself when a test breaks and adds the test's creator and approver as watchers, so Jira can notify them. The alert setting stores no account.
 </p>
 </section>
 <section id="retention">

@@ -145,6 +145,8 @@ export const ApproveTestInputSchema = z.object({
 });
 
 export const TestIdInputSchema = z.object({ testId: TestIdSchema });
+/** An edit of a test: a draft's new content, or the next revision of an approved test. */
+export const ReviseTestInputSchema = CreateTestInputSchema.extend({ testId: TestIdSchema });
 
 // ---------- views returned to the UI ----------
 
@@ -208,6 +210,8 @@ export interface RunbookListItem {
   readonly title: string;
   readonly status: Runbook['status'];
   readonly health: Health;
+  /** On a runbook without approved tests: drafts this user could approve there, when any. */
+  readonly drafts?: number;
 }
 
 /** One page version in a runbook's history: the latest run of that version, without evidence. */

@@ -1,3 +1,4 @@
+import type { AlertSetting } from '../domain/alerts';
 import type { IncidentLink } from '../domain/incidents';
 import type { Runbook, StoredRevision, TestCase, TestRun } from '../domain/records';
 import type { Remediation } from '../domain/remediation';
@@ -71,6 +72,11 @@ export interface Store {
   replaceRemediation(remediation: Remediation, expectedUpdatedAt: string): Promise<boolean>;
   /** A page's remediations, from an index (may lag behind recent writes). */
   listRemediations(pageId: string): Promise<Remediation[]>;
+
+  /** A runbook's break alerts (D-038), if they are on. */
+  getAlertSetting(pageId: string): Promise<AlertSetting | undefined>;
+  putAlertSetting(setting: AlertSetting): Promise<void>;
+  deleteAlertSetting(pageId: string): Promise<void>;
 }
 
 export const revisionKey = (testId: string, revision: number): string => `${testId}:r${String(revision)}`;

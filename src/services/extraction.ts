@@ -57,6 +57,29 @@ function commandOf(raw: string): string | undefined {
   return line ? clip(line, MAX_COMMAND_CHARS) : undefined;
 }
 
+/**
+ * Where the instruction of a step ends and its explanation begins: a purpose ("so no new
+ * transactions are accepted"), a reason, a duration ("until the backlog clears") or a second
+ * clause after a semicolon. Conditions such as "if" or "before" are kept, because they change
+ * what the step requires.
+ */
+const EXPLANATION = /(?:;|,?\s+(?:so that|so|because|since|until|which|to avoid|to prevent|in order to)\s)/i;
+
+/**
+ * The instruction itself, as a short phrase: the explanation after it would make a reworded or
+ * negated step read as "not found" instead of "prohibited" or "hedged" (D-040). A cut that would
+ * leave fewer than two words keeps the whole sentence.
+ */
+export function actionOf(sentence: string): string {
+  const cut = EXPLANATION.exec(sentence);
+  if (!cut) return sentence;
+  const head = sentence
+    .slice(0, cut.index)
+    .trim()
+    .replace(/[,;:]+$/, '');
+  return head.split(/\s+/).length >= 2 ? head : sentence;
+}
+
 function proseProposal(text: string): Assertion | undefined {
   // The first sentence is the step; what follows usually explains it.
   const first = text.split(/(?<=[.!])\s+/)[0] ?? text;
@@ -66,7 +89,10 @@ function proseProposal(text: string): Assertion | undefined {
     .trim()
     .replace(/[.;:!]+$/, '');
   const prohibited = PROHIBITION.exec(sentence);
-  const phrase = clip(prohibited ? sentence.slice(prohibited[0].length) : sentence, MAX_PHRASE_CHARS);
+  const phrase = clip(
+    actionOf(prohibited ? sentence.slice(prohibited[0].length) : sentence),
+    MAX_PHRASE_CHARS,
+  );
   const proposal = prohibited
     ? { id: 'p1', kind: 'absent', match: { kind: 'action', phrase } }
     : { id: 'p1', kind: 'action', phrase };

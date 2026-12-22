@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { describeAssertion } from '../../../src/domain/assertionText';
 import type { PageReport, ResultView, RunSummaryView, TestView } from '../../../src/domain/records';
+import { Alerts } from './Alerts';
 import { call, messageOf } from './api';
 import { CreateTestForm } from './CreateTestForm';
+import { rowsFromAssertions } from './testForm';
 import { Remediation } from './Remediation';
 import {
   awaitingResult,
@@ -143,7 +145,9 @@ function DraftApproval({ test, onChange }: { readonly test: TestView; readonly o
 
   return (
     <div className="bk-form bk-form--inset">
-      <p className="bk-caption">Pending draft</p>
+      <p className="bk-caption">
+        {test.status === 'APPROVED' ? 'Pending edit, not running yet' : 'Pending draft'}
+      </p>
       <p className="bk-plain">{draft.procedure}</p>
       <p className="bk-muted">Approving publishes exactly these checks:</p>
       <ul className="bk-mini__checks">
@@ -284,7 +288,28 @@ function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolea
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [editing, setEditing] = useState(false);
   const isDraft = test.status === 'DRAFT';
+  const pendingEdit = test.status === 'APPROVED' && test.draft !== undefined;
+  // What the editor starts from: the pending content if any, else the approved revision.
+  const current =
+    test.draft ??
+    (test.assertions ? { procedure: test.procedure ?? '', assertions: test.assertions } : undefined);
+  const rows = current ? rowsFromAssertions(current.assertions) : undefined;
+  const sourced = (test.sources?.length ?? 0) > 0 || (test.draft?.sourceCount ?? 0) > 0;
+
+  async function discardEditOf() {
+    setBusy(true);
+    setError(null);
+    try {
+      await call('discardEdit', { testId: test.testId });
+      onChange();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function retire() {
     setBusy(true);
@@ -314,11 +339,49 @@ function TestItem({ test, canEdit, onChange }: { test: TestView; canEdit: boolea
         </div>
       )}
       {test.procedure && <p className="bk-plain">{test.procedure}</p>}
-      <p className="bk-muted bk-flush">
-        Test ID <code>{test.testId}</code>
-      </p>
-      {canEdit && <DraftApproval test={test} onChange={onChange} />}
-      {canEdit && !confirming && (
+      {canEdit && !editing && <DraftApproval test={test} onChange={onChange} />}
+      {canEdit && editing && current && rows && (
+        <CreateTestForm
+          heading={isDraft ? 'Edit draft' : 'Edit test'}
+          initial={{ title: test.title, procedure: current.procedure, rows, severity: test.severity }}
+          titleLocked={!isDraft}
+          canApprove={!sourced}
+          submitLabel={isDraft ? 'Save draft' : 'Save edit'}
+          save={(fields) =>
+            call('reviseTest', { ...fields, testId: test.testId, title: fields.title || test.title })
+          }
+          onCancel={() => {
+            setEditing(false);
+          }}
+          onCreated={() => {
+            setEditing(false);
+            onChange();
+          }}
+        />
+      )}
+      {canEdit && !editing && !confirming && rows && (
+        <div className="bk-actions">
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(true);
+            }}
+          >
+            {pendingEdit ? 'Change edit' : 'Edit'}
+          </button>
+          {pendingEdit && (
+            <button
+              type="button"
+              className="bk-button--subtle"
+              disabled={busy}
+              onClick={() => void discardEditOf()}
+            >
+              Discard edit
+            </button>
+          )}
+        </div>
+      )}
+      {canEdit && !editing && !confirming && (
         <div className="bk-actions">
           <button
             type="button"
@@ -608,6 +671,9 @@ export function PageView() {
           {notice}
         </p>
       )}
+      {state.tests.some((t) => t.status === 'APPROVED') && (
+        <Alerts suggestedProject={projectOf(state.tests.find((t) => t.sources)?.sources)} />
+      )}
       <details
         ref={manageRef}
         className="bk-disclosure"
@@ -643,6 +709,7 @@ export function PageView() {
             (creating ? (
               <CreateTestForm
                 previewPage={state.pageId}
+                canApprove
                 onCancel={() => {
                   setCreating(false);
                 }}

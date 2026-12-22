@@ -41,6 +41,8 @@ export interface RemediationJira {
   issueTypeFor(projectKey: string): Promise<string>;
   createIssue(issue: NewIssue): Promise<IssueRef>;
   findByLabel(label: string): Promise<IssueRef | undefined>;
+  /** Adds a watcher to the ticket so Jira notifies them; refuses when Jira does not allow it. */
+  addWatcher(issueKey: string, accountId: string): Promise<void>;
 }
 
 export type RemediationOutcome = RemediationView & { readonly created: boolean };
@@ -49,7 +51,7 @@ export type RemediationOutcome = RemediationView & { readonly created: boolean }
 export const STALE_CLAIM_MS = 15 * 60 * 1000;
 const LABEL_HEX = 12;
 /** Marks every BLACKOUT remediation ticket, next to the episode label. */
-const REMEDIATION_LABEL = 'blackout-remediation';
+export const REMEDIATION_LABEL = 'blackout-remediation';
 
 /** One key per regression episode: test edits keep it, a recurrence after a fix gets a new one. */
 export const remediationKey = (pageId: string, testId: string, lastPassingVersion?: number): string =>
@@ -119,7 +121,7 @@ async function currentRegression(
   };
 }
 
-const opened = (record: Remediation, issue: IssueRef, now: string): Remediation => ({
+export const opened = (record: Remediation, issue: IssueRef, now: string): Remediation => ({
   ...record,
   status: 'OPEN',
   issueId: issue.id,
@@ -130,10 +132,10 @@ const opened = (record: Remediation, issue: IssueRef, now: string): Remediation 
 const TAKE_OVER = Symbol('take over');
 
 /** Jira refused the request (a rate limit included), so no ticket was created. */
-const createdNothing = (error: unknown): boolean =>
+export const createdNothing = (error: unknown): boolean =>
   error instanceof ServiceError || (error instanceof TransientError && error.status === 429);
 
-const isStaleClaim = (record: Remediation, now: string): boolean =>
+export const isStaleClaim = (record: Remediation, now: string): boolean =>
   record.status === 'CLAIMED' && Date.parse(now) - Date.parse(record.claimedAt) >= STALE_CLAIM_MS;
 
 /** What an existing record means for this request, or that the caller may take it over. */
@@ -311,7 +313,11 @@ async function viewOf(
   const status = VIEW_STATUS[record.status];
   if (!status) return undefined;
   if (isStaleClaim(record, now)) {
-    return record.claimedBy === access.accountId ? undefined : { status: 'UNCONFIRMED' };
+    // A claim with no person behind it (made by break alerts, or its account was erased) may be
+    // retried by any editor: the label search finds the ticket if Jira created it.
+    return record.claimedBy === undefined || record.claimedBy === access.accountId
+      ? undefined
+      : { status: 'UNCONFIRMED' };
   }
   // The key is shown only to users Jira lets see the ticket; a failed check hides it.
   const visible = record.issueId ? await access.canBrowseIssues([record.issueId]).catch(() => false) : false;

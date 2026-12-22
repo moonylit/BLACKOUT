@@ -14,7 +14,8 @@ import { EVALUATOR_VERSION } from '../engine/version';
 import type { PageRead, PageReader, PageVersion } from './confluence';
 import { hashOf } from './contentIdentity';
 import { isTransientStatus, TransientError } from './errors';
-import { resolveRemediations } from './remediation';
+import { openAlertTickets } from './alerts';
+import { resolveRemediations, type RemediationJira } from './remediation';
 import { CONFLICT_STATUS, updateRunbook, withNewEpoch, withRun, withStatus } from './runbookState';
 import { boundRun } from './runSize';
 import type { Store } from './store';
@@ -29,6 +30,8 @@ export interface RunDeps {
   readonly store: Store;
   readonly pages: PageReader;
   readonly now: () => string;
+  /** Jira as the app, for break alerts (D-038); without it no ticket is opened automatically. */
+  readonly alertJira?: RemediationJira;
 }
 
 export interface RunOptions {
@@ -238,6 +241,11 @@ async function publish(deps: RunDeps, run: TestRun, observedAt: string, title: s
   await resolveRemediations(deps, run).catch((error: unknown) => {
     console.warn('runs: remediations not resolved', error instanceof Error ? error.name : 'unknown');
   });
+  if (deps.alertJira) {
+    await openAlertTickets(deps, deps.alertJira, run).catch((error: unknown) => {
+      console.warn('runs: alert tickets not opened', error instanceof Error ? error.name : 'unknown');
+    });
+  }
 }
 
 interface Prepared {

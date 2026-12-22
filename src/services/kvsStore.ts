@@ -11,6 +11,7 @@ import {
   type TestCase,
   type TestRun,
 } from '../domain/records';
+import { AlertSettingSchema, type AlertSetting } from '../domain/alerts';
 import { RemediationSchema, type Remediation } from '../domain/remediation';
 import { revisionKey, type Store } from './store';
 import {
@@ -39,6 +40,8 @@ const QUERY_PAGE = 100;
 const BY_KEY = 'by-key';
 /** Plain KVS key holding where the next reconciliation sweep continues. */
 const RECONCILE_POSITION = 'reconcile-position';
+/** Break alert settings hold no account or content, so they are plain keys, not an entity. */
+const alertKey = (pageId: string): string => `alerts:${pageId}`;
 const ReconcilePositionSchema = z.object({ after: z.string().min(1).optional() });
 /** Pages read for one page's tests: covers MAX_OPEN_TESTS_PER_PAGE plus retired tests. */
 const MAX_TEST_QUERY_PAGES = 20;
@@ -114,6 +117,16 @@ export const kvsStore: Store = {
     };
   },
 
+  async getAlertSetting(pageId) {
+    const stored = AlertSettingSchema.safeParse(await kvs.get(alertKey(pageId)));
+    return stored.success ? stored.data : undefined;
+  },
+  async putAlertSetting(setting: AlertSetting) {
+    await kvs.set(alertKey(setting.pageId), AlertSettingSchema.parse(setting));
+  },
+  async deleteAlertSetting(pageId) {
+    await kvs.delete(alertKey(pageId));
+  },
   async getReconcilePosition() {
     const stored = ReconcilePositionSchema.safeParse(await kvs.get(RECONCILE_POSITION));
     return stored.success ? stored.data.after : undefined;

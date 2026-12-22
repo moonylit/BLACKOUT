@@ -84,13 +84,13 @@ Publish. The byline under the title shows a quiet **BLACKOUT** label, because th
 Open *"Payment queue backlog blocked checkout for 40 minutes"* in Jira. The **BLACKOUT** panel, *Recovery steps from this incident*, shows three cards, each with its evidence and a **Preview** of whether the runbook contains it.
 
 1. Paste the **Payments recovery runbook** link into **Or a Confluence page link or ID**, or select it if already listed. With only one runbook, or after a first save, it is chosen for you.
-2. **Drain card:** click **Edit**. Shorten the action phrase to `drain the payment queue`. Optionally, add `flush the payment queue` under **Aliases (comma separated)**. Click **Save draft**.
+2. **Drain card:** the proposed check is the instruction alone, *Drain the payment queue*, without the explanation after it. Click **Save draft**. Optionally, click **Edit** first and add `flush the payment queue` under **Aliases (comma separated)**.
 3. **`kubectl rollout restart deploy/payments` card:** click **Save draft**.
 4. **Third card** ("we drained the payment queue before the restart", from a comment): click **Not this step**. Its wording is not in the runbook. It stays hidden in this browser when you open the panel again; **Show 1 hidden step** brings it back.
 
 When several steps are fine as proposed, **Save all N as drafts** saves each as its own draft in one click. Steps already saved, now or on an earlier visit, show **Saved as draft** or **In an approved test**, so they are not offered twice.
 
-Why shorten the phrase: with the short phrase, *"Never drain…"* reads as **prohibited** and *"If needed, drain…"* as **hedged**. With the full incident sentence as the phrase, both read as **not found**.
+Why the short phrase: BLACKOUT proposes the instruction without its explanation ("so no new transactions are accepted"), so *"Never drain…"* reads as **prohibited** and *"If needed, drain…"* as **hedged**. With the full incident sentence as the phrase, both would read as **not found**.
 
 Alternatives: **Propose with Rovo**, or ask the BLACKOUT agent *"Analyze this incident and propose regression tests"*. You can also write a test by hand from the runbook's byline (**Write a test**). Agent proposals are always drafts.
 
@@ -140,6 +140,12 @@ Edit the approved drain step instead of deleting it. The results below come from
 | Rename `deploy/payments` in the code block | Restart test **FAIL** (commands match exactly) |
 
 A test needs the step *instructed*. Mentioning it in a warning, a timeline or a prohibition does not count.
+
+## 11. Alerts and edits (optional)
+
+- **Alert when a test breaks.** In the byline dialog, click **Alert me when a test breaks**, enter the Jira project key, tick the sharing confirmation and click **Turn on alerts**. BLACKOUT checks that you and the app can both create issues there. Break the runbook again: the remediation ticket opens by itself, and the people who approved and created the test are added as watchers, so Jira emails them. If the app cannot create issues in that project, the dialog says so and **Create remediation ticket** stays available. A Jira admin can grant the app *Create issues* in the project, for example through the `atlassian-addons-project-access` role.
+- **Edit a test.** Under **Manage tests**, click **Edit** on an approved test, change a check (for example add an alias) and click **Save edit**. The approved version keeps running; the edit shows as **Pending edit, not running yet** until an editor approves it, and then runs as the test's next revision. **Discard edit** drops it.
+- **Write and approve at once.** **Write a test** has a **Severity** choice and an **Approve it now** confirmation, so a test you write yourself can be saved and approved in one step.
 
 ## Limitations
 
